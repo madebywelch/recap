@@ -24,6 +24,11 @@ type claudeAttachment struct {
 		Field string `json:"field"`
 		From  string `json:"from"`
 	} `json:"changes"`
+	AddedTypes      []string          `json:"addedTypes"`
+	RemovedTypes    []string          `json:"removedTypes"`
+	SystemPrompt    []string          `json:"systemPrompt"`
+	Tools           []json.RawMessage `json:"tools"`
+	ToolInputCopies []json.RawMessage `json:"toolInputCopies"`
 }
 
 func (b *traceBuilder) claudeContext(l traceLine, e traceEntry) {
@@ -65,6 +70,19 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 	case a.AddedNames != nil || a.RemovedNames != nil:
 		return "tool list change", fmt.Sprintf("Tool list changed: %d added, %d removed", len(a.AddedNames), len(a.RemovedNames)),
 			strings.TrimSpace("Added: " + strings.Join(a.AddedNames, ", ") + "\nRemoved: " + strings.Join(a.RemovedNames, ", "))
+	case a.AddedTypes != nil || a.RemovedTypes != nil:
+		return "agent list change", fmt.Sprintf("Agent types changed: %d added, %d removed", len(a.AddedTypes), len(a.RemovedTypes)),
+			strings.TrimSpace("Added: " + strings.Join(a.AddedTypes, ", ") + "\nRemoved: " + strings.Join(a.RemovedTypes, ", "))
+	case a.SystemPrompt != nil:
+		summary := fmt.Sprintf("System prompt saved: %d %s", len(a.SystemPrompt), traceNoun(len(a.SystemPrompt), "part"))
+		if len(a.Tools) != 0 {
+			summary += fmt.Sprintf(", %d %s", len(a.Tools), traceNoun(len(a.Tools), "tool"))
+		}
+		return "system prompt", summary, strings.Join(a.SystemPrompt, "\n\n")
+	case a.ToolInputCopies != nil:
+		n := len(a.ToolInputCopies)
+		return "saved tool input", fmt.Sprintf("Tool %s saved: %d", traceNoun(n, "input"), n),
+			fmt.Sprintf("The CLI kept a copy of %d tool %s in this record.", n, traceNoun(n, "input"))
 	case len(a.Names) != 0 && strings.Contains(a.Type, "tool"):
 		return "tool list change", fmt.Sprintf("Tools listed: %d", len(a.Names)), strings.Join(a.Names, "\n")
 	case a.Filename != "":
@@ -89,6 +107,8 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 		return "plan mode update", traceContextPreview("Plan mode updated", preview), text
 	case "diagnostics":
 		return "diagnostic report", traceContextPreview("Diagnostics", preview), text
+	case "date":
+		return "date", traceContextPreview("Date given", a.Date), a.Date
 	case "date_change":
 		if a.Date != "" {
 			return "date change", traceContextPreview("Date changed", a.Date), a.Date

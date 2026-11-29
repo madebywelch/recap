@@ -7,6 +7,7 @@
     "models": [
       "gemini-2.5-flash"
     ],
+    "cwd": "/workspace/field-guide",
     "start": "2026-11-12T14:00:00Z",
     "duration_ms": 44000,
     "turns": 2,
@@ -18,6 +19,43 @@
     },
     "files_written": 1,
     "possible_files": 1,
+    "cost": {
+      "input": 0.001794,
+      "cache_read": 0.0000873,
+      "cache_write": 0,
+      "output": 0.0009,
+      "total": 0.0027813,
+      "basis": "Estimate at list prices in USD",
+      "price_list_date": "2026-11-29",
+      "by_model": {
+        "gemini-2.5-flash": {
+          "input": 0.001794,
+          "cache_read": 0.0000873,
+          "cache_write": 0,
+          "output": 0.0009,
+          "total": 0.0027813
+        }
+      },
+      "by_turn": [
+        {
+          "input": 0.001461,
+          "cache_read": 0.0000693,
+          "cache_write": 0,
+          "output": 0.0007475,
+          "total": 0.0022778,
+          "event": "e3"
+        },
+        {
+          "input": 0.000333,
+          "cache_read": 0.000018,
+          "cache_write": 0,
+          "output": 0.0001525,
+          "total": 0.0005035,
+          "event": "e19"
+        }
+      ],
+      "responses_priced": 6
+    },
     "tokens": {
       "input": 8890,
       "output": 260,
@@ -170,8 +208,45 @@
       "offset_ms": 3050,
       "agent": "main",
       "record_type": "gemini",
-      "summary": "run_shell_command · cat absent.txt \u003e validation.txt · error · 3.95s",
+      "summary": "run_shell_command · cat absent.txt \u003e validation.txt · Command exited with code 1 · 3.95s",
       "model": "gemini-2.5-flash",
+      "cost": {
+        "input": 0.000264,
+        "cache_read": 0.0000096,
+        "cache_write": 0,
+        "output": 0.000235,
+        "total": 0.0005086,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 880,
+            "per_million": 0.3,
+            "amount": 0.000264
+          },
+          {
+            "part": "cache_read",
+            "tokens": 320,
+            "per_million": 0.03,
+            "amount": 0.0000096
+          },
+          {
+            "part": "output",
+            "tokens": 94,
+            "per_million": 2.5,
+            "amount": 0.000235
+          }
+        ],
+        "rate_notes": [
+          "Tool-use prompt tokens are unpriced because the session does not identify how they were billed."
+        ]
+      },
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 76,
+        "responses_read": 5,
+        "priced_reads": 5,
+        "estimated_cost": 0.00007954520120374114
+      },
       "usage": {
         "input": 1200,
         "output": 44,
@@ -186,6 +261,7 @@
         "input": "{\n  \"command\": \"cat absent.txt \\u003e validation.txt\",\n  \"dir_path\": \".\"\n}",
         "output": "\u003cuntrusted_context\u003e\nOutput: cat: absent.txt: No such file or directory\nExit Code: 1\nProcess Group PGID: 12345\n\u003c/untrusted_context\u003e",
         "status": "success",
+        "exit_code": 1,
         "error": true,
         "result_at": "2026-11-12T14:00:07Z",
         "duration_ms": 3950
@@ -259,6 +335,43 @@
       "record_type": "gemini",
       "summary": "write_file · /workspace/field-guide/checklist.md · 2.95s",
       "model": "gemini-2.5-flash",
+      "cost": {
+        "input": 0.000276,
+        "cache_read": 0.000012,
+        "cache_write": 0,
+        "output": 0.0001275,
+        "total": 0.0004155,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 920,
+            "per_million": 0.3,
+            "amount": 0.000276
+          },
+          {
+            "part": "cache_read",
+            "tokens": 400,
+            "per_million": 0.03,
+            "amount": 0.000012
+          },
+          {
+            "part": "output",
+            "tokens": 51,
+            "per_million": 2.5,
+            "amount": 0.0001275
+          }
+        ],
+        "rate_notes": [
+          "Tool-use prompt tokens are unpriced because the session does not identify how they were billed."
+        ]
+      },
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 101,
+        "responses_read": 4,
+        "priced_reads": 4,
+        "estimated_cost": 0.0000836750221738713
+      },
       "usage": {
         "input": 1320,
         "output": 39,
@@ -301,7 +414,7 @@
         "certainty": "recorded",
         "operation": "add",
         "content": "Run the smoke test.\n",
-        "diff": "--- checklist.md\tOriginal\n+++ checklist.md\tWritten\n@@ -0,0 +1,1 @@\n+Run the smoke test.\n",
+        "diff": "@@ -0,0 +1,1 @@\n+Run the smoke test.\n",
         "lines_added": 1,
         "lines_removed": 0
       }
@@ -347,6 +460,43 @@
       "record_type": "gemini",
       "summary": "replace · /workspace/field-guide/checklist.md · 2.95s",
       "model": "gemini-2.5-flash",
+      "cost": {
+        "input": 0.000282,
+        "cache_read": 0.0000156,
+        "cache_write": 0,
+        "output": 0.0001825,
+        "total": 0.0004801,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 940,
+            "per_million": 0.3,
+            "amount": 0.000282
+          },
+          {
+            "part": "cache_read",
+            "tokens": 520,
+            "per_million": 0.03,
+            "amount": 0.0000156
+          },
+          {
+            "part": "output",
+            "tokens": 73,
+            "per_million": 2.5,
+            "amount": 0.0001825
+          }
+        ],
+        "rate_notes": [
+          "Tool-use prompt tokens are unpriced because the session does not identify how they were billed."
+        ]
+      },
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 42,
+        "responses_read": 3,
+        "priced_reads": 3,
+        "estimated_cost": 0.000026234457884862252
+      },
       "usage": {
         "input": 1460,
         "output": 58,
@@ -389,7 +539,7 @@
         "certainty": "recorded",
         "operation": "edit",
         "content": "Run the smoke test before deploy.\n",
-        "diff": "--- checklist.md\tCurrent\n+++ checklist.md\tProposed\n@@ -1,1 +1,1 @@\n-Run the smoke test.\n+Run the smoke test before deploy.\n",
+        "diff": "@@ -1,1 +1,1 @@\n-Run the smoke test.\n+Run the smoke test before deploy.\n",
         "lines_added": 1,
         "lines_removed": 1
       }
@@ -435,6 +585,43 @@
       "record_type": "gemini",
       "summary": "read_file · /workspace/field-guide/checklist.md · 2.95s",
       "model": "gemini-2.5-flash",
+      "cost": {
+        "input": 0.000309,
+        "cache_read": 0.0000159,
+        "cache_write": 0,
+        "output": 0.0001025,
+        "total": 0.0004274,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 1030,
+            "per_million": 0.3,
+            "amount": 0.000309
+          },
+          {
+            "part": "cache_read",
+            "tokens": 530,
+            "per_million": 0.03,
+            "amount": 0.0000159
+          },
+          {
+            "part": "output",
+            "tokens": 41,
+            "per_million": 2.5,
+            "amount": 0.0001025
+          }
+        ],
+        "rate_notes": [
+          "Tool-use prompt tokens are unpriced because the session does not identify how they were billed."
+        ]
+      },
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 49,
+        "responses_read": 2,
+        "priced_reads": 2,
+        "estimated_cost": 0.000020401675224646985
+      },
       "usage": {
         "input": 1560,
         "output": 31,
@@ -470,6 +657,36 @@
       "summary": "The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat.",
       "text": "The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat.",
       "model": "gemini-2.5-flash",
+      "cost": {
+        "input": 0.00033,
+        "cache_read": 0.0000162,
+        "cache_write": 0,
+        "output": 0.0001,
+        "total": 0.0004462,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 1100,
+            "per_million": 0.3,
+            "amount": 0.00033
+          },
+          {
+            "part": "cache_read",
+            "tokens": 540,
+            "per_million": 0.03,
+            "amount": 0.0000162
+          },
+          {
+            "part": "output",
+            "tokens": 40,
+            "per_million": 2.5,
+            "amount": 0.0001
+          }
+        ],
+        "rate_notes": [
+          "Tool-use prompt tokens are unpriced because the session does not identify how they were billed."
+        ]
+      },
       "usage": {
         "input": 1640,
         "output": 40,
@@ -538,7 +755,14 @@
       "agent": "main",
       "record_type": "user",
       "summary": "How does the smoke test differ from a full test suite?",
-      "text": "How does the smoke test differ from a full test suite?"
+      "text": "How does the smoke test differ from a full test suite?",
+      "carried_cost": {
+        "kind": "input",
+        "tokens_added": 30,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.000006157894736842105
+      }
     },
     {
       "id": "e20",
@@ -572,6 +796,36 @@
       "summary": "A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too.",
       "text": "A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too.",
       "model": "gemini-2.5-flash",
+      "cost": {
+        "input": 0.000333,
+        "cache_read": 0.000018,
+        "cache_write": 0,
+        "output": 0.0001525,
+        "total": 0.0005035,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 1110,
+            "per_million": 0.3,
+            "amount": 0.000333
+          },
+          {
+            "part": "cache_read",
+            "tokens": 600,
+            "per_million": 0.03,
+            "amount": 0.000018
+          },
+          {
+            "part": "output",
+            "tokens": 61,
+            "per_million": 2.5,
+            "amount": 0.0001525
+          }
+        ],
+        "rate_notes": [
+          "Tool-use prompt tokens are unpriced because the session does not identify how they were billed."
+        ]
+      },
       "usage": {
         "input": 1710,
         "output": 48,

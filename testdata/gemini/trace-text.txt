@@ -1,10 +1,11 @@
 recap trace · Gemini CLI · gemini-2.5-flash
-2026-11-12 14:00:00 UTC · 44s · unavailable
+2026-11-12 14:00:00 UTC · 44s · /workspace/field-guide
 2 turns · 1 file written · 1 possible file · 0 malformed lines skipped
 Run settings · Model · gemini-2.5-flash
 Records in this file · 12 shown · 27 folded into events · 0 not shown
 Tools  read_file ×1 · replace ×1 · run_shell_command ×1 · write_file ×1
 Tokens 8890 input, 260 output, 2910 cached, 100 reasoning, 28 tool, 9278 total
+Estimated cost $0.0028 · list prices in USD · 2026-11-29
 
     +0.000s  START    14:00:00 UTC  Session started
                Settings
@@ -20,7 +21,16 @@ Tokens 8890 input, 260 output, 2910 cached, 100 reasoning, 28 tool, 9278 total
                         Check the existing workflow
 
                         Verify the input before changing the checklist.
-    +3.050s  TOOL     14:00:03 UTC  run_shell_command · cat absent.txt > validation.txt · error · 3.95s · Read 1.2k tokens (320 from cache), wrote 44
+    +3.050s  TOOL     14:00:03 UTC  run_shell_command · cat absent.txt > validation.txt · Command exited with code 1 · 3.95s · Read 1.2k tokens (320 from cache), wrote 44 · $0.00051
+         Cost breakdown
+                                     Tokens  Per 1M         Amount
+                        Fresh input     880   $0.30       $0.00026
+                        Cache read      320   $0.03  under $0.0001
+                        Output           94   $2.50       $0.00024
+                        Total                             $0.00051
+                        Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
+ Estimated carried cost
+                        Added about 76 tokens, re-read 5 times, under $0.0001
             Token usage
                         1200 input tokens, including tokens read from cache
                         44 output tokens generated
@@ -33,7 +43,7 @@ Tokens 8890 input, 260 output, 2910 cached, 100 reasoning, 28 tool, 9278 total
                           "command": "cat absent.txt \u003e validation.txt",
                           "dir_path": "."
                         }
-        Recorded status
+Tool call status recorded by Gemini CLI
                         success
 Output · 2026-11-12 14:00:07 UTC
                         <untrusted_context>
@@ -45,7 +55,16 @@ Output · 2026-11-12 14:00:07 UTC
                         The command suggests a write. File content was not recorded.
           Shell command
                         cat absent.txt > validation.txt
-   +10.050s  TOOL     14:00:10 UTC  write_file · /workspace/field-guide/checklist.md · 2.95s · Read 1.3k tokens (400 from cache), wrote 39
+   +10.050s  TOOL     14:00:10 UTC  write_file · checklist.md · 2.95s · Read 1.3k tokens (400 from cache), wrote 39 · $0.00042
+         Cost breakdown
+                                     Tokens  Per 1M         Amount
+                        Fresh input     920   $0.30       $0.00028
+                        Cache read      400   $0.03  under $0.0001
+                        Output           51   $2.50       $0.00013
+                        Total                             $0.00042
+                        Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
+ Estimated carried cost
+                        Added about 101 tokens, re-read 4 times, under $0.0001
             Token usage
                         1320 input tokens, including tokens read from cache
                         39 output tokens generated
@@ -58,19 +77,26 @@ Output · 2026-11-12 14:00:07 UTC
                           "content": "Run the smoke test.\n",
                           "file_path": "/workspace/field-guide/checklist.md"
                         }
-        Recorded status
+Tool call status recorded by Gemini CLI
                         success
 Output · 2026-11-12 14:00:13 UTC
                         Successfully created and wrote to new file: /workspace/field-guide/checklist.md. Here is the updated code:
                         Run the smoke test.
 
-   +13.000s  WRITE    14:00:13 UTC  /workspace/field-guide/checklist.md +1 −0 · recorded
+   +13.000s  WRITE    14:00:13 UTC  checklist.md +1 −0 · recorded
                    Diff
-                        --- checklist.md	Original
-                        +++ checklist.md	Written
                         @@ -0,0 +1,1 @@
                         +Run the smoke test.
-   +15.050s  TOOL     14:00:15 UTC  replace · /workspace/field-guide/checklist.md · 2.95s · Read 1.5k tokens (520 from cache), wrote 58
+   +15.050s  TOOL     14:00:15 UTC  replace · checklist.md · 2.95s · Read 1.5k tokens (520 from cache), wrote 58 · $0.00048
+         Cost breakdown
+                                     Tokens  Per 1M         Amount
+                        Fresh input     940   $0.30       $0.00028
+                        Cache read      520   $0.03  under $0.0001
+                        Output           73   $2.50       $0.00018
+                        Total                             $0.00048
+                        Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
+ Estimated carried cost
+                        Added about 42 tokens, re-read 3 times, under $0.0001
             Token usage
                         1460 input tokens, including tokens read from cache
                         58 output tokens generated
@@ -85,20 +111,27 @@ Output · 2026-11-12 14:00:13 UTC
                           "new_string": "Run the smoke test before deploy.",
                           "old_string": "Run the smoke test."
                         }
-        Recorded status
+Tool call status recorded by Gemini CLI
                         success
 Output · 2026-11-12 14:00:18 UTC
                         Successfully modified file: /workspace/field-guide/checklist.md (1 replacements). Here is the updated code:
                         Run the smoke test before deploy.
 
-   +18.000s  WRITE    14:00:18 UTC  /workspace/field-guide/checklist.md +1 −1 · recorded
+   +18.000s  WRITE    14:00:18 UTC  checklist.md +1 −1 · recorded
                    Diff
-                        --- checklist.md	Current
-                        +++ checklist.md	Proposed
                         @@ -1,1 +1,1 @@
                         -Run the smoke test.
                         +Run the smoke test before deploy.
-   +21.050s  TOOL     14:00:21 UTC  read_file · /workspace/field-guide/checklist.md · 2.95s · Read 1.6k tokens (530 from cache), wrote 31
+   +21.050s  TOOL     14:00:21 UTC  read_file · checklist.md · 2.95s · Read 1.6k tokens (530 from cache), wrote 31 · $0.00043
+         Cost breakdown
+                                     Tokens  Per 1M         Amount
+                        Fresh input    1030   $0.30       $0.00031
+                        Cache read      530   $0.03  under $0.0001
+                        Output           41   $2.50        $0.0001
+                        Total                             $0.00043
+                        Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
+ Estimated carried cost
+                        Added about 49 tokens, re-read 2 times, under $0.0001
             Token usage
                         1560 input tokens, including tokens read from cache
                         31 output tokens generated
@@ -110,12 +143,19 @@ Output · 2026-11-12 14:00:18 UTC
                         {
                           "file_path": "/workspace/field-guide/checklist.md"
                         }
-        Recorded status
+Tool call status recorded by Gemini CLI
                         success
 Output · 2026-11-12 14:00:24 UTC
                         Run the smoke test before deploy.
 
-   +27.000s  OUT      14:00:27 UTC  The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat. · Read 1.6k tokens (540 from cache), wrote 40
+   +27.000s  OUT      14:00:27 UTC  The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat. · Read 1.6k tokens (540 from cache), wrote 40 · $0.00045
+         Cost breakdown
+                                     Tokens  Per 1M         Amount
+                        Fresh input    1100   $0.30       $0.00033
+                        Cache read      540   $0.03  under $0.0001
+                        Output           40   $2.50        $0.0001
+                        Total                             $0.00045
+                        Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
                         The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat.
             Token usage
                         1640 input tokens, including tokens read from cache
@@ -128,10 +168,19 @@ Output · 2026-11-12 14:00:24 UTC
                Settings
                         Workspace directories · [/workspace/field-guide /workspace/examples]
    +36.000s  IN       14:00:36 UTC  How does the smoke test differ from a full test suite?
+ Estimated carried cost
+                        Added about 30 tokens, re-read 1 time, under $0.0001
                         How does the smoke test differ from a full test suite?
    +38.000s  NOTICE   14:00:38 UTC  warning · An optional workspace folder was unavailable.
                         warning · An optional workspace folder was unavailable.
-   +44.000s  OUT      14:00:44 UTC  A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too. · Read 1.7k tokens (600 from cache), wrote 48
+   +44.000s  OUT      14:00:44 UTC  A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too. · Read 1.7k tokens (600 from cache), wrote 48 · $0.0005
+         Cost breakdown
+                                     Tokens  Per 1M         Amount
+                        Fresh input    1110   $0.30       $0.00033
+                        Cache read      600   $0.03  under $0.0001
+                        Output           61   $2.50       $0.00015
+                        Total                              $0.0005
+                        Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
                         A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too.
             Token usage
                         1710 input tokens, including tokens read from cache

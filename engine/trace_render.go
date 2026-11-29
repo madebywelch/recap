@@ -161,7 +161,9 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		if key != "" {
 			s += " · " + key
 		}
-		if call.Error != nil && *call.Error {
+		if call.ExitCode != nil && *call.ExitCode != 0 {
+			s += fmt.Sprintf(" · Command exited with code %d", *call.ExitCode)
+		} else if call.Error != nil && *call.Error {
 			s += " · error"
 		}
 		if call.DurationMS != nil {
@@ -437,7 +439,25 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 	if len(tools) == 0 {
 		tools = append(tools, "none")
 	}
-	fmt.Fprintf(out, "Tools  %s\nTokens %s\n\n", strings.Join(tools, " · "), traceTokenSummary(h.Tokens))
+	fmt.Fprintf(out, "Tools  %s\nTokens %s\n", strings.Join(tools, " · "), traceTokenSummary(h.Tokens))
+	if h.Cost != nil {
+		if h.Cost.Responses > 0 {
+			fmt.Fprintf(out, "Estimated cost %s · list prices in USD · %s", h.Cost.Total.dollars(), h.Cost.PriceListDate)
+			if h.Cost.BasePriceDate != "" {
+				fmt.Fprintf(out, " (base %s)", h.Cost.BasePriceDate)
+			}
+			fmt.Fprintln(out)
+		}
+		messages := make([]string, 0, len(h.Cost.Unpriced))
+		for message, count := range h.Cost.Unpriced {
+			messages = append(messages, fmt.Sprintf("%s (%d %s)", traceTerminal(message), count, traceNoun(count, "response")))
+		}
+		sort.Strings(messages)
+		for _, message := range messages {
+			fmt.Fprintln(out, message)
+		}
+	}
+	fmt.Fprintln(out)
 	timed, attached := traceTimelineNotes(trace.Notes)
 	for i := 0; i < len(trace.Events); i++ {
 		e := trace.Events[i]
@@ -453,7 +473,7 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			writeTraceNoteText(out, timed[0], color)
 			timed = timed[1:]
 		}
-		if e.Kind == "usage" && !usageRows {
+		if e.Kind == "usage" && !usageRows && e.Cost == nil && e.CostUnavailable == "" {
 			for _, note := range attached[e.ID] {
 				writeTraceNoteText(out, note, color)
 			}
@@ -500,6 +520,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 				summary += " · " + line
 			}
 		}
+		if e.Cost != nil {
+			summary += " · " + e.Cost.Total.dollars()
+		}
 		if e.StopLabel != "" && e.Kind != "turn_end" {
 			summary += " · " + traceTerminal(e.StopLabel)
 		}
@@ -514,6 +537,18 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, summary)
 		if verbose {
 			writeTraceEventFacts(out, clock, e)
+			if e.Cost != nil {
+				traceTextBody(out, "Cost breakdown", e.Cost.details())
+			}
+			if carry := e.CarriedCost; carry != nil {
+				text := fmt.Sprintf("Added about %s tokens, re-read %d %s", traceCompactTokens(carry.Tokens), carry.Reads, traceNoun(carry.Reads, "time"))
+				label := "Estimated context added"
+				if carry.Estimate != nil {
+					label = "Estimated carried cost"
+					text += ", " + traceAboutDollars(*carry.Estimate)
+				}
+				traceTextBody(out, label, text)
+			}
 			if e.Kind == "other" {
 				traceTextBody(out, "Record type", e.RecordType)
 			}
@@ -533,7 +568,7 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			if c := e.Call; c != nil {
 				traceTextBody(out, "Input", c.Input)
 				if c.Status != "" {
-					traceTextBody(out, "Recorded status", traceWords(c.Status))
+					traceTextBody(out, "Tool call status recorded by Gemini CLI", strings.ReplaceAll(c.Status, "_", " "))
 				}
 				if c.Output == nil {
 					traceTextBody(out, "Output", "No tool result recorded")

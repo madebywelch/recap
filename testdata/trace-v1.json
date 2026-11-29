@@ -18,6 +18,35 @@
     },
     "files_written": 5,
     "possible_files": 3,
+    "cost": {
+      "input": 0.000384,
+      "cache_read": 0.000064,
+      "cache_write": 0,
+      "output": 0.00054,
+      "total": 0.000988,
+      "basis": "Estimate at list prices in USD",
+      "price_list_date": "2000-01-01",
+      "by_model": {
+        "codex-example": {
+          "input": 0.000384,
+          "cache_read": 0.000064,
+          "cache_write": 0,
+          "output": 0.00054,
+          "total": 0.000988
+        }
+      },
+      "by_turn": [
+        {
+          "input": 0.000384,
+          "cache_read": 0.000064,
+          "cache_write": 0,
+          "output": 0.00054,
+          "total": 0.000988,
+          "event": "e6"
+        }
+      ],
+      "responses_priced": 2
+    },
     "tokens": {
       "input": 320,
       "output": 54,
@@ -314,6 +343,46 @@
       "record_type": "response_item.custom_tool_call",
       "summary": "apply_patch · *** Add File: export.txt · 1.25s",
       "model": "codex-example",
+      "cost": {
+        "input": 0.00008,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 0.00012,
+        "total": 0.0002,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 40,
+            "per_million": 2,
+            "amount": 0.00008
+          },
+          {
+            "part": "cache_read",
+            "tokens": 0,
+            "per_million": 0.5,
+            "amount": 0
+          },
+          {
+            "part": "cache_write_5m",
+            "tokens": 0,
+            "per_million": 3,
+            "amount": 0
+          },
+          {
+            "part": "output",
+            "tokens": 12,
+            "per_million": 10,
+            "amount": 0.00012
+          }
+        ]
+      },
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 26,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00003417142857142857
+      },
       "usage": {
         "input": 40,
         "output": 12,
@@ -454,6 +523,14 @@
       "record_type": "response_item.function_call",
       "summary": "exec_command · cat export.txt · 500ms",
       "model": "codex-example",
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 123,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00016165714285714286
+      },
+      "response_event": "e12",
       "call": {
         "id": "shell-1",
         "name": "exec_command",
@@ -479,6 +556,14 @@
       "record_type": "response_item.function_call",
       "summary": "exec_command · cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt · error · 1s",
       "model": "codex-example",
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 60,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00007885714285714286
+      },
+      "response_event": "e12",
       "call": {
         "id": "shell-2",
         "name": "exec_command",
@@ -556,6 +641,14 @@
       "record_type": "response_item.custom_tool_call",
       "summary": "exec · const result = await tools.exec_command({cmd: \"touch reports/complete\"}); · 1s",
       "model": "codex-example",
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 19,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00002497142857142857
+      },
+      "response_event": "e12",
       "call": {
         "id": "wrapper",
         "name": "exec",
@@ -657,6 +750,39 @@
       "record_type": "token_usage_record",
       "summary": "codex-example · 280 input, 42 output, 128 cached, 0 cache write, 21 reasoning, 322 total",
       "model": "codex-example",
+      "cost": {
+        "input": 0.000304,
+        "cache_read": 0.000064,
+        "cache_write": 0,
+        "output": 0.00042,
+        "total": 0.000788,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 152,
+            "per_million": 2,
+            "amount": 0.000304
+          },
+          {
+            "part": "cache_read",
+            "tokens": 128,
+            "per_million": 0.5,
+            "amount": 0.000064
+          },
+          {
+            "part": "cache_write_5m",
+            "tokens": 0,
+            "per_million": 3,
+            "amount": 0
+          },
+          {
+            "part": "output",
+            "tokens": 42,
+            "per_million": 10,
+            "amount": 0.00042
+          }
+        ]
+      },
       "turn_id": "turn-a",
       "root_turn_id": "turn-a",
       "model_context_window": 180000,

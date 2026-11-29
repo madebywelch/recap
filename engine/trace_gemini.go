@@ -42,6 +42,7 @@ func (b *traceBuilder) gemini(s *geminiSession, initial geminiMetadata) {
 		Text: s.Summary, Source: geminiSource(s.headerLine, s.SessionID, "session"),
 	}, order: s.headerLine, anchor: b.start})
 
+	directories := initial.Directories
 	if initial.Directories != nil {
 		b.Header.RunSettings["workspace_directories"] = b.geminiDirectories(initial.Directories)
 	}
@@ -62,6 +63,9 @@ func (b *traceBuilder) gemini(s *geminiSession, initial geminiMetadata) {
 			e.Kind, e.Text = "notice", record.notice
 		} else {
 			e.Kind, e.Settings = "settings", TraceSettings{"workspace_directories": b.geminiDirectories(record.directories)}
+			if len(directories) == 0 {
+				directories = record.directories
+			}
 		}
 		b.emit(e)
 	}
@@ -102,6 +106,10 @@ func (b *traceBuilder) gemini(s *geminiSession, initial geminiMetadata) {
 			e.Kind, e.Text = "other", geminiVisibleText(m.Content)
 			b.emit(e)
 		}
+	}
+	// Use the fallback for display without changing existing write note anchors.
+	if b.Header.Cwd == "" && len(directories) > 0 {
+		b.Header.Cwd = directories[0]
 	}
 }
 
@@ -243,10 +251,17 @@ func (b *traceBuilder) geminiTool(e traceEntry, call geminiCall) {
 			output = display
 		}
 	}
+	if call.Name == "run_shell_command" {
+		if match := codexExitCode.FindStringSubmatch(output); match != nil {
+			if code, err := strconv.ParseInt(match[1], 10, 64); err == nil {
+				tool.Call.ExitCode = &code
+			}
+		}
+	}
 	switch {
 	case call.Status == "error" || call.Status == "cancelled":
 		failed = traceBool(true)
-	case call.Name == "run_shell_command" && geminiShellFailed(output):
+	case tool.Call.ExitCode != nil && *tool.Call.ExitCode != 0:
 		failed = traceBool(true)
 	case call.Status == "success" && failed == nil:
 		failed = traceBool(false)
@@ -278,15 +293,6 @@ func (b *traceBuilder) geminiTool(e traceEntry, call geminiCall) {
 			b.writes[tool] = []TraceWrite{*write}
 		}
 	}
-}
-
-func geminiShellFailed(output string) bool {
-	match := codexExitCode.FindStringSubmatch(output)
-	if len(match) == 0 {
-		return false
-	}
-	exit, err := strconv.Atoi(match[1])
-	return err == nil && exit != 0
 }
 
 func geminiHasResult(raw json.RawMessage) bool {
@@ -365,9 +371,16 @@ func geminiFileWrite(call geminiCall) *TraceWrite {
 		w.Content = *display.Content
 	}
 	w.Diff = display.Diff
-	if _, unified, ok := strings.Cut(w.Diff, "\n--- "); ok && !strings.HasPrefix(w.Diff, "--- ") {
-		// jsdiff prefixes its unified diff with "Index:" and a separator.
-		w.Diff = "--- " + unified
+	// jsdiff prefixes its unified diff with "Index:" and a separator.
+	if strings.HasPrefix(w.Diff, "Index: ") {
+		if _, unified, ok := strings.Cut(w.Diff, "\n--- "); ok {
+			w.Diff = "--- " + unified
+		}
+	}
+	if old, rest, ok := strings.Cut(w.Diff, "\n"); ok && strings.HasPrefix(old, "--- ") {
+		if proposed, hunks, _ := strings.Cut(rest, "\n"); strings.HasPrefix(proposed, "+++ ") {
+			w.Diff = hunks
+		}
 	}
 	if w.Diff != "" {
 		var added, removed int64

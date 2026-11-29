@@ -179,17 +179,77 @@ func (s TraceNotesStore) Read() (NotesDocument, error) {
 	if doc.Notes == nil {
 		return NotesDocument{}, fmt.Errorf("notes file %q must contain a notes array", s.path)
 	}
-	ids := make(map[string]bool, len(doc.Notes))
-	for _, n := range doc.Notes {
+	if err := checkStoredNotes(doc.Notes); err != nil {
+		return NotesDocument{}, fmt.Errorf("read notes file %q: %v", s.path, err)
+	}
+	return doc, nil
+}
+
+func checkStoredNotes(notes []TraceNote) error {
+	ids := make(map[string]bool, len(notes))
+	for _, n := range notes {
 		if n.ID == "" || ids[n.ID] || !n.Anchor.valid() || n.CreatedAt.IsZero() || n.UpdatedAt.IsZero() {
-			return NotesDocument{}, fmt.Errorf("notes file %q contains an invalid or duplicate note", s.path)
+			return errors.New("contains an invalid or duplicate note")
 		}
 		if err := applyNoteChanges(&n, Trace{}, TraceNoteChanges{}); err != nil {
-			return NotesDocument{}, fmt.Errorf("read notes file %q: %v", s.path, err)
+			return err
 		}
 		ids[n.ID] = true
 	}
-	return doc, nil
+	return nil
+}
+
+var errNotesUnchanged = errors.New("notes unchanged")
+
+// Import merges notes from another file in the notes file format, such as one
+// downloaded from a static trace page. Notes whose ID is already saved are
+// skipped. A note without an author gets the default author that Add uses.
+func (s TraceNotesStore) Import(revision uint64, data []byte) (doc NotesDocument, added, skipped int, err error) {
+	var in NotesDocument
+	if err := json.Unmarshal(data, &in); err != nil {
+		return NotesDocument{}, 0, 0, fmt.Errorf("%w: the import is not a notes file: %v", ErrNoteInput, err)
+	}
+	if in.Schema != traceNotesSchema {
+		return NotesDocument{}, 0, 0, fmt.Errorf("%w: the import has unsupported schema %d", ErrNoteInput, in.Schema)
+	}
+	// A static page cannot know the hashed ID used for a transcript without one, so it may leave session_id empty.
+	if in.Tool != s.empty.Tool || (in.SessionID != "" && in.SessionID != s.empty.SessionID) {
+		return NotesDocument{}, 0, 0, fmt.Errorf("%w: the import belongs to a different session", ErrNoteInput)
+	}
+	if in.Notes == nil {
+		return NotesDocument{}, 0, 0, fmt.Errorf("%w: the import must contain a notes array", ErrNoteInput)
+	}
+	var author string
+	for i := range in.Notes {
+		if strings.TrimSpace(in.Notes[i].Author) == "" {
+			if author == "" {
+				author = noteAuthor()
+			}
+			in.Notes[i].Author = author
+		}
+	}
+	if err := checkStoredNotes(in.Notes); err != nil {
+		return NotesDocument{}, 0, 0, fmt.Errorf("%w: the import %v", ErrNoteInput, err)
+	}
+	doc, err = s.update(revision, func(notes []TraceNote) ([]TraceNote, error) {
+		saved := make(map[string]bool, len(notes))
+		for _, n := range notes {
+			saved[n.ID] = true
+		}
+		for _, n := range in.Notes {
+			if saved[n.ID] {
+				skipped++
+				continue
+			}
+			notes = append(notes, n)
+			added++
+		}
+		if added == 0 {
+			return nil, errNotesUnchanged
+		}
+		return notes, nil
+	})
+	return doc, added, skipped, err
 }
 
 func (s TraceNotesStore) Add(revision uint64, trace Trace, change TraceNoteChanges) (NotesDocument, string, error) {
@@ -281,6 +341,9 @@ func (s TraceNotesStore) update(revision uint64, change func([]TraceNote) ([]Tra
 		return current, fmt.Errorf("notes revision is exhausted")
 	}
 	current.Notes, err = change(current.Notes)
+	if errors.Is(err, errNotesUnchanged) {
+		return s.Read()
+	}
 	if err != nil {
 		return NotesDocument{}, err
 	}

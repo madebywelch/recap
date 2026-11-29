@@ -81,7 +81,17 @@ recap note rm session.jsonl NOTE_ID
 recap trace session.jsonl --serve
 ```
 
-`--serve` prints a private loopback URL for the trace and its notes API. Notes show in terminal and JSON traces. [Storage, command options, and the served API](docs/trace-notes.md)
+`--serve` prints a private loopback URL for the trace page, which can then save notes. Hover an event and choose **Add note**, choose **Note this moment** beside the timeline cursor, or select a period and choose **Note this period**. N does the same from the keyboard, and Ctrl or Cmd plus Enter saves. Notes sit under their event or as rows at their time, in a **Notes** lane on the timeline, and in a **Notes** tab beside **Files** that you can filter by text, tag, and author. Search, the kinds filter, a chosen file, and a selected period hide notes like other rows.
+
+![The demo session with a period note selected on the timeline, its Notes lane, and the Notes tab open](docs/images/trace-notes.png)
+
+A page written to a file can show and add notes too, but new notes stay in that browser. Use **Download notes** and `recap note import session.jsonl FILE` to add them to the notes file. Notes also show in terminal and JSON traces. [Storage, command options, the page, and the served API](docs/trace-notes.md)
+
+### Cost
+
+Trace shows estimated USD cost at list prices on each response, in the Cost lane, and for selected periods or files. Response costs use exact arithmetic on recorded token counts and separate fresh input, cache reads, cache writes, and output. An open response shows its parts as a table of tokens, rate, and amount. Amounts show whole cents from $1, two significant digits below that, and “under $0.0001” for smaller ones. The “Where the cost went” section estimates what later responses spent re-reading tool results, messages, and context additions.
+
+List-price estimates apply even to sessions covered by a subscription. Use `--prices prices.json` or `RECAP_PRICES` to supply your own rates. [Price table](engine/trace_prices.json) · [Overrides, attribution, and billing gaps](docs/trace-json.md#cost)
 
 ## What the transcript can show
 
@@ -91,20 +101,6 @@ recap trace session.jsonl --serve
 - **File tools.** Claude Code and Gemini CLI file tools and Codex patches appear as **recorded** writes. A recorded failure suppresses the write. If the outcome or changed text is missing, the trace may have only the call or path as evidence.
 - **Shell commands.** Claude Code Bash results can include recorded file changes and diffs. For shell commands without recorded edits, the trace labels a redirect or another recognized write command as a **possible** write based on its arguments. It can miss writes inside scripts or commands it does not recognize. It does not check the filesystem to confirm the write.
 
-## Daily brief
-
-Run `recap` without a subcommand to turn the past day's Claude Code, Codex, Pi, and Gemini CLI sessions into a brief about concepts you asked about or passed over. The brief uses an installed inference CLI and saves a dated Markdown copy by default.
-
-```sh
-recap
-recap --days 3
-recap --raw
-```
-
-The desktop app presents the brief as cards with source exchanges, a signal explorer, and spaced review. [Daily brief guide](docs/daily-brief.md) · [Desktop app setup](desktop/README.md)
-
-![The recap desktop app showing a Daily Brief with a concept's explanation and rule of thumb open](docs/images/daily-brief.png)
-
 ## Where this is going
 
 We want to add checks that evaluate a session and a shared timeline for several sessions from a group of agents. Both are directions for future work.
@@ -113,13 +109,11 @@ We want to add checks that evaluate a session and a shared timeline for several 
 
 `recap trace` reads the transcript locally and calls no model. Static exports use no network. `--serve` listens only on `127.0.0.1`.
 
-The daily brief sends selected, redacted excerpts to your chosen inference CLI (`claude`, `codex`, `pi`, or `gemini`), which uses its normal API under your account. The Markdown archive stays on disk. Use `recap --raw` to inspect the selected excerpts locally without inference.
-
-Recap replaces common secrets with `[REDACTED]` by default. The patterns cover Stripe, OpenAI, and Anthropic-style keys, GitHub, Slack, AWS, and Google tokens, JWTs, bearer headers, `key: <value>` forms, private key blocks, and long hex strings. Other sensitive text may still appear in the output. Review an exported trace or brief before sharing it. [Redaction patterns](engine/redact.go)
+Recap replaces common secrets with `[REDACTED]` by default. The patterns cover Stripe, OpenAI, and Anthropic-style keys, GitHub, Slack, AWS, and Google tokens, JWTs, bearer headers, `key: <value>` forms, private key blocks, and long hex strings. Other sensitive text may still appear in the output. Review an exported trace before sharing it. [Redaction patterns](engine/redact.go)
 
 ## Limitations
 
-Trace supports Claude Code, Codex, and Gemini CLI. The daily brief also supports Pi. Transcript formats can change with the source CLIs, and the trace depends on what they saved. Recap skips malformed JSONL records, and missing timestamps or unmatched results can leave gaps in the timeline. [Daily brief limitations](docs/daily-brief.md#limitations)
+Trace supports Claude Code, Codex, and Gemini CLI. Transcript formats can change with the source CLIs, and the trace depends on what they saved. Recap skips malformed lines, and missing timestamps or unmatched results can leave gaps in the timeline.
 
 ## License
 

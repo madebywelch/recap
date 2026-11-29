@@ -69,7 +69,10 @@ func TestClaudeTrace(t *testing.T) {
 	requireTraceNumber(t, h.Tokens.Output, 1375)
 	requireTraceNumber(t, h.Tokens.Cached, 0)
 	requireTraceNumber(t, h.Tokens.CacheWrite, 9240)
-	if h.Tokens.Reasoning != nil || !reflect.DeepEqual(h.Models, []string{"claude-sonnet-example"}) {
+	requireTraceNumber(t, h.Tokens.Reasoning, 24)
+	requireTraceNumber(t, h.Tokens.CacheWriteShort, 640)
+	requireTraceNumber(t, h.Tokens.CacheWriteLong, 200)
+	if !reflect.DeepEqual(h.Models, []string{"claude-sonnet-example"}) {
 		t.Fatalf("unexpected model usage: %+v", h)
 	}
 

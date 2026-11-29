@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 	"strconv"
 	"strings"
 
@@ -17,6 +18,7 @@ const noteUsage = `Usage: recap note add <session> (--event ID | --at TIME | --r
        recap note list <session> [--format text|json]
        recap note edit <session> <note-id> [--event ID | --at TIME | --range START-END] [--tag TAG]... [--clear-tags] [--author NAME] ["text"]
        recap note rm <session> <note-id>
+       recap note import <session> <file>
 
 Replace <session> with --latest [--tool claude|codex|gemini] to pick a local session.
 Use --notes FILE to override where notes are stored. Mutations accept --revision N.
@@ -33,7 +35,7 @@ func runNote(args []string, stdout, stderr io.Writer) error {
 	case "-h", "--help", "help":
 		_, err := fmt.Fprint(stdout, noteUsage)
 		return err
-	case "add", "list", "edit", "rm":
+	case "add", "list", "edit", "rm", "import":
 	default:
 		return fmt.Errorf("%w: unknown note command %q (see recap note --help)", engine.ErrNoteInput, action)
 	}
@@ -111,6 +113,10 @@ func runNote(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("%w: rm requires one note ID", engine.ErrNoteInput)
 		}
 		id = positional[0]
+	case "import":
+		if len(positional) != 1 {
+			return fmt.Errorf("%w: import requires one notes file", engine.ErrNoteInput)
+		}
 	case "list":
 		if len(positional) != 0 {
 			return fmt.Errorf("%w: unexpected arguments after the session", engine.ErrNoteInput)
@@ -143,6 +149,14 @@ func runNote(args []string, stdout, stderr io.Writer) error {
 		change.Author = &author
 	}
 
+	var imported []byte
+	if action == "import" {
+		data, err := os.ReadFile(positional[0])
+		if err != nil {
+			return err
+		}
+		imported = data
+	}
 	f, trace, err := openTraceSession(paths, *latest, *tool, false)
 	if err != nil {
 		return err
@@ -172,12 +186,26 @@ func runNote(args []string, stdout, stderr io.Writer) error {
 		_, err = store.Edit(revision, trace, id, change)
 	case "rm":
 		_, err = store.Remove(revision, id)
+	case "import":
+		var added, skipped int
+		if _, added, skipped, err = store.Import(revision, imported); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(stdout, "Imported %d %s. Skipped %d already saved.\n", added, noteNoun(added), skipped)
+		return err
 	}
 	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, id)
 	return err
+}
+
+func noteNoun(n int) string {
+	if n == 1 {
+		return "note"
+	}
+	return "notes"
 }
 
 func writeNoteJSON(w io.Writer, doc engine.ResolvedNotesDocument) error {
