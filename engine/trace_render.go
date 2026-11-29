@@ -126,6 +126,11 @@ func traceToolKey(input string) string {
 			return strings.Join(keys, ", ")
 		}
 	}
+	if strings.HasPrefix(strings.TrimSpace(input), "[") {
+		if s := traceCommand(json.RawMessage(input)); s != "" {
+			return traceFirstLine(s)
+		}
+	}
 	if strings.HasPrefix(input, "*** Begin Patch\n") {
 		input = strings.TrimPrefix(input, "*** Begin Patch\n")
 	}
@@ -134,7 +139,7 @@ func traceToolKey(input string) string {
 
 func traceFirstLine(s string) string {
 	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
-	return strings.Join(strings.Fields(s), " ")
+	return limitTraceRunes(strings.Join(strings.Fields(s), " "), 220)
 }
 
 func traceDuration(ms *int64) string {
@@ -250,7 +255,7 @@ func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
 		if e.Agent != "main" {
 			tags += "[" + e.Agent + "] "
 		}
-		fmt.Fprintf(out, "%11s  %s  %s\n", offset, label, traceTerminal(traceFirstLine(tags+e.Summary)))
+		fmt.Fprintf(out, "%11s  %s  %s\n", offset, label, traceTerminalSummary(tags+e.Summary))
 		if verbose {
 			if e.Text != "" {
 				traceTextBody(out, "", e.Text)
@@ -295,4 +300,19 @@ func traceTerminal(text string) string {
 		}
 		return r
 	}, text)
+}
+
+func traceTerminalSummary(s string) string {
+	return limitTraceRunes(traceTerminal(traceFirstLine(s)), 180)
+}
+
+func limitTraceRunes(text string, max int) string {
+	n := 0
+	for i := range text {
+		if n == max {
+			return text[:i] + "…"
+		}
+		n++
+	}
+	return text
 }

@@ -11,12 +11,12 @@
     "duration_ms": 21000,
     "turns": 1,
     "tool_calls": {
-      "apply_patch": 1,
+      "apply_patch": 2,
       "exec": 1,
       "exec_command": 2,
       "shell": 1
     },
-    "files_written": 4,
+    "files_written": 5,
     "possible_files": 3,
     "tokens": {
       "input": 320,
@@ -347,10 +347,10 @@
       "offset_ms": 12400,
       "agent": "main",
       "record_type": "event_msg.item_completed",
-      "summary": "shell · [ · 400ms",
+      "summary": "shell · touch reports/complete · 400ms",
       "model": "codex-example",
       "call": {
-        "id": "command:item-1",
+        "id": "shell:item-1",
         "name": "shell",
         "input": "[\n  \"/bin/bash\",\n  \"-lc\",\n  \"touch reports/complete\"\n]",
         "output": "",
@@ -369,7 +369,7 @@
       "summary": "reports/complete · possible",
       "write": {
         "path": "reports/complete",
-        "call_id": "command:item-1",
+        "call_id": "shell:item-1",
         "call_event": "e21",
         "tool": "shell",
         "certainty": "possible",
@@ -417,6 +417,45 @@
     },
     {
       "id": "e25",
+      "kind": "tool",
+      "timestamp": "2026-02-11T09:42:17Z",
+      "offset_ms": 17000,
+      "agent": "main",
+      "record_type": "event_msg.item_completed",
+      "summary": "apply_patch · example.txt · 400ms",
+      "model": "codex-example",
+      "call": {
+        "id": "apply_patch:native-patch",
+        "name": "apply_patch",
+        "input": "{\n  \"example.txt\": {\n    \"move_path\": null,\n    \"type\": \"update\",\n    \"unified_diff\": \"--- a/example.txt\\n+++ b/example.txt\\n@@ -1 +1,2 @@\\n-old\\n+new\\n+line\\n\"\n  }\n}",
+        "output": "Patched example.txt",
+        "error": false,
+        "result_at": "2026-02-11T09:42:17.4Z",
+        "duration_ms": 400
+      }
+    },
+    {
+      "id": "e26",
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:17.4Z",
+      "offset_ms": 17400,
+      "agent": "main",
+      "record_type": "event_msg.item_completed",
+      "summary": "example.txt +2 −1 · recorded",
+      "write": {
+        "path": "example.txt",
+        "call_id": "apply_patch:native-patch",
+        "call_event": "e25",
+        "tool": "apply_patch",
+        "certainty": "recorded",
+        "operation": "edit",
+        "diff": "--- a/example.txt\n+++ b/example.txt\n@@ -1 +1,2 @@\n-old\n+new\n+line\n",
+        "lines_added": 2,
+        "lines_removed": 1
+      }
+    },
+    {
+      "id": "e27",
       "kind": "output",
       "timestamp": "2026-02-11T09:42:18Z",
       "offset_ms": 18000,
@@ -427,7 +466,7 @@
       "model": "codex-example"
     },
     {
-      "id": "e26",
+      "id": "e28",
       "kind": "compaction",
       "timestamp": "2026-02-11T09:42:19Z",
       "offset_ms": 19000,
@@ -438,7 +477,7 @@
       "model": "codex-example"
     },
     {
-      "id": "e27",
+      "id": "e29",
       "kind": "output",
       "timestamp": "2026-02-11T09:42:20Z",
       "offset_ms": 20000,
@@ -449,7 +488,7 @@
       "model": "codex-example"
     },
     {
-      "id": "e28",
+      "id": "e30",
       "kind": "other",
       "timestamp": "2026-02-11T09:42:21Z",
       "offset_ms": 21000,

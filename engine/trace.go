@@ -422,7 +422,7 @@ func (b *traceBuilder) pairTools() {
 			}
 		}
 		when := event
-		if result, ok := resultEvents[event]; ok {
+		if result, ok := resultEvents[event]; ok && result.Timestamp != nil {
 			when = &result
 		}
 		if complete && completion.result.event.Timestamp != nil {

@@ -83,7 +83,7 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
   background: var(--soft); color: var(--muted); border-block: 1px solid var(--rule);
   height: 29px; font-size: 11px; letter-spacing: .015em;
 }
-#events { position: relative; overflow: auto; height: clamp(330px, calc(100dvh - 544px), 850px); scrollbar-gutter: stable; }
+#events { position: relative; overflow: auto; height: clamp(330px, calc(100dvh - 696px), 850px); scrollbar-gutter: stable; }
 .event { border-bottom: 1px solid var(--rule); }
 .row-button {
   width: 100%; min-height: 42px; border: 0; border-radius: 0; background: transparent; text-align: left;
@@ -208,8 +208,9 @@ function duration(ms) {
   if (ms < 1000) return ms + " ms";
   const s = ms / 1000;
   if (s < 60) return s.toFixed(s < 10 ? 2 : 1).replace(/\.?0+$/, "") + " s";
-  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
-  return (h ? h + " h " : "") + m + " m " + Math.floor(s % 60) + " s";
+  const seconds = Math.round(s);
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
+  return (h ? h + " h " : "") + m + " m " + seconds % 60 + " s";
 }
 
 function fact(label, value, note) {
@@ -243,6 +244,7 @@ const writesOnly = byID("writes-only");
 const eventIndex = new Map(events.map((e, i) => [e.id, i]));
 const searchText = new Map();
 let visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
+let jumpTop;
 
 function rowFor(e, i) {
   const row = element("article", "event");
@@ -281,7 +283,12 @@ function applyFilters() {
   events.forEach((e, i) => {
     let show = !kind || kind === e.kind;
     if (show && query) {
-      if (!searchText.has(i)) searchText.set(i, Object.values(e).map(v => typeof v === "object" ? JSON.stringify(v) : v).join("\n").toLowerCase());
+      if (!searchText.has(i)) {
+        const {call, write, tokens, ...fields} = e;
+        const values = [labels[e.kind], ...Object.values(fields)];
+        for (const nested of [call, write, tokens]) if (nested) values.push(...Object.values(nested));
+        searchText.set(i, values.join("\n").toLowerCase());
+      }
       show = searchText.get(i).includes(query);
     }
     if (show) visible.push(i);
@@ -290,6 +297,7 @@ function applyFilters() {
   empty.hidden = visible.length > 0;
   byID("count").textContent = number(visible.length) + " of " + number(events.length);
   list.scrollTop = 0;
+  jumpTop = list.scrollTop;
   setCursor(visible[0] ?? -1, false);
   requestDraw();
 }
@@ -331,6 +339,7 @@ function eventBody(e) {
     field("Thinking", e.text ? explanation[e.thinking] + "\n\n" + e.text : explanation[e.thinking]);
   } else if (e.text) field(labels[e.kind], e.text);
   if (e.tokens) field("Tokens", tokenText(e.tokens));
+  else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
   if (e.call) {
     field("Input", e.call.input || "No input recorded");
     let status = e.call.error === true ? "Error" : e.call.error === false ? "Success" : "Status unavailable";
@@ -391,7 +400,12 @@ function jump(i) {
   }
   expand(i, true);
   list.scrollTop = rows[i].offsetTop;
-  if (list.getBoundingClientRect().top > window.innerHeight) list.scrollIntoView({block: "nearest"});
+  jumpTop = list.scrollTop;
+  const bounds = rows[i].firstChild.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+    rows[i].firstChild.scrollIntoView({block: "nearest"});
+    jumpTop = list.scrollTop;
+  }
   rows[i].firstChild.focus({preventScroll: true});
   setCursor(i, true);
 }
@@ -400,7 +414,8 @@ list.addEventListener("scroll", () => {
   if (scrollFrame) return;
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0;
-    if (visible.length === 0) return;
+    if (visible.length === 0 || list.scrollTop === jumpTop) return;
+    jumpTop = undefined;
     let lo = 0, hi = visible.length;
     const top = list.scrollTop + 2;
     while (lo < hi) {
@@ -472,7 +487,10 @@ function axisLabel(ms) {
   const s = ms / 1000;
   if (span < 1000) return Math.round(ms) + "ms";
   if (s >= 3600) return (s / 3600).toFixed(1).replace(/\.0$/, "") + "h";
-  if (s >= 60 && span >= 60000) return (s / 60).toFixed(1).replace(/\.0$/, "") + "m";
+  if (s >= 60 && span >= 60000) {
+    const seconds = Math.floor(s) % 60;
+    return Math.floor(s / 60) + "m" + (seconds ? " " + seconds + "s" : "");
+  }
   return s.toFixed(span < 10000 ? 1 : 0).replace(/\.0$/, "") + "s";
 }
 
@@ -520,11 +538,11 @@ function drawChart() {
     if (lane < 0 || start == null) continue;
     const end = start + (e.call?.duration_ms || 0);
     if (end < left || start > left + span) continue;
-    const a = Math.max(margin, xFor(start));
+    const a = Math.max(margin, Math.min(width - right - 3, xFor(start)));
     const b = Math.min(width - right, Math.max(a + 3, xFor(end)));
     const y = yStart + lane * rowHeight;
     pen.fillStyle = laneColors[lane];
-    pen.fillRect(Math.min(a, width - right - 3), y - 5, Math.max(3, b - a), 10);
+    pen.fillRect(a, y - 5, b - a, 10);
     marks[lane].push({a, b, i});
   }
   const at = events[cursor]?.offset_ms;
@@ -579,6 +597,7 @@ chart.addEventListener("keydown", event => {
   if (next >= 0 && next < visible.length) {
     event.preventDefault();
     list.scrollTop = rows[visible[next]].offsetTop;
+    jumpTop = list.scrollTop;
     setCursor(visible[next], true);
   }
 });

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"path"
 	"regexp"
 	"sort"
@@ -62,10 +63,18 @@ func claudeWrites(name string, input json.RawMessage) []TraceWrite {
 				all = true
 				diff.WriteString("Replace all matches with this change\n")
 			}
-			diff.WriteString(prefixedTraceLines("-", edit.Old))
-			diff.WriteString(prefixedTraceLines("+", edit.New))
-			added += traceLines(edit.New)
-			removed += traceLines(edit.Old)
+			old, new := claudeChangedLines(edit.Old, edit.New)
+			for _, line := range old {
+				diff.WriteString("-" + line + "\n")
+			}
+			for _, line := range new {
+				diff.WriteString("+" + line + "\n")
+			}
+			if len(old) == 0 && len(new) == 0 && edit.Old != edit.New {
+				diff.WriteString("Trailing newline changed\n")
+			}
+			added += int64(len(new))
+			removed += int64(len(old))
 		}
 		w.Diff = diff.String()
 		if len(edits) != 0 && !all {
@@ -94,6 +103,25 @@ func claudeWrites(name string, input json.RawMessage) []TraceWrite {
 		return nil
 	}
 	return []TraceWrite{w}
+}
+
+// Edit arguments can include unchanged lines for matching. Trim shared context
+// at both ends when the tool result does not supply its actual patch.
+func claudeChangedLines(original, updated string) ([]string, []string) {
+	split := func(s string) []string {
+		if s == "" {
+			return nil
+		}
+		return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	}
+	old, new := split(original), split(updated)
+	for len(old) != 0 && len(new) != 0 && old[0] == new[0] {
+		old, new = old[1:], new[1:]
+	}
+	for len(old) != 0 && len(new) != 0 && old[len(old)-1] == new[len(new)-1] {
+		old, new = old[:len(old)-1], new[:len(new)-1]
+	}
+	return old, new
 }
 
 func prefixedTraceLines(prefix, s string) string {
@@ -332,7 +360,11 @@ func claudeWriteCounts(raw json.RawMessage) func(*TraceWrite) {
 		Type     string  `json:"type"`
 		Original *string `json:"originalFile"`
 		Patch    []struct {
-			Lines []string `json:"lines"`
+			OldStart int      `json:"oldStart"`
+			OldLines int      `json:"oldLines"`
+			NewStart int      `json:"newStart"`
+			NewLines int      `json:"newLines"`
+			Lines    []string `json:"lines"`
 		} `json:"structuredPatch"`
 	}
 	if json.Unmarshal(raw, &result) != nil || (result.Original == nil && result.Type != "create" && len(result.Patch) == 0) {
@@ -346,11 +378,14 @@ func claudeWriteCounts(raw json.RawMessage) func(*TraceWrite) {
 			w.LinesRemoved = traceNumber(traceLines(*result.Original))
 		case w.Operation == "edit" && len(result.Patch) > 0:
 			var added, removed int64
+			var diff strings.Builder
 			for _, hunk := range result.Patch {
+				fmt.Fprintf(&diff, "@@ -%d,%d +%d,%d @@\n", hunk.OldStart, hunk.OldLines, hunk.NewStart, hunk.NewLines)
+				diff.WriteString(strings.Join(hunk.Lines, "\n") + "\n")
 				a, r := diffLineCounts(hunk.Lines)
 				added, removed = added+a, removed+r
 			}
-			w.LinesAdded, w.LinesRemoved = traceNumber(added), traceNumber(removed)
+			w.Diff, w.LinesAdded, w.LinesRemoved = diff.String(), traceNumber(added), traceNumber(removed)
 		}
 	}
 }
@@ -388,7 +423,11 @@ func codexPatchChanges(changes map[string]codexPatchChange) []TraceWrite {
 			if c.MovePath != "" {
 				w.FromPath, w.Path, w.Operation = p, c.MovePath, "move"
 			}
-			added, removed := diffLineCounts(strings.Split(c.Diff, "\n"))
+			body := c.Diff
+			if _, hunks, ok := strings.Cut(body, "\n@@"); ok {
+				body = "@@" + hunks
+			}
+			added, removed := diffLineCounts(strings.Split(body, "\n"))
 			w.LinesAdded, w.LinesRemoved = traceNumber(added), traceNumber(removed)
 		default:
 			continue
@@ -400,10 +439,10 @@ func codexPatchChanges(changes map[string]codexPatchChange) []TraceWrite {
 
 func diffLineCounts(lines []string) (added, removed int64) {
 	for _, line := range lines {
-		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++ ") {
+		if strings.HasPrefix(line, "+") {
 			added++
 		}
-		if strings.HasPrefix(line, "-") && !strings.HasPrefix(line, "--- ") {
+		if strings.HasPrefix(line, "-") {
 			removed++
 		}
 	}

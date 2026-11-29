@@ -90,6 +90,23 @@ Run it every morning at 7am:
 
 Then `cat ~/.claude/morning-recap/recap-$(date +%F).md` over coffee.
 
+## `recap trace`
+
+Inspect one Claude Code or Codex session locally. The default is a self-contained HTML timeline with a zoomable overview, searchable events, and links from each file to its writes.
+
+```sh
+recap trace path/to/session.jsonl                 # prints the path to session.trace.html
+recap trace --latest                            # most recently modified Claude Code or Codex session
+recap trace --latest --tool codex --out run.html
+recap trace path/to/session.jsonl --format text | less -R
+recap trace path/to/session.jsonl --format text --verbose
+recap trace path/to/session.jsonl --format json
+```
+
+Transcript secrets are redacted by default. Pass `--no-redact` to keep the original text. File tools provide recorded writes. Shell commands provide possible writes inferred from their arguments. Thinking text and token counts appear when the transcript provides them. [Trace JSON schema](docs/trace-json.md)
+
+![Session trace for a synthetic Claude Code run, showing the timeline, an expanded file edit, and the files panel](docs/images/trace.png)
+
 ## Example output
 
 Real run, `recap --days 3`, top of the file:

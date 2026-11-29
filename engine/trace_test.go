@@ -107,8 +107,8 @@ func TestClaudeTrace(t *testing.T) {
 		added, removed            int64
 	}{
 		{"internal/export.go", "Write", "func Export", "", 5, 0},
-		{"cmd/notes/main.go", "Edit", "", "+    exportNotes()", 4, 2},
-		{"README.md", "MultiEdit", "", "+Listing and exporting notes", 3, 2},
+		{"cmd/notes/main.go", "Edit", "", "+    exportNotes()", 2, 0},
+		{"README.md", "MultiEdit", "", "+Listing and exporting notes", 2, 1},
 		{"examples/notes.ipynb", "NotebookEdit", "!notes export\n", "Cell export-demo", 1, 0},
 	} {
 		e, w := writes[i], writes[i].Write
@@ -135,7 +135,7 @@ func TestCodexTrace(t *testing.T) {
 	trace := readTraceFixture(t, "codex", false)
 	checkTraceOrder(t, trace, 21000)
 	h := trace.Header
-	if h.Tool != "codex" || h.Turns != 1 || h.FilesWritten != 4 || h.PossibleFiles != 3 || h.MalformedLines != 1 {
+	if h.Tool != "codex" || h.Turns != 1 || h.FilesWritten != 5 || h.PossibleFiles != 3 || h.MalformedLines != 1 {
 		t.Fatalf("unexpected header: %+v", h)
 	}
 	requireTraceNumber(t, h.Tokens.Input, 320)
@@ -171,7 +171,7 @@ func TestCodexTrace(t *testing.T) {
 	}
 
 	calls := traceEventsOf(trace, "tool")
-	if len(calls) != 5 || calls[0].Call.Output == nil || *calls[0].Call.Output != "Success. Updated files." ||
+	if len(calls) != 6 || calls[0].Call.Output == nil || *calls[0].Call.Output != "Success. Updated files." ||
 		calls[1].Call.Error == nil || *calls[1].Call.Error || calls[2].Call.Error == nil || !*calls[2].Call.Error ||
 		calls[4].Call.Name != "shell" || calls[4].Call.Output == nil || *calls[4].Call.Output != "" {
 		t.Fatalf("unexpected tool pairing: %+v", calls)
@@ -181,8 +181,8 @@ func TestCodexTrace(t *testing.T) {
 	requireTraceNumber(t, calls[4].Call.DurationMS, 400)
 
 	writes := traceEventsOf(trace, "write")
-	if len(writes) != 7 {
-		t.Fatalf("want four patch writes and three shell writes, got %d", len(writes))
+	if len(writes) != 8 {
+		t.Fatalf("want five patch writes and three shell writes, got %d", len(writes))
 	}
 	for i, want := range []struct{ path, operation string }{
 		{"export.txt", "add"}, {"README.md", "edit"}, {"notes.txt", "move"}, {"legacy.txt", "delete"},
@@ -204,6 +204,14 @@ func TestCodexTrace(t *testing.T) {
 	if w := writes[6].Write; w.Certainty != "possible" || w.Path != "reports/complete" || w.CallEvent != calls[4].ID {
 		t.Fatalf("unexpected nested command write: %+v", w)
 	}
+	native := writes[7]
+	if w := native.Write; w.Certainty != "recorded" || w.Path != "example.txt" || w.CallEvent != calls[5].ID || !strings.Contains(w.Diff, "+line") {
+		t.Fatalf("unexpected runtime patch write: %+v", w)
+	}
+	requireTraceNumber(t, native.OffsetMS, 17400)
+	requireTraceNumber(t, native.Write.LinesAdded, 2)
+	requireTraceNumber(t, native.Write.LinesRemoved, 1)
+	requireTraceNumber(t, calls[5].Call.DurationMS, 400)
 }
 
 func TestTraceShellWrites(t *testing.T) {

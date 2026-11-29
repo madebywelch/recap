@@ -78,7 +78,7 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 			var parts []string
 			flush := func() {
 				if len(parts) != 0 {
-					b.message(e, strings.Join(parts, "\n"))
+					b.messageParts(e, parts)
 					parts = nil
 				}
 			}
@@ -100,6 +100,7 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 					status := "empty"
 					if block.Type == "redacted_thinking" {
 						status = "encrypted"
+						block.Thinking = ""
 					} else if block.Thinking != "" {
 						status = "text"
 					}
@@ -186,7 +187,6 @@ type codexTracePayload struct {
 	ExitCode         *int64          `json:"exit_code"`
 	StartedMS        *int64          `json:"started_at_ms"`
 	CompletedMS      *int64          `json:"completed_at_ms"`
-	Command          json.RawMessage `json:"command"`
 	Stdout           string          `json:"stdout"`
 	Stderr           string          `json:"stderr"`
 	Instruction      json.RawMessage `json:"base_instructions"`
@@ -194,10 +194,12 @@ type codexTracePayload struct {
 		Type     string          `json:"type"`
 		ID       string          `json:"id"`
 		Command  json.RawMessage `json:"command"`
-		Cwd      string          `json:"cwd"`
 		Output   json.RawMessage `json:"aggregated_output"`
 		ExitCode *int64          `json:"exit_code"`
 		Status   string          `json:"status"`
+		Changes  json.RawMessage `json:"changes"`
+		Stdout   string          `json:"stdout"`
+		Stderr   string          `json:"stderr"`
 	} `json:"item"`
 	Changes     map[string]codexPatchChange `json:"changes"`
 	ThreadUsage codexTraceTokens            `json:"thread_token_usage"`
@@ -328,10 +330,10 @@ func (b *traceBuilder) codexItem(e traceEntry, p codexTracePayload) {
 		if p.Role == "assistant" {
 			e.Kind, e.Injected = "output", false
 		}
-		b.message(e, traceBlockText(p.Content, b.Header.Redacted))
+		b.messageParts(e, traceBlockParts(p.Content, b.Header.Redacted))
 	case "reasoning":
-		s := traceBlockText(p.Content, b.Header.Redacted)
-		summary := traceBlockText(p.Summary, b.Header.Redacted)
+		s := codexReasoningText(p.Content)
+		summary := codexReasoningText(p.Summary)
 		status := "empty"
 		switch {
 		case s != "":
@@ -376,30 +378,7 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 			b.tokenEvent(e, key, p.Info.Last.normalized())
 		}
 	case "item_completed":
-		// Recent Codex rollouts can run several shell commands from a
-		// single JavaScript tool call. Each command has its own lifecycle.
-		i := p.Item
-		if i.Type != "CommandExecution" && i.Type != "commandExecution" {
-			return
-		}
-		begin := e
-		if p.StartedMS != nil && *p.StartedMS > 0 {
-			t := time.UnixMilli(*p.StartedMS).UTC()
-			begin.Timestamp, begin.anchor = &t, t
-		}
-		if p.CompletedMS != nil && *p.CompletedMS > 0 {
-			t := time.UnixMilli(*p.CompletedMS).UTC()
-			e.Timestamp, e.anchor = &t, t
-		}
-		id := i.ID
-		if id != "" {
-			id = "command:" + id
-		}
-		call := b.tool(begin, id, "shell", i.Command)
-		b.writes[call] = shellWrites(traceCommand(i.Command))
-		if id != "" {
-			b.result(e, id, i.Output, codexError(codexTracePayload{ExitCode: i.ExitCode, Status: i.Status}, ""))
-		}
+		b.codexRuntime(e, p)
 	case "exec_command_end", "patch_apply_end":
 		if p.CallID == "" {
 			return
@@ -408,13 +387,7 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 			t := time.UnixMilli(*p.CompletedMS).UTC()
 			e.Timestamp, e.anchor = &t, t
 		}
-		output := p.Stdout
-		if p.Stderr != "" {
-			if output != "" {
-				output += "\n"
-			}
-			output += p.Stderr
-		}
+		output := joinTraceOutput(p.Stdout, p.Stderr)
 		b.completions[p.CallID] = traceCompletion{
 			result: traceResult{event: e, id: p.CallID, output: output, failed: codexError(p, "")},
 			writes: codexPatchChanges(p.Changes),
@@ -438,20 +411,88 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 	}
 }
 
+// A JavaScript tool call may dispatch several shell commands or patches.
+// Recent rollouts record their lifecycles as separate items.
+func (b *traceBuilder) codexRuntime(e traceEntry, p codexTracePayload) {
+	i := p.Item
+	var name string
+	var input, output json.RawMessage
+	var writes []TraceWrite
+	switch i.Type {
+	case "CommandExecution", "commandExecution":
+		name, input, output = "shell", i.Command, i.Output
+		writes = shellWrites(traceCommand(input))
+	case "FileChange", "fileChange":
+		name, input = "apply_patch", i.Changes
+		output, _ = json.Marshal(joinTraceOutput(i.Stdout, i.Stderr))
+		var changes map[string]codexPatchChange
+		if json.Unmarshal(i.Changes, &changes) == nil {
+			writes = codexPatchChanges(changes)
+		}
+	default:
+		return // Message and reasoning items duplicate response_item.
+	}
+	begin := e
+	if p.StartedMS != nil && *p.StartedMS > 0 {
+		t := time.UnixMilli(*p.StartedMS).UTC()
+		begin.Timestamp, begin.anchor = &t, t
+	}
+	if p.CompletedMS != nil && *p.CompletedMS > 0 {
+		t := time.UnixMilli(*p.CompletedMS).UTC()
+		e.Timestamp, e.anchor = &t, t
+	}
+	id := i.ID
+	if id == "" {
+		id = strconv.Itoa(e.order)
+	}
+	id = name + ":" + id
+	call := b.tool(begin, id, name, input)
+	b.writes[call] = writes
+	b.result(e, id, output, codexError(codexTracePayload{ExitCode: i.ExitCode, Status: i.Status}, ""))
+}
+
+func joinTraceOutput(stdout, stderr string) string {
+	if stderr == "" {
+		return stdout
+	}
+	if stdout == "" {
+		return stderr
+	}
+	return stdout + "\n" + stderr
+}
+
 func (b *traceBuilder) message(e traceEntry, s string) {
 	if s == "" {
 		return
 	}
-	if e.Kind == "input" {
-		for _, prefix := range injectedPrefixes {
-			if strings.HasPrefix(strings.TrimSpace(s), prefix) {
-				e.Injected = true
-				break
-			}
-		}
-	}
+	e.Injected = e.Injected || (e.Kind == "input" && traceInjected(s))
 	e.Text = s
 	b.emit(e)
+}
+
+func (b *traceBuilder) messageParts(e traceEntry, parts []string) {
+	if e.Kind != "input" || e.Injected {
+		b.message(e, strings.Join(parts, "\n"))
+		return
+	}
+	start := 0
+	for i := 1; i < len(parts); i++ {
+		if traceInjected(parts[i]) != traceInjected(parts[start]) {
+			b.message(e, strings.Join(parts[start:i], "\n"))
+			start = i
+		}
+	}
+	b.message(e, strings.Join(parts[start:], "\n"))
+}
+
+func traceInjected(s string) bool {
+	s = strings.TrimSpace(s)
+	for _, prefix := range injectedPrefixes {
+		if strings.HasPrefix(s, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *traceBuilder) thinking(e traceEntry, status, s string, tokens *int64) {
@@ -487,6 +528,8 @@ func codexError(p codexTracePayload, output string) *bool {
 		return traceBool(*p.ExitCode != 0)
 	case p.Status == "failed" || p.Status == "declined":
 		return traceBool(true)
+	case p.Status == "completed":
+		return traceBool(false)
 	}
 	var nested struct {
 		IsError  *bool  `json:"is_error"`
@@ -517,13 +560,24 @@ func traceString(raw json.RawMessage) (string, bool) {
 	return s, true
 }
 
-func traceBlockText(raw json.RawMessage, redacted bool) string {
+func codexReasoningText(raw json.RawMessage) string {
 	if s, ok := traceString(raw); ok {
 		return s
 	}
+	var blocks []claudeBlock
+	if json.Unmarshal(raw, &blocks) != nil {
+		return ""
+	}
+	return codexBlockText(blocks)
+}
+
+func traceBlockParts(raw json.RawMessage, redacted bool) []string {
+	if s, ok := traceString(raw); ok {
+		return []string{s}
+	}
 	var blocks []json.RawMessage
 	if json.Unmarshal(raw, &blocks) != nil {
-		return traceDisplay(raw, redacted)
+		return []string{traceDisplay(raw, redacted)}
 	}
 	var parts []string
 	for _, item := range blocks {
@@ -534,7 +588,7 @@ func traceBlockText(raw json.RawMessage, redacted bool) string {
 			parts = append(parts, traceDisplay(item, redacted))
 		}
 	}
-	return strings.Join(parts, "\n")
+	return parts
 }
 
 func traceDisplay(raw json.RawMessage, redacted bool) string {
