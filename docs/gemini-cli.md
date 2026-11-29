@@ -28,3 +28,7 @@ The CLI can compact model history and update the saved history with patches. Its
 ## Daily brief
 
 Use `recap --raw --tool gemini` to inspect scored Gemini CLI exchanges without inference. Recap scans main transcripts and prefers the JSONL copy when both copies of a migrated session are present. It keeps the recorded session ID and uses the adjacent `.project_root` marker for the working directory when available.
+
+## Trace
+
+Use `recap trace --latest --tool gemini` or pass a session path. The trace shows the effective history after replaying updates, warnings and errors, usage once per response, and file diffs when the CLI saved them. Pass a nested subagent session directly to inspect it. [Trace schema](trace-json.md) · [Notes](trace-notes.md)

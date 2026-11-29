@@ -149,16 +149,22 @@ func TestTraceCLILatest(t *testing.T) {
 	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("GEMINI_CLI_HOME", "")
+	t.Setenv("SANDBOX", "")
 	now := time.Now()
 	for _, f := range []struct {
-		source, path string
-		age          time.Duration
+		fixture, path string
+		age           time.Duration
 	}{
-		{"claude", ".claude/projects/demo/main.jsonl", time.Hour},
-		{"codex", ".codex/sessions/2026/02/11/session.jsonl", time.Minute},
-		{"claude", ".claude/projects/demo/main/subagents/side.jsonl", 0},
+		{"testdata/trace-claude.jsonl", ".claude/projects/demo/main.jsonl", time.Hour},
+		{"testdata/trace-codex.jsonl", ".codex/sessions/2026/02/11/session.jsonl", time.Minute},
+		{"testdata/trace-claude.jsonl", ".claude/projects/demo/main/subagents/side.jsonl", 0},
+		{geminiFixturePath, ".gemini/tmp/guide/chats/session-example.jsonl", time.Second},
+		{"testdata/gemini/session-legacy.json", ".gemini/tmp/guide/chats/session-example.json", 0},
+		{geminiFixturePath, ".gemini/tmp/guide/chats/parent/session-child.jsonl", 0},
 	} {
-		data, err := os.ReadFile("testdata/trace-" + f.source + ".jsonl")
+		data, err := os.ReadFile(f.fixture)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,10 +180,10 @@ func TestTraceCLILatest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"", "claude", "codex"} {
+	for _, tool := range []string{"", "claude", "codex", "gemini"} {
 		var out, stderr bytes.Buffer
 		args := []string{"--latest", "--format", "json"}
-		want := "codex"
+		want := "gemini"
 		if tool != "" {
 			args = append(args, "--tool", tool)
 			want = tool

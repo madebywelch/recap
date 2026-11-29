@@ -454,14 +454,34 @@ async function testFidelity(browser, url) {
   await page.close();
 }
 
+async function testGemini(browser, url) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(url);
+  assert.match(await page.locator("#tool-name").textContent(), /^Gemini CLI/);
+  const shell = page.getByRole("button", {name: /run_shell_command.*error.*Read 1.2k tokens \(320 from cache\)/});
+  await shell.waitFor({state: "visible"});
+  await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).click();
+  await page.locator("#expand-diffs").click();
+  const diffs = page.locator("#events .event:not([hidden]) .diff-view");
+  assert.equal(await diffs.count(), 2);
+  assert.equal(await diffs.first().locator(".diff-line.add code").textContent(), "+Run the smoke test.");
+  assert.equal(await diffs.last().locator(".diff-line.remove code").textContent(), "-Run the smoke test.");
+  assert.equal(await diffs.last().locator(".diff-line.add code").textContent(), "+Run the smoke test before deploy.");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const started = Date.now();
-  const [url, longURL, fidelityURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
+  const [url, longURL, fidelityURL, geminiURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
     if (fidelityURL) await testFidelity(browser, fidelityURL);
+    if (geminiURL) await testGemini(browser, geminiURL);
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {
     await browser.close();

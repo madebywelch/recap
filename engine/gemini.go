@@ -69,8 +69,12 @@ type geminiMessagePatch struct {
 }
 
 type geminiRecord struct {
-	kind   string
-	folded bool
+	kind        string
+	folded      bool
+	timestamp   string
+	directories []string
+	notice      string
+	fingerprint string
 }
 
 type geminiSession struct {
@@ -151,7 +155,8 @@ func (s *geminiSession) readRecord(raw []byte, line int) {
 	}
 	switch {
 	case record.Rewind != nil:
-		s.records[line] = geminiRecord{kind: "$rewindTo", folded: true}
+		s.records[line] = geminiRecord{kind: "$rewindTo", timestamp: s.LastUpdated, notice: "Session history rewound",
+			fingerprint: traceFingerprint(bytes.TrimSpace(raw))}
 		cut := 0
 		for i, id := range s.ids {
 			if id == *record.Rewind {
@@ -193,6 +198,13 @@ func (s *geminiSession) readRecord(raw []byte, line int) {
 				}
 			}
 			s.Messages = nil
+		}
+		var fields struct {
+			Directories []string `json:"directories"`
+		}
+		if json.Unmarshal(record.Set, &fields) == nil && fields.Directories != nil {
+			s.records[line] = geminiRecord{kind: "$set", folded: true, timestamp: s.LastUpdated,
+				directories: fields.Directories, fingerprint: traceFingerprint(bytes.TrimSpace(raw))}
 		}
 	default:
 		s.records[line] = geminiRecord{kind: "unknown"}
