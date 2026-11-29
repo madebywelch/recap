@@ -8,3 +8,6 @@
 .vscode/
 .idea/
 *.swp
+
+# Local test tool state
+.revyl/
