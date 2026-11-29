@@ -406,6 +406,10 @@ func TestTraceDiffEvidence(t *testing.T) {
 	if anchor[1].Old != 0 || anchor[2].New != 0 {
 		t.Fatal("Codex patch context anchors were treated as line numbers")
 	}
+	incomplete := parseTraceDiff("@@ -0,1 +8,1 @@\n-old\n+new\n")
+	if incomplete[0].Text != "@@" || incomplete[1].Old != 0 || incomplete[2].New != 8 {
+		t.Fatal("missing hunk start changed the displayed line numbers")
+	}
 	content := "old\n\n"
 	writes := codexPatchChanges(map[string]codexPatchChange{"old.txt": {Type: "delete", Content: &content}})
 	diff := displayTraceDiff(&writes[0])

@@ -111,6 +111,10 @@ func parseTraceDiff(diff string) []traceDiffLine {
 			if !codex {
 				if m := traceHunk.FindStringSubmatch(text); m != nil {
 					old, new = newTraceDiffRange(m[1], m[2]), newTraceDiffRange(m[3], m[4])
+					if (old.next == 0 && old.remaining > 0) || (new.next == 0 && new.remaining > 0) {
+						// An incomplete Claude result can have a missing hunk start serialized as zero.
+						line.Text = "@@"
+					}
 				}
 			}
 		case strings.HasPrefix(text, "+"):
