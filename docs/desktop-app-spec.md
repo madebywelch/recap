@@ -1,6 +1,6 @@
 # Recap desktop app spec
 
-recap today is a morning CLI: it scans yesterday's Claude Code / Codex transcripts, scores each (user message, assistant turn) pair for learning-moment likelihood, pipes the top candidates to the user's own `claude` or `codex` CLI, and archives 4–6 concept explainers as a dated markdown file. This spec turns that into a desktop learning center: the same engine, the same local-first rules, but with a place to check in, read what was learned, see *why* the engine picked what it picked, and review it until it sticks.
+This spec describes the desktop app's original design around recap's daily brief. At the time, the brief scanned the previous day's Claude Code and Codex transcripts, scored pairs of user messages and agent replies, sent the top candidates to the user's `claude` or `codex` CLI, and archived four to six concept explainers in dated Markdown. The app uses the same local engine and gives readers a place to see why each concept was picked and review it later. The CLI also supports single-session investigation. [Trace quick start](../README.md#quick-start)
 
 The engine stays Go and stays a CLI. The app is a Tauri 2 + React frontend that treats the engine as a bundled sidecar binary. No accounts, no cloud, no telemetry. Transcripts never leave the machine except through the inference CLI the user already trusts.
 

@@ -132,6 +132,34 @@ func TestClaudeTrace(t *testing.T) {
 	}
 }
 
+func TestTraceDemo(t *testing.T) {
+	trace := readTraceFixture(t, "demo", false)
+	checkTraceOrder(t, trace, 516000)
+	h := trace.Header
+	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 5 || h.FilesWritten != 3 || h.PossibleFiles != 1 {
+		t.Fatalf("unexpected demo header: %+v", h)
+	}
+	wantCalls := map[string]int{"Bash": 16, "Edit": 3, "Glob": 1, "Grep": 4, "Read": 6}
+	if !reflect.DeepEqual(h.ToolCalls, wantCalls) {
+		t.Fatalf("tool calls = %v, want %v", h.ToolCalls, wantCalls)
+	}
+	for kind, want := range map[string]int{"input": 5, "output": 6, "thinking": 7, "usage": 43, "write": 4} {
+		if got := len(traceEventsOf(trace, kind)); got != want {
+			t.Errorf("%s events = %d, want %d", kind, got, want)
+		}
+	}
+	for _, e := range traceEventsOf(trace, "tool") {
+		if e.Call.Output == nil || e.Call.DurationMS == nil {
+			t.Errorf("demo call %s lacks a timed result", e.Call.ID)
+		}
+	}
+	for _, e := range traceEventsOf(trace, "write") {
+		if e.Write.Certainty == "recorded" && (!strings.HasPrefix(e.Write.Diff, "@@ -") || e.Write.CallEvent == "") {
+			t.Errorf("demo write lacks a numbered diff or tool link: %+v", e.Write)
+		}
+	}
+}
+
 func TestCodexTrace(t *testing.T) {
 	trace := readTraceFixture(t, "codex", false)
 	checkTraceOrder(t, trace, 21000)

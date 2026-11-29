@@ -1,8 +1,8 @@
 # recap desktop
 
-A Tauri 2 shell for the learning-center app: where recap's output becomes screens you check in on instead of a markdown file you scroll once. This directory is the scaffold — lean plumbing, two screens proven end to end on committed fixtures, honest placeholders for the rest. The crew builds the real screens on top of it.
+The Tauri 2 desktop app brings recap's daily brief, source exchanges, and spaced review into one place. To investigate a single agent session, see the CLI's trace command. [Session trace](../README.md#quick-start)
 
-## What's real, what's placeholder
+## Screens
 
 | Screen | Status | What it does today |
 | --- | --- | --- |
@@ -11,11 +11,15 @@ A Tauri 2 shell for the learning-center app: where recap's output becomes screen
 | Concept Library | real | Live: FTS5 search over every concept from past briefs, grouped by day, with a reader at reading measure that expands to the source exchange and links into the Explorer. On open, the store imports the shared archive (~/.claude/morning-recap) through the same parser generation uses — idempotent, so relaunching adds nothing — and pre-app entries carry an honest "no candidate data" note. Review seeding adds/removes the `review_state` row (due tomorrow, interval 1, ease 2.5). |
 | Review | real | Live: a bounded session over what's due (at most ten, oldest first) — title and recall prompt only, Space reveals the explainer with the exchange one expand further, then Got it / Fuzzy / Lost it (1/2/3 on the keyboard). SM-2 reschedules every grade (ease 2.5 start, 1.3 floor, 90-day cap, lapses reset to tomorrow) with the confirmation line before moving on, and the session ends in a done-state with kept/lost counts, the next check-in, and weekly progress. A due-count badge rides the nav entry; a generated brief's concepts seed themselves, due tomorrow. |
 | Settings | real | The inference CLI (auto, claude, codex, pi, or a custom path), the generation timeout (60–900s), the augmented PATH display, and a per-harness preflight: for Claude Code, Codex and Pi, the transcripts found (directory, session count, sessions in the last day) and the CLI (resolved path and `--version`, or why it didn't run), with the one that writes the brief marked. Persisted in settings.json next to the store. |
-| First run | real | Shows once, before the app reads anything: what recap reads, that transcripts never leave the machine, that generation spends your own CLI tokens, and the same per-harness list Settings shows: which transcripts and inference CLIs this machine has (or hasn't). Dismissal persists `onboarded` in settings.json, so it never shows again. |
+| First run | real | Shows once, before the app reads anything. It explains which transcripts recap reads, that generating a brief sends selected excerpts to your inference CLI and can use your tokens, and which transcript sources and inference CLIs the app found. Dismissal persists `onboarded` in settings.json. |
 
 Two app-level states ride above the screens. First run is the welcome sheet above. And when the bundled engine's envelope fails the version handshake or contract validation, the app refuses — a full-screen explanation of what mismatched, instead of silently rendering fixture data and pretending nothing happened.
 
 No component libraries, plain CSS, no router — four screens don't need one. Markdown rendering uses `marked`; that is the only runtime dependency beyond React.
+
+![The source exchange under a concept with the signal chips behind its score](../docs/images/source-exchange.png)
+
+![The end of the daily brief in dark mode with concepts scheduled for review](../docs/images/done-dark.png)
 
 ## Dev setup
 
