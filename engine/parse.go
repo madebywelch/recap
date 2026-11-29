@@ -395,6 +395,8 @@ func collectTool(tool string, since time.Time) ([]Pair, int, error) {
 		parse = parseCodexFile
 	case "pi":
 		parse = parsePiFile
+	case "gemini":
+		parse = parseGeminiFile
 	default:
 		return nil, 0, fmt.Errorf("unknown tool: %s", tool)
 	}

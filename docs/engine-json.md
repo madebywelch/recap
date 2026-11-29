@@ -13,7 +13,7 @@ The version travels in the payload: `engineVersion`, stamped from `engine.Versio
 | `engineVersion` | string | engine version, e.g. `"1.0.0"`; the major is the handshake |
 | `scannedAt` | string | RFC3339 timestamp of the scan |
 | `since` | string | start of the scan window, `YYYY-MM-DD` (local midnight of `now - days`, or the `--since` value) |
-| `tools` | array of strings | tools scanned, in order: `"claude"`, `"codex"`, `"pi"` |
+| `tools` | array of strings | tools scanned, in order: `"claude"`, `"codex"`, `"pi"`, and `"gemini"` when present |
 | `sessions` | integer | session files scanned |
 | `pairs` | integer | user/assistant pairs parsed before scoring |
 | `candidates` | array | scored candidates, best first; `[]` — never `null` — when nothing passed the filters |
@@ -22,15 +22,15 @@ Candidates are ordered score descending, then timestamp descending (newest first
 
 ### Tool selection
 
-`--tool` (`engine.Options.Tool`) picks the sources: `claude`, `codex`, `pi`, `all` (every source, the default since 1.1.0), or `both`. `both` keeps its pre-Pi meaning, Claude Code plus Codex, so existing scripts and cron lines that pass it scan exactly what they did before. A scan with the default reports `tools: ["claude","codex","pi"]` even when one of them has no sessions on the machine.
+`--tool` (`engine.Options.Tool`) picks the sources: `claude`, `codex`, `pi`, `gemini`, `all` (every source, the default since 1.1.0), or `both`. `both` keeps its pre-Pi meaning, Claude Code plus Codex, so existing scripts and cron lines that pass it scan exactly what they did before. A default scan reports `tools: ["claude","codex","pi"]` and appends `"gemini"` when it finds Gemini CLI sessions in the scan window. An explicit `--tool gemini` reports `["gemini"]` even with no sessions.
 
 ## Candidate
 
 | field | type | always | description |
 | --- | --- | --- | --- |
 | `id` | string | yes | stable id, see below |
-| `tool` | string | yes | `"claude"`, `"codex"` or `"pi"` (added in 1.1.0) |
-| `sessionId` | string | yes | session file stem (filename without `.jsonl`) |
+| `tool` | string | yes | `"claude"`, `"codex"`, `"pi"` or `"gemini"` |
+| `sessionId` | string | yes | recorded session ID for Gemini CLI, session file stem for other sources |
 | `cwd` | string | no | working directory recorded in the session, when known |
 | `ts` | string | yes | RFC3339 timestamp of the user message |
 | `userMessage` | string | yes | redacted user message, excerpted to ≤700 runes |
@@ -83,7 +83,8 @@ Assistant-side signals only fire when `userScore > 0`, so a candidate with a non
   "sources": [
     { "tool": "claude", "root": "/Users/you/.claude/projects", "found": true, "sessions": 412, "recentSessions": 3 },
     { "tool": "codex", "root": "/Users/you/.codex/sessions", "found": true, "sessions": 57, "recentSessions": 1 },
-    { "tool": "pi", "root": "/Users/you/.pi/agent/sessions", "found": false, "sessions": 0, "recentSessions": 0 }
+    { "tool": "pi", "root": "/Users/you/.pi/agent/sessions", "found": false, "sessions": 0, "recentSessions": 0 },
+    { "tool": "gemini", "root": "/Users/you/.gemini/tmp", "found": true, "sessions": 5, "recentSessions": 2 }
   ]
 }
 ```
@@ -93,12 +94,12 @@ Assistant-side signals only fire when `userScore > 0`, so a candidate with a non
 | `tool` | string | the source, in scan order |
 | `root` | string | the directory scanned for it |
 | `found` | boolean | whether that directory exists |
-| `sessions` | integer | `.jsonl` session files under it, all time |
+| `sessions` | integer | session files under it, all time (including legacy `.json` for Gemini CLI) |
 | `recentSessions` | integer | session files a scan of the same window would read |
 
 ## Stable candidate ids
 
-Scanning the same window twice yields identical ids, so consumers can upsert by id instead of duplicating rows: the first 16 hex characters of SHA-256 over `tool|session|ts-unix-nano|dedupKey(user)` — the tool, the session file stem, the user message's Unix-nano timestamp, and the normalized user text used for deduplication (lowercased, marker-stripped, whitespace-collapsed, first 200 runes). Duplicate prompts replayed by forked worktrees or resumed sessions are deduplicated before scoring, so ids are unique within a result.
+Scanning the same window twice yields identical ids, so consumers can upsert by id instead of duplicating rows: the first 16 hex characters of SHA-256 over `tool|session|ts-unix-nano|dedupKey(user)` — the tool, the reported session ID, the user message's Unix-nano timestamp, and the normalized user text used for deduplication (lowercased, marker-stripped, whitespace-collapsed, first 200 runes). Duplicate prompts replayed by forked worktrees or resumed sessions are deduplicated before scoring, so ids are unique within a result.
 
 ## stderr phase events (generation runs)
 

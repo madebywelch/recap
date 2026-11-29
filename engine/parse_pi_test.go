@@ -157,7 +157,7 @@ func TestCollectAndDetectSourcesIncludePi(t *testing.T) {
 	if got := strings.Join(both.Tools, ","); got != "claude,codex" || both.Sessions != 1 {
 		t.Errorf("both = %s with %d sessions, want claude,codex with 1", got, both.Sessions)
 	}
-	if _, err := Collect(Options{Tool: "gemini"}); err == nil {
+	if _, err := Collect(Options{Tool: "unsupported"}); err == nil {
 		t.Error("unknown tool accepted")
 	}
 

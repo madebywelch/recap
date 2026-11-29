@@ -44,6 +44,8 @@ func toolRoot(tool string) (string, error) {
 		return codexRoot(), nil
 	case "pi":
 		return piRoot(), nil
+	case "gemini":
+		return geminiRoot(), nil
 	default:
 		return "", fmt.Errorf("unknown tool: %s", tool)
 	}
@@ -57,6 +59,9 @@ func scanTool(tool string, since time.Time) ([]string, error) {
 	}
 	if tool == "codex" {
 		return scanCodex(root, since)
+	}
+	if tool == "gemini" {
+		return scanGemini(root, since)
 	}
 	return walkSessions(root, since)
 }

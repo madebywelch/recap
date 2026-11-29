@@ -1,6 +1,6 @@
 # Daily brief
 
-`recap` scans recent Claude Code, Codex, and Pi transcripts for moments where you asked about something unfamiliar. It sends the highest-scoring exchanges to your inference CLI and writes a short Markdown brief. A typical brief explains four to six concepts you might have skimmed while an agent was working, with a rule of thumb for each.
+`recap` scans recent Claude Code, Codex, Pi, and Gemini CLI transcripts for moments where you asked about something unfamiliar. It sends the highest-scoring exchanges to your inference CLI and writes a short Markdown brief. A typical brief explains four to six concepts you might have skimmed while an agent was working, with a rule of thumb for each.
 
 See the [README](../README.md#quick-start) to build recap. The brief also needs at least one of `claude` (Claude Code), `codex` (Codex), or `pi` on your `$PATH`. [Pi](https://pi.dev)
 
@@ -9,7 +9,8 @@ See the [README](../README.md#quick-start) to build recap. The brief also needs 
 ```
 ~/.claude/projects/<slug>/<uuid>.jsonl          ┐
 ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl    ├
-~/.pi/agent/sessions/--<cwd>--/<ts>_<id>.jsonl  ┘
+~/.pi/agent/sessions/--<cwd>--/<ts>_<id>.jsonl  ┤
+~/.gemini/tmp/<project>/chats/session-*.jsonl  ┘
               │
               ▼
    parse  →  pair (user_msg, whole assistant turn), redact secrets
@@ -37,6 +38,7 @@ recap --since 2026-04-30        # absolute start date
 recap --tool claude             # only mine Claude Code sessions
 recap --tool codex              # only mine Codex sessions
 recap --tool pi                 # only mine Pi sessions
+recap --tool gemini             # only mine Gemini CLI sessions
 recap --tool both               # Claude Code + Codex, the default before Pi support
 recap --sources                 # print each tool's session directory and session counts as JSON
 recap --inference codex         # force Codex as the inference engine
@@ -87,6 +89,7 @@ for _, c := range res.Candidates {
 | `~/.claude/projects/*/*.jsonl` | Source: Claude Code session transcripts |
 | `~/.codex/sessions/YYYY/MM/DD/*.jsonl` | Source: Codex session transcripts |
 | `~/.pi/agent/sessions/--<cwd>--/*.jsonl` | Source: Pi session transcripts (`PI_CODING_AGENT_SESSION_DIR` or `PI_CODING_AGENT_DIR/sessions` override it, as in Pi) |
+| `~/.gemini/tmp/<project>/chats/session-*.jsonl` | Gemini CLI sessions, including legacy `.json`. `GEMINI_CLI_HOME` overrides the home directory. [Recording formats](gemini-cli.md) |
 | `~/.claude/morning-recap/recap-YYYY-MM-DD.md` | Default archive directory (override with `--archive-dir`) |
 
 The CLI has no config file. Use command-line flags to configure the brief.
@@ -104,6 +107,7 @@ Every transcript format includes a lot of machinery that isn't user input. `reca
 - Session-continuation summary blocks that ride along when context fills
 - `[Request interrupted by user]` markers and Codex plugin/app-page injections
 - Pi's tool results, `!` bash executions, extension messages, compaction and branch summaries. A `/skill:name` invocation keeps only the words typed after the expanded skill
+- Gemini CLI tool responses, injected context and older copies of an updated message
 - Duplicate prompts replayed by forked worktrees or resumed sessions (kept once)
 
 What's left is the actual back-and-forth between you and the agent, scored for moments that read like genuine confusion or curiosity.
@@ -155,7 +159,7 @@ prompt.go      the system prompt sent to the inference CLI
 engine/        the importable pipeline package (engine.Collect / engine.Score)
   engine.go    Options, scan envelope, version, public API
   scan.go      date-windowed walk of session directories
-  parse.go     JSONL parsers for all three formats, turn pairing, system-injection filters
+  parse.go     Session parsers, turn pairing, system-injection filters
   redact.go    secret patterns applied to every pair
   score.go     named-signal heuristics, stable candidate ids, dedup, ranking
   *_test.go    fixtures for pairing, scoring, and the JSON contract

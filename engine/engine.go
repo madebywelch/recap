@@ -1,5 +1,5 @@
 // Package engine implements recap's transcript pipeline: scan local Claude
-// Code, Codex and Pi session files, pair each real user message with the
+// Code, Codex, Pi and Gemini CLI session files, pair each real user message with the
 // assistant turn that answered it, redact secrets, and score each pair for
 // "learning moment" likelihood.
 //
@@ -35,7 +35,7 @@ type Options struct {
 	// Since is the absolute scan cutoff (files modified at or after it).
 	// Overrides Days when non-zero.
 	Since time.Time
-	// Tool selects the session source: "claude", "codex", "pi", "both"
+	// Tool selects the session source: "claude", "codex", "pi", "gemini", "both"
 	// (claude and codex, the pre-Pi default kept for CLI compatibility) or
 	// "all". Empty means "all".
 	Tool string
@@ -109,8 +109,13 @@ func Collect(opts Options) (Result, error) {
 	var pairs []Pair
 	var warnings []Warning
 	sessions := 0
+	reported := make([]string, 0, len(tools))
 	for _, t := range tools {
 		p, n, err := collectTool(t, since)
+		// Keep the existing brief envelope when the default scan finds no Gemini sessions.
+		if t != "gemini" || opts.Tool == "gemini" || n > 0 {
+			reported = append(reported, t)
+		}
 		if err != nil {
 			warnings = append(warnings, Warning{Tool: t, Err: err})
 			continue
@@ -121,7 +126,7 @@ func Collect(opts Options) (Result, error) {
 	return Result{
 		ScannedAt:  time.Now(),
 		Since:      since,
-		Tools:      tools,
+		Tools:      reported,
 		Sessions:   sessions,
 		Pairs:      len(pairs),
 		Candidates: Score(pairs, opts),
@@ -150,7 +155,7 @@ func resolveSince(opts Options) time.Time {
 }
 
 // Tools lists every supported session source, in scan order.
-var Tools = []string{"claude", "codex", "pi"}
+var Tools = []string{"claude", "codex", "pi", "gemini"}
 
 func expandTools(tool string) ([]string, error) {
 	switch tool {
@@ -158,10 +163,10 @@ func expandTools(tool string) ([]string, error) {
 		return append([]string(nil), Tools...), nil
 	case "both":
 		return []string{"claude", "codex"}, nil
-	case "claude", "codex", "pi":
+	case "claude", "codex", "pi", "gemini":
 		return []string{tool}, nil
 	default:
-		return nil, fmt.Errorf("unknown tool %q: want claude, codex, pi, both or all", tool)
+		return nil, fmt.Errorf("unknown tool %q: want claude, codex, pi, gemini, both or all", tool)
 	}
 }
 
@@ -210,7 +215,12 @@ func DetectSources(opts Options) (SourcesResult, error) {
 		src := Source{Tool: t, Root: root}
 		if info, err := os.Stat(root); err == nil && info.IsDir() {
 			src.Found = true
-			all, _ := walkSessions(root, time.Time{})
+			var all []string
+			if t == "gemini" {
+				all, _ = scanGemini(root, time.Time{})
+			} else {
+				all, _ = walkSessions(root, time.Time{})
+			}
 			recent, _ := scanTool(t, since)
 			src.Sessions, src.RecentSessions = len(all), len(recent)
 		}
