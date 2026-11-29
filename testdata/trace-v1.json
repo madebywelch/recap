@@ -348,7 +348,33 @@
         "cache_read": 0,
         "cache_write": 0,
         "output": 0.00012,
-        "total": 0.0002
+        "total": 0.0002,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 40,
+            "per_million": 2,
+            "amount": 0.00008
+          },
+          {
+            "part": "cache_read",
+            "tokens": 0,
+            "per_million": 0.5,
+            "amount": 0
+          },
+          {
+            "part": "cache_write_5m",
+            "tokens": 0,
+            "per_million": 3,
+            "amount": 0
+          },
+          {
+            "part": "output",
+            "tokens": 12,
+            "per_million": 10,
+            "amount": 0.00012
+          }
+        ]
       },
       "carried_cost": {
         "kind": "tool_result",
@@ -729,7 +755,33 @@
         "cache_read": 0.000064,
         "cache_write": 0,
         "output": 0.00042,
-        "total": 0.000788
+        "total": 0.000788,
+        "lines": [
+          {
+            "part": "input",
+            "tokens": 152,
+            "per_million": 2,
+            "amount": 0.000304
+          },
+          {
+            "part": "cache_read",
+            "tokens": 128,
+            "per_million": 0.5,
+            "amount": 0.000064
+          },
+          {
+            "part": "cache_write_5m",
+            "tokens": 0,
+            "per_million": 3,
+            "amount": 0
+          },
+          {
+            "part": "output",
+            "tokens": 42,
+            "per_million": 10,
+            "amount": 0.00042
+          }
+        ]
       },
       "turn_id": "turn-a",
       "root_turn_id": "turn-a",

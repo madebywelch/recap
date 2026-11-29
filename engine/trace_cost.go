@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"math/big"
 	"reflect"
@@ -45,13 +46,24 @@ func (a *traceAmount) add(b traceAmount) {
 	}
 }
 
+/*
+	dollars shows an amount the same way everywhere: whole cents from $1 up,
+
+two significant digits below that with trailing zeros past the cents dropped,
+and "under $0.0001" for anything smaller. The page's money() follows the same rule.
+*/
 func (a traceAmount) dollars() string {
 	if a.Rat == nil || a.Sign() == 0 {
 		return "$0.00"
 	}
 	value, _ := a.Float64()
-	return "$" + a.FloatString(traceDollarDigits(value))
+	if value < traceDust {
+		return "under $0.0001"
+	}
+	return traceTrimCents(a.FloatString(traceDollarDigits(value)))
 }
+
+const traceDust = 0.0001
 
 func traceDollarDigits(value float64) int {
 	if value <= 0 {
@@ -60,8 +72,31 @@ func traceDollarDigits(value float64) int {
 	return max(2, 1-int(math.Floor(math.Log10(value))))
 }
 
-func traceEstimatedDollars(value float64) string {
-	return "$" + strconv.FormatFloat(value, 'f', traceDollarDigits(value), 64)
+func traceTrimCents(text string) string {
+	if dot := strings.IndexByte(text, '.'); dot >= 0 {
+		for len(text) > dot+3 && text[len(text)-1] == '0' {
+			text = text[:len(text)-1]
+		}
+	}
+	return "$" + text
+}
+
+// traceRateText shows a rate per million tokens exactly, with at least whole cents.
+func traceRateText(rate traceAmount) string {
+	text := rate.decimal()
+	dot := strings.IndexByte(text, '.')
+	if dot < 0 {
+		return "$" + text + ".00"
+	}
+	return "$" + text + strings.Repeat("0", max(0, dot+3-len(text)))
+}
+
+// traceAboutDollars words an estimate: "about $0.012", or "under $0.0001".
+func traceAboutDollars(value float64) string {
+	if value > 0 && value < traceDust {
+		return "under $0.0001"
+	}
+	return "about " + traceTrimCents(strconv.FormatFloat(value, 'f', traceDollarDigits(value), 64))
 }
 
 type TraceCost struct {
@@ -70,6 +105,24 @@ type TraceCost struct {
 	CacheWrite traceAmount `json:"cache_write"`
 	Output     traceAmount `json:"output"`
 	Total      traceAmount `json:"total"`
+	// Lines and RateNotes explain one response's charge. Summaries leave them out.
+	Lines     []TraceCostLine `json:"lines,omitempty"`
+	RateNotes []string        `json:"rate_notes,omitempty"`
+}
+
+// TraceCostLine is one row of a response's charge: the billed tokens of a part,
+// the rate applied per million tokens after any tier, regional or long-context
+// change, and the amount.
+type TraceCostLine struct {
+	Part       string       `json:"part"`
+	Tokens     int64        `json:"tokens"`
+	PerMillion *traceAmount `json:"per_million,omitempty"`
+	Amount     traceAmount  `json:"amount"`
+}
+
+var traceCostLineLabels = map[string]string{
+	"input": "Fresh input", "cache_read": "Cache read", "cache_write_5m": "Cache write 5m",
+	"cache_write_1h": "Cache write 1h", "output": "Output",
 }
 
 type TraceCostSummary struct {
@@ -96,9 +149,32 @@ func (c *TraceCost) add(other TraceCost) {
 	c.Total.add(other.Total)
 }
 
+// details is the terminal's cost table: part, tokens, rate per million, amount, and a total.
 func (c TraceCost) details() string {
-	return "Fresh input " + c.Input.dollars() + "\nCache read " + c.CacheRead.dollars() +
-		"\nCache write " + c.CacheWrite.dollars() + "\nOutput " + c.Output.dollars()
+	rows := [][4]string{{"", "Tokens", "Per 1M", "Amount"}}
+	for _, line := range c.Lines {
+		rate := ""
+		if line.PerMillion != nil {
+			rate = traceRateText(*line.PerMillion)
+		}
+		rows = append(rows, [4]string{traceCostLineLabels[line.Part], strconv.FormatInt(line.Tokens, 10), rate, line.Amount.dollars()})
+	}
+	rows = append(rows, [4]string{"Total", "", "", c.Total.dollars()})
+	widths := [4]int{}
+	for _, row := range rows {
+		for i, cell := range row {
+			widths[i] = max(widths[i], len([]rune(cell)))
+		}
+	}
+	lines := make([]string, len(rows), len(rows)+len(c.RateNotes))
+	for r, row := range rows {
+		line := fmt.Sprintf("%-*s", widths[0], row[0])
+		for i := 1; i < 4; i++ {
+			line += fmt.Sprintf("  %*s", widths[i], row[i])
+		}
+		lines[r] = strings.TrimRight(line, " ")
+	}
+	return strings.Join(append(lines, c.RateNotes...), "\n")
 }
 
 type traceBilling struct {
@@ -213,15 +289,49 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 			inputPercent, outputPercent = long.InputPercent, long.OutputPercent
 		}
 	}
-	c := TraceCost{
-		Input:      traceCharge(input, price.Input, tierPercent, regional, inputPercent),
-		CacheRead:  traceCharge(read, price.CacheRead, tierPercent, regional, inputPercent),
-		CacheWrite: traceCharge(shortWrite, price.CacheWrite, tierPercent, regional, inputPercent),
-		Output:     traceCharge(output, price.Output, tierPercent, regional, outputPercent),
+	line := func(part string, n int64, rate traceRate, percent int64) TraceCostLine {
+		l := TraceCostLine{Part: part, Tokens: n, Amount: traceCharge(n, rate, tierPercent, regional, percent)}
+		if rate.Rat != nil {
+			perMillion := traceCharge(1_000_000, rate, tierPercent, regional, percent)
+			l.PerMillion = &perMillion
+		}
+		return l
 	}
-	c.CacheWrite.add(traceCharge(longWrite, price.CacheWriteLong, tierPercent, regional, inputPercent))
-	for _, part := range []traceAmount{c.Input, c.CacheRead, c.CacheWrite, c.Output} {
-		c.Total.add(part)
+	c := TraceCost{Lines: []TraceCostLine{
+		line("input", input, price.Input, inputPercent),
+		line("cache_read", read, price.CacheRead, inputPercent),
+	}}
+	if shortWrite > 0 || longWrite == 0 {
+		c.Lines = append(c.Lines, line("cache_write_5m", shortWrite, price.CacheWrite, inputPercent))
+	}
+	if longWrite > 0 {
+		c.Lines = append(c.Lines, line("cache_write_1h", longWrite, price.CacheWriteLong, inputPercent))
+	}
+	c.Lines = append(c.Lines, line("output", output, price.Output, outputPercent))
+	for _, l := range c.Lines {
+		switch l.Part {
+		case "input":
+			c.Input = l.Amount
+		case "cache_read":
+			c.CacheRead = l.Amount
+		case "output":
+			c.Output = l.Amount
+		default:
+			c.CacheWrite.add(l.Amount)
+		}
+		c.Total.add(l.Amount)
+	}
+	if tierPercent != 100 {
+		c.RateNotes = append(c.RateNotes, fmt.Sprintf("%s%s tier: %d%% of standard rates", strings.ToUpper(tier[:1]), strings.ReplaceAll(tier[1:], "_", " "), tierPercent))
+	}
+	if regional != 100 {
+		c.RateNotes = append(c.RateNotes, fmt.Sprintf("Regional processing: %d%% of list rates", regional))
+	}
+	if inputPercent != 100 || outputPercent != 100 {
+		c.RateNotes = append(c.RateNotes, fmt.Sprintf("Long-context rates: input %d%%, output %d%%", inputPercent, outputPercent))
+	}
+	if len(c.RateNotes) > 1 {
+		c.RateNotes = []string{strings.Join(c.RateNotes, "; ")}
 	}
 	return &c, ""
 }

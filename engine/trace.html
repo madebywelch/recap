@@ -13,6 +13,7 @@
   --ink: #222438; --muted: #5e6377; --rule: #e3e3e9; --strong-rule: #d2d2df;
   --accent: #5d48c7; --accent-soft: #eeebff;
   --input: #3c65ab; --output: #2c765d; --thinking: #7453be; --tool: #317882; --write: #a35e17;
+  --cost-read: #d9cf7c; --cost-input: #b5a63a; --cost-write: #8a7c1c; --cost-output: #574d0c; --cost-total: #7d8197;
   --add-ink: #195838; --add-bg: #e6f4eb; --remove-ink: #8b2c35; --remove-bg: #fae9ea;
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -24,6 +25,7 @@
     --accent: #b3a7ff; --accent-soft: #383154;
     --add-ink: #ace4bc; --add-bg: #263d34; --remove-ink: #ffb7bd; --remove-bg: #452e38;
     --input: #97b8f7; --output: #86ceb1; --thinking: #c2a8f4; --tool: #88cbd6; --write: #e9b577;
+    --cost-read: #6b6428; --cost-input: #9d9238; --cost-write: #cfc35a; --cost-output: #f3eaa2; --cost-total: #9da1b8;
   }
 }
 * { box-sizing: border-box; }
@@ -482,7 +484,9 @@ summary { cursor: pointer; }
 #where-cost .cost-table { min-width: min(160px, 100%); }
 #where-cost .cost-table button { margin: 0; }
 #where-cost .cost-table td { padding-left: 6px; }
-#where-cost .carried-details { display: block; padding: 3px 0; }
+#where-cost .carried-details { display: block; padding: 2px 0 1px; }
+.cost-table th, .cost-table td { vertical-align: baseline; }
+#where-cost .cost-table button { line-height: inherit; min-height: 0; }
 .with-cost .row-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
 .with-cost .row-copy > :not(.row-cost) { grid-column: 1; }
 .row-cost { grid-column: 2; grid-row: 1; color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -493,13 +497,27 @@ summary { cursor: pointer; }
   .with-cost .row-copy { display: block; }
   .row-cost { display: block; }
 }
-.cost-key { display: flex; flex-wrap: wrap; gap: 5px 13px; color: var(--muted); }
-.cost-key i { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 4px; background: var(--swatch); }
-.cost-key .running i { vertical-align: middle; width: 12px; height: 0; border-bottom: 1px dashed var(--ink); }
+#key .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 1px; vertical-align: -1px; background: var(--swatch); }
+.cost-breakdown { margin-bottom: 4px; }
+.cost-lines { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cost-lines th, .cost-lines td { padding: 3px 0 3px 22px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rule); }
+.cost-lines th:first-child { padding-left: 0; text-align: left; }
+.cost-lines thead th { color: var(--muted); font-weight: 600; font-size: 11px; }
+.cost-lines tbody th { font-weight: 400; }
+.cost-lines tfoot th, .cost-lines tfoot td { font-weight: 650; border-bottom: 0; border-top: 1px solid var(--strong-rule); }
+.cost-lines td:last-child { min-width: 8ch; }
+.cost-note { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+.cursor-cost::before { content: " · "; }
+.note-moment { white-space: nowrap; }
+@media (max-width: 780px) {
+  .cursor-cost { display: block; }
+  .cursor-cost::before { content: none; }
+}
 #file-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #file-chip.with-cost { max-width: min(355px, 100%); }
 @media (min-width: 1000px) {
   .pinned:has(#chart.with-cost) { padding-top: 4px; }
+  .pinned-main:has(#chart.with-cost) .timeline-head { padding-block: 1px; }
   .pinned-main:has(#chart.with-cost) .chart-actions button { min-height: 26px; }
   .pinned-main:has(#chart.with-cost) .shortcuts > summary { padding-block: 2px; }
   .pinned-main:has(#chart.with-cost) .events-head { padding-block: 2px; }
@@ -643,20 +661,66 @@ summary { cursor: pointer; }
 <script>
 "use strict";
 // Trace cost
+// [key, label, colour]. The lane stacks the parts from the cheapest kind of token at the
+// bottom to output at the top, in shades of one hue that no event lane uses.
 const costParts = [
-  ["input", "Fresh input", "input"], ["cache_read", "Cache read", "tool"],
-  ["cache_write", "Cache write", "write"], ["output", "Output", "output"]
+  ["input", "Fresh input", "cost-input"], ["cache_read", "Cache read", "cost-read"],
+  ["cache_write", "Cache write", "cost-write"], ["output", "Output", "cost-output"]
 ];
+const costStack = ["cache_read", "input", "cache_write", "output"].map(key => costParts.find(part => part[0] === key));
+const costLineLabels = {
+  input: "Fresh input", cache_read: "Cache read", cache_write_5m: "Cache write 5m", cache_write_1h: "Cache write 1h", output: "Output"
+};
 
+// One rule for every amount, the same as the terminal's: whole cents from $1 up, two
+// significant digits below that with trailing zeros past the cents dropped, and
+// "under $0.0001" for anything smaller.
 function money(value) {
-  const digits = value > 0 ? Math.max(2, 1 - Math.floor(Math.log10(value))) : 2;
+  if (!(value > 0)) return "$0.00";
+  if (value < 0.0001) return "under $0.0001";
+  const digits = Math.max(2, 1 - Math.floor(Math.log10(value)));
   const scale = 10 ** digits;
   const scaled = value * scale;
-  return "$" + (Math.round(scaled + Number.EPSILON * scaled) / scale).toFixed(digits);
+  let text = (Math.round(scaled + Number.EPSILON * scaled) / scale).toFixed(digits);
+  while (/\.\d{3,}$/.test(text) && text.endsWith("0")) text = text.slice(0, -1);
+  return "$" + text;
 }
+// A rate per million tokens keeps its exact digits, and at least whole cents.
+const rate = value => "$" + (String(value).includes(".") && String(value).split(".")[1].length > 2 ? String(value) : Number(value).toFixed(2));
+const aboutMoney = value => value > 0 && value < 0.0001 ? money(value) : "about " + money(value);
 
 function costDetails(cost) {
   return costParts.map(([key, label]) => label + " " + money(cost[key])).join("\n");
+}
+
+// An open row's charge: part, tokens, rate per million, amount, and a total.
+function costBreakdown(cost) {
+  const wrap = element("div", "cost-breakdown");
+  const table = element("table", "cost-lines");
+  const head = table.createTHead().insertRow();
+  for (const text of ["Part", "Tokens", "Per 1M", "Amount"]) {
+    const cell = element("th", "", text);
+    cell.scope = "col";
+    head.append(cell);
+  }
+  const body = table.createTBody();
+  const lines = cost.lines ?? costParts.map(([key]) => ({part: key, amount: cost[key]}));
+  for (const line of lines) {
+    const row = body.insertRow();
+    const label = element("th", "", costLineLabels[line.part] ?? costParts.find(part => part[0] === line.part)?.[1]);
+    label.scope = "row";
+    row.append(label);
+    row.insertCell().textContent = line.tokens == null ? "" : number(line.tokens);
+    row.insertCell().textContent = line.per_million == null ? "" : rate(line.per_million);
+    row.insertCell().textContent = money(line.amount);
+  }
+  const total = table.createTFoot().insertRow();
+  const label = element("th", "", "Total");
+  label.scope = "row";
+  total.append(label, element("td"), element("td"), element("td", "", money(cost.total)));
+  wrap.append(table);
+  for (const note of cost.rate_notes ?? []) wrap.append(element("p", "cost-note", note));
+  return wrap;
 }
 
 function costTable(title, entries) {
@@ -712,6 +776,7 @@ function renderCostHeader() {
     const ordered = document.createDocumentFragment();
     for (const i of indices) ordered.append(rows[i]);
     list.prepend(ordered);
+    placeNoteRows();
     resetFilters();
   });
   writesOnly.after(order);
@@ -719,11 +784,21 @@ function renderCostHeader() {
   fileCost.id = "file-cost";
   fileCost.hidden = true;
   byID("file-chip-clear").before(fileCost);
+  renderCostKey();
   renderCarriedCosts();
 }
 
 function compareCost(a, b) {
   return (events[b].cost?.total ?? -1) - (events[a].cost?.total ?? -1) || a - b;
+}
+
+// Standalone notes (moments and periods) sit at their time, or last when rows go by cost.
+// Notes on an event follow that event's row either way, and carry no cost.
+function placeNoteRows() {
+  for (const {note, node} of noteRows) {
+    const next = expensiveFirst || note.offset_ms == null ? -1 : events.findIndex(e => e.offset_ms != null && e.offset_ms > note.offset_ms);
+    (next < 0 ? empty : rows[next]).before(node);
+  }
 }
 
 function appendRowCost(copy, e) {
@@ -744,7 +819,7 @@ function updateFileCost() {
   byID("file-chip").classList.toggle("with-cost", !node.hidden);
   if (!node.hidden) {
     node.textContent = "· " + money(costs.reduce((sum, cost) => sum + cost.total, 0));
-    node.title = "Cost of " + number(costs.length) + " " + noun(costs.length, "response") + " linked to writes" +
+    node.title = "Estimated cost at list prices of " + number(costs.length) + " " + noun(costs.length, "response") + " linked to writes" +
       (range ? " in the selected period" : " to this file");
   }
 }
@@ -752,112 +827,159 @@ function updateFileCost() {
 function costInRange(bounds) {
   if (!header.cost?.responses_priced) return "";
   const total = header.cost.total;
-  const amount = costSamples.reduce((sum, sample) => sum +
+  const amount = costTimeline().reduce((sum, sample) => sum +
     (sample.at >= bounds[0] && sample.at <= bounds[1] ? sample.cost.total : 0), 0);
   return money(amount) + " of " + money(total) + (total ? ", " + Math.round(amount / total * 100) + "%" : "");
 }
 
-const costLaneHeight = 20;
-function costTimelineSamples() {
-  let running = 0;
-  return events.flatMap((e, index) => e.cost && e.offset_ms != null ? [{index, at: e.offset_ms, cost: e.cost}] : [])
-    .sort((a, b) => a.at - b.at)
-    .map(sample => ({...sample, running: running += sample.cost.total}));
+// The Cost lane is twice an event lane's height so a response's bar can be read.
+const costLaneHeight = 24;
+let costSampleCache;
+function costTimeline() {
+  if (!costSampleCache) {
+    let running = 0;
+    costSampleCache = events.flatMap((e, index) => e.cost && e.offset_ms != null ? [{index, at: e.offset_ms, cost: e.cost}] : [])
+      .sort((a, b) => a.at - b.at)
+      .map(sample => ({...sample, running: running += sample.cost.total}));
+  }
+  return costSampleCache;
+}
+const costTimelineSamples = costTimeline;
+
+function runningCostAt(at) {
+  let total = 0;
+  for (const sample of costTimeline()) {
+    if (sample.at > at) break;
+    total = sample.running;
+  }
+  return total;
+}
+
+// The cursor readout adds the response's cost and what the session had spent by then.
+function cursorCostText(i) {
+  const e = events[i];
+  if (!header.cost?.responses_priced || e?.offset_ms == null) return "";
+  return (e.cost ? money(e.cost.total) + " · " : "") + money(runningCostAt(e.offset_ms)) + " so far";
 }
 
 function configureCostLane() {
   chart.classList.toggle("with-cost", hasCostLane);
-  if (!hasCostLane) return;
-  chart.setAttribute("aria-label", "Event timeline with Cost lane");
-  const key = element("p", "cost-key");
-  key.append(element("strong", "", "Cost"));
-  for (const [, label, color] of [...costParts, ["", "Running total", "ink"]]) {
-    const item = element("span", label === "Running total" ? "running" : "");
-    const swatch = element("i");
-    swatch.style.setProperty("--swatch", "var(--" + color + ")");
-    item.append(swatch, label);
-    key.append(item);
-  }
-  byID("key").append(key);
+  if (hasCostLane) chart.setAttribute("aria-label", "Event timeline with Cost lane");
+}
+
+function costSwatch(color) {
+  const swatch = element("i", "swatch");
+  swatch.style.setProperty("--swatch", "var(--" + color + ")");
+  return swatch;
+}
+
+// The cost marks join the timeline list in What am I looking at.
+function renderCostKey() {
+  const marks = byID("key-marks");
+  const before = [...marks.children].find(item => item.textContent.startsWith("Note dots")) ?? null;
+  const bars = element("div");
+  bars.append(element("dt", "", "Cost bars"), element("dd", "", "One per priced response, as tall as its estimated cost at list prices."));
+  const parts = element("dd");
+  [...costStack].reverse().forEach(([, label, color], i) => parts.append(i ? ", " : "", costSwatch(color), label.toLowerCase()));
+  parts.append(", from the top.");
+  const stack = element("div");
+  stack.append(element("dt", "", "Cost parts"), parts);
+  const total = element("div");
+  const running = element("dd");
+  running.append(costSwatch("cost-total"), "The grey area behind the bars, rising to the session total named beside the lane.");
+  total.append(element("dt", "", "Running total"), running);
+  for (const item of [bars, stack, total]) marks.insertBefore(item, before);
 }
 
 function drawCosts(color, bounds) {
-  const top = costTop + 1, bottom = costTop + costLaneHeight - 2;
+  const top = costTop, bottom = costTop + costLaneHeight;
   const end = left + span;
   const height = bottom - top;
+  const samples = costTimeline();
+  const inFocus = at => !bounds || at >= bounds[0] && at <= bounds[1];
   pen.fillStyle = color("soft");
   pen.fillRect(margin, top, plotWidth, height);
-  if (bounds && bounds[1] >= left && bounds[0] <= end) {
-    const a = xFor(Math.max(left, bounds[0])), b = xFor(Math.min(end, bounds[1]));
-    pen.fillStyle = color("accent");
-    pen.globalAlpha = 0.14;
-    pen.fillRect(a, top, b - a, height);
-    pen.globalAlpha = 1;
-  }
+  // The lane's name, and under it the session total, which the running total reaches at the end.
   pen.fillStyle = color("muted");
-  pen.fillText("Cost", 3, top + height / 2);
+  pen.fillText("Cost", 3, top + 6);
+  pen.fillText(money(header.cost.total), 3, top + 18);
   const fileResponses = selectedFile && new Set(selectedFile.writes.map(i => costResponseForWrite(events[i])));
   pen.save();
   pen.beginPath();
   pen.rect(margin, top, plotWidth, height);
   pen.clip();
-  let first = costSamples.findIndex(sample => sample.at >= left);
-  if (first < 0) first = costSamples.length;
-  let i = first;
-  for (; i < costSamples.length && costSamples[i].at <= end; i++) {
-    const {at, cost, index} = costSamples[i];
-    let y = bottom;
-    const bar = Math.max(1, cost.total / maxResponseCost * (height - 3));
-    const x = clamp(xFor(at) - 2, margin, width - right - 4);
-    pen.globalAlpha = (!bounds || at >= bounds[0] && at <= bounds[1]) &&
-      (!fileResponses || fileResponses.has(events[index].id)) ? 1 : 0.22;
-    for (const [key, , partColor] of costParts) {
-      const partHeight = cost.total ? bar * cost[key] / cost.total : 0;
+  // The running total: a soft step area from nothing to the session total.
+  let first = samples.findIndex(sample => sample.at >= left);
+  if (first < 0) first = samples.length;
+  let last = first;
+  while (last < samples.length && samples[last].at <= end) last++;
+  const totalY = running => bottom - running * (height - 2) / (header.cost.total || 1) + 0.5;
+  const area = new Path2D();
+  let y = totalY(samples[first - 1]?.running ?? 0);
+  area.moveTo(margin, bottom);
+  area.lineTo(margin, y);
+  for (let j = first; j < last; j++) {
+    const x = xFor(samples[j].at);
+    area.lineTo(x, y);
+    y = totalY(samples[j].running);
+    area.lineTo(x, y);
+  }
+  area.lineTo(width - right, y);
+  area.lineTo(width - right, bottom);
+  area.closePath();
+  pen.fillStyle = color("cost-total");
+  pen.globalAlpha = 0.3;
+  pen.fill(area);
+  pen.globalAlpha = 1;
+  // The bars: one per response, stacked by part, on the scale of the priciest response.
+  const barWidth = clamp(plotWidth / Math.max(1, last - first) * 0.7, 2, 5);
+  for (let j = first; j < last; j++) {
+    const {at, cost, index} = samples[j];
+    const bar = Math.max(1.5, cost.total / maxResponseCost * (height - 3));
+    const x = clamp(xFor(at) - barWidth / 2, margin, width - right - barWidth);
+    pen.globalAlpha = inFocus(at) && (!fileResponses || fileResponses.has(events[index].id)) ? 1 : 0.35;
+    let base = bottom;
+    for (const [key, , partColor] of costStack) {
+      const part = cost.total ? bar * cost[key] / cost.total : 0;
+      if (part <= 0) continue;
       pen.fillStyle = color(partColor);
-      pen.fillRect(x, y - partHeight, 4, partHeight);
-      y -= partHeight;
+      pen.fillRect(x, base - part, barWidth, part);
+      base -= part;
     }
   }
-  const plotY = running => bottom - 1 - running * (height - 3) / (header.cost.total || 1);
-  let y = plotY(costSamples[first - 1]?.running ?? 0);
   pen.globalAlpha = 1;
-  pen.strokeStyle = color("ink");
-  pen.setLineDash([3, 2]);
-  pen.beginPath();
-  pen.moveTo(margin, y);
-  for (let j = first; j < i; j++) {
-    const {at, running} = costSamples[j];
-    const x = xFor(at);
-    pen.lineTo(x, y);
-    y = plotY(running);
-    pen.lineTo(x, y);
-  }
-  pen.lineTo(width - right, y);
-  pen.stroke();
   pen.restore();
 }
 
+// Over the Cost lane, the closest response, or else the running total at that time.
 function costSampleAt(event) {
   const y = event.clientY - chart.getBoundingClientRect().top;
   const x = chartX(event);
   if (!hasCostLane || y < costTop || y > costTop + costLaneHeight || x < margin || x > width - right) return;
   const time = timeAt(x);
-  let closest, distance = span * 10 / plotWidth;
-  for (const sample of costSamples) {
+  let closest, distance = span * 6 / plotWidth;
+  for (const sample of costTimeline()) {
     const gap = Math.abs(sample.at - time);
     if (sample.at >= left && sample.at <= left + span && gap <= distance) {
       closest = sample;
       distance = gap;
     }
   }
-  return closest;
+  return closest ?? {at: time, running: runningCostAt(time), between: true};
+}
+
+function costHoverText(sample) {
+  const total = "Running total " + money(sample.running) + " of " + money(header.cost.total);
+  if (sample.between) return "Cost · " + elapsed(sample.at) + "\n" + total;
+  return "Response cost " + money(sample.cost.total) + " · " + elapsed(sample.at) + " · estimate at list prices\n" +
+    costDetails(sample.cost) + "\n" + total;
 }
 
 function carriedDetails(carry, showCost = true) {
   const text = "Added about " + compactTokens(carry.tokens_added) + " tokens, re-read " +
     number(carry.responses_read) + " " + noun(carry.responses_read, "time");
   if (!showCost || carry.estimated_cost == null) return text;
-  return text + ", about " + money(carry.estimated_cost) +
+  return text + ", " + aboutMoney(carry.estimated_cost) +
     (carry.priced_reads < carry.responses_read ? " across " + number(carry.priced_reads) + " priced reads" : "");
 }
 
@@ -897,8 +1019,8 @@ function appendCarriedDetails(e, field) {
   if (e.carried_cost) field(e.carried_cost.estimated_cost == null ? "Estimated context added" : "Estimated carried cost", carriedDetails(e.carried_cost));
 }
 
-function appendCostDetails(e, field) {
-  if (e.cost) field("Cost breakdown", costDetails(e.cost));
+function appendCostDetails(e, field, body) {
+  if (e.cost) body.append(element("p", "detail-label", "Cost breakdown · estimate at list prices"), costBreakdown(e.cost));
   if (e.cost_unavailable) field("Cost", e.cost_unavailable);
   appendCarriedDetails(e, field);
 }
@@ -1433,7 +1555,7 @@ function eventBody(e, allDiffs) {
     field(usageLine(usage) || "Token usage", usageDetails(usage));
   } else if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
-  appendCostDetails(e, field);
+  appendCostDetails(e, field, body);
   eventFacts(e, field, body);
   if (e.call) {
     const paths = callWrites.get(e.id);
@@ -1528,7 +1650,10 @@ function setCursor(i, follow) {
     cursor = i;
     if (rows[i]) rows[i].classList.add("current");
     const at = events[i]?.offset_ms;
-    byID("chart-cursor").textContent = at == null ? "" : "at " + elapsed(at);
+    const readout = byID("chart-cursor");
+    readout.textContent = at == null ? "" : "at " + elapsed(at);
+    const spent = at == null ? "" : cursorCostText(i);
+    if (spent) readout.append(element("span", "cursor-cost", spent));
   }
   const at = cursorTime();
   if (follow && at != null && (at < left || at > left + span)) setWindow(at - span / 2, span);
@@ -2283,9 +2408,8 @@ function nearestEvent(indices, at) {
 function updateChartHover(index, sample) {
   hovered = index;
   hoveredContext = sample;
-  if (sample?.cost) {
-    chart.title = "Cost · " + money(sample.cost.total) + " · " + elapsed(sample.at) +
-      "\n" + costDetails(sample.cost) + "\nRunning total " + money(sample.running);
+  if (sample?.running != null) {
+    chart.title = costHoverText(sample);
     return;
   }
   if (sample) {
@@ -2964,9 +3088,8 @@ function renderNotes(refilter = true) {
     const row = noteRow(note, slot);
     if (!note.pending) noteNodes.set(note.id, {node: row, card: slot});
     noteRows.push({note, node: row});
-    const next = note.offset_ms == null ? -1 : events.findIndex(e => e.offset_ms != null && e.offset_ms > note.offset_ms);
-    (next < 0 ? empty : rows[next]).before(row);
   }
+  placeNoteRows();
   if (active) {
     active.focus({preventScroll: true});
     if (selection[0] != null) active.setSelectionRange(...selection);

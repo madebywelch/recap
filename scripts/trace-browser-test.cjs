@@ -117,6 +117,8 @@ async function test(browser, url) {
   const target = events.findIndex(event => event.kind === "output" && event.offset_ms > 275000);
   const at = await point(events[target].offset_ms);
   const cursor = page.locator("#chart-cursor");
+  // The readout's time, without the cost that follows it on a priced trace.
+  cursor.textContent = () => cursor.evaluate(el => el.firstChild?.textContent ?? "");
   const previous = await cursor.textContent();
   await page.mouse.click(at.x, at.y);
   assert.notEqual(await cursor.textContent(), previous);
@@ -480,7 +482,7 @@ async function testServedNotes(browser, recap) {
     const margin = await page.evaluate(() => margin);
     const x = ms => box.x + margin + ms / header.duration_ms * (box.width - margin - 12);
     await page.mouse.click(x(113000), box.y + await page.evaluate(() => chartBottom + 8));
-    assert.equal(await page.locator("#chart-cursor").textContent(), "at 1:53.0");
+    assert.equal(await page.locator("#chart-cursor").evaluate(el => el.firstChild.textContent), "at 1:53.0");
     await page.locator(".note-moment").click();
     await page.locator(".note-editor textarea").fill("The brief changes here");
     await page.locator(".note-save").click();
@@ -819,14 +821,33 @@ async function testCost(browser, url, unknownURL) {
   const box = await chart.boundingBox();
   const gutter = await chart.evaluate(el => el.classList.contains("with-context") ? 88 : 76);
   const x = ms => box.x + gutter + ms / header.duration_ms * (box.width - gutter - 12);
-  const laneY = box.y + box.height - 25;
+  const laneY = box.y + await page.evaluate(() => costTop + costLaneHeight - 4);
   // The real canvas has a colored stack above the baseline at the priciest response.
   const pixel = await chart.evaluate((el, {x, y}) => [...el.getContext("2d").getImageData(
     Math.round(x * devicePixelRatio), Math.round(y * devicePixelRatio), 1, 1
   ).data], {x: x(at) - box.x, y: laneY - box.y});
   assert.ok(pixel[3] > 0 && Math.max(...pixel.slice(0, 3)) - Math.min(...pixel.slice(0, 3)) > 35, pixel.join(","));
   await page.mouse.move(x(at), laneY);
-  assert.match(await chart.getAttribute("title"), /Cost.*\$.*\nFresh input.*\nCache read.*\nCache write.*\nOutput.*\nRunning total/s);
+  assert.match(await chart.getAttribute("title"), /^Response cost \$[\d.]+ .*estimate at list prices\nFresh input.*\nCache read.*\nCache write.*\nOutput.*\nRunning total \$[\d.]+ of \$[\d.]+$/s);
+  // The four parts and the running total have colours of their own, not a lane's.
+  const palette = await chart.evaluate(el => {
+    const css = getComputedStyle(el);
+    const get = name => css.getPropertyValue("--" + name).trim();
+    return {cost: ["cost-input", "cost-read", "cost-write", "cost-output", "cost-total"].map(get), lanes: lanes.map(get)};
+  });
+  assert.equal(new Set(palette.cost).size, 5);
+  assert.ok(palette.cost.every(c => !palette.lanes.includes(c)), palette.cost.join(" "));
+  // Between responses the lane still says the running total there.
+  const quiet = await page.evaluate(() => {
+    const s = costTimeline();
+    for (let j = 1; j < s.length; j++) if (s[j].at - s[j - 1].at > header.duration_ms / 60) return (s[j].at + s[j - 1].at) / 2;
+  });
+  if (quiet != null) {
+    await page.mouse.move(x(quiet), laneY);
+    assert.match(await chart.getAttribute("title"), /^Cost · .*\nRunning total \$/);
+  }
+  // The total names itself beside the lane, and the cursor says the response's cost and the spend so far.
+  assert.match(await page.locator("#chart-cursor .cursor-cost").textContent() || "", /^(\$[\d.]+ · )?\$[\d.]+ so far$/);
   await page.mouse.move(x(at * 0.8), laneY);
   await page.mouse.down();
   await page.mouse.move(x(at + (header.duration_ms - at) / 4), laneY, {steps: 8});
@@ -842,11 +863,36 @@ async function testCost(browser, url, unknownURL) {
   const first = page.locator("#events .event:not([hidden]) .row-button").first();
   assert.equal(await first.getAttribute("data-index"), String(biggest));
   await first.click();
-  assert.match(await first.locator("xpath=..").textContent(), /Cost breakdown.*Fresh input.*Cache read.*Cache write.*Output/s);
+  assert.match(await first.locator("xpath=..").textContent(), /Cost breakdown · estimate at list prices/);
+  // The breakdown is an aligned table: part, tokens, rate, amount, with a total that matches the row.
+  const table = first.locator("xpath=..").locator(".cost-lines");
+  assert.deepEqual(await table.locator("thead th").allTextContents(), ["Part", "Tokens", "Per 1M", "Amount"]);
+  const lines = events[biggest].cost.lines;
+  assert.deepEqual(await table.locator("tbody th").allTextContents(),
+    lines.map(line => ({input: "Fresh input", cache_read: "Cache read", cache_write_5m: "Cache write 5m", cache_write_1h: "Cache write 1h", output: "Output"})[line.part]));
+  assert.equal(await table.locator("tfoot td").last().textContent(), await page.evaluate(i => money(events[i].cost.total), biggest));
+  const cells = await table.locator("tbody td").evaluateAll(tds => tds.map(td => [getComputedStyle(td).textAlign, getComputedStyle(td).fontVariantNumeric]));
+  assert.ok(cells.every(([align, figures]) => align === "right" && figures.includes("tabular-nums")), JSON.stringify(cells));
+  assert.match(await table.locator("tbody td").nth(1).textContent(), /^\$\d+\.\d{2,}$/);
+  // One rule for amounts everywhere.
+  assert.deepEqual(await page.evaluate(() => [0, 0.000057, 0.0002, 0.00057, 0.012, 0.0995, 0.4, 3.01853775].map(money)),
+    ["$0.00", "under $0.0001", "$0.0002", "$0.00057", "$0.012", "$0.10", "$0.40", "$3.02"]);
+  // The cost marks are part of the timeline key, in its list, not a strip of their own.
+  assert.equal(await page.locator(".cost-key").count(), 0);
+  const terms = await page.locator("#key-marks dt").allTextContents();
+  assert.ok(["Cost bars", "Cost parts", "Running total"].every(term => terms.includes(term)), terms.join(", "));
+  assert.equal(await page.locator("#key-marks dd .swatch").count(), 5);
 
   await page.locator("#where-cost > summary").click();
   const top = page.locator("#where-cost [data-event]").first();
   const topId = await top.getAttribute("data-event");
+  // The amount sits on the entry's first line, not between its two lines.
+  const [linkBox, amountBox] = await Promise.all([top.boundingBox(), top.locator("xpath=ancestor::tr/td").evaluate(td => {
+    const text = document.createRange();
+    text.selectNodeContents(td);
+    return text.getBoundingClientRect();
+  })]);
+  assert.ok(amountBox.y >= linkBox.y && amountBox.y + amountBox.height <= linkBox.y + linkBox.height, "amount on the first line");
   const expectedTop = events.filter(e => e.carried_cost?.estimated_cost != null)
     .sort((a, b) => b.carried_cost.estimated_cost - a.carried_cost.estimated_cost)[0];
   assert.equal(topId, expectedTop.id);
@@ -865,6 +911,64 @@ async function testCost(browser, url, unknownURL) {
   await page.close();
 }
 
+// Cost and notes on one page: lane order, notes under "Most expensive first", and the selected-period line.
+async function testCostWithNotes(browser, recap) {
+  const long = resolve(__dirname, "../testdata/trace-long.jsonl");
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-cost-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  const add = (where, text) => execFileSync(recap, ["note", "add", long, "--notes", notesFile, ...where, text]);
+  add(["--event", "e11"], "On a priced call");
+  add(["--at", "6:00"], "A moment");
+  add(["--range", "14:00-18:00"], "A period");
+  execFileSync(recap, ["trace", long, "--notes", notesFile, ...clockFlags, "--out", html]);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  await page.goto(pathToFileURL(html).href + "#range=780000-1140000");
+  assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Cost", "Notes"]);
+
+  // At 1440 the period's times and its summary with cost share one line, as do Clear range and Note this period.
+  const top = async selector => Math.round((await page.locator(selector).boundingBox()).y);
+  assert.match(await page.locator("#range-summary").textContent(), /\$[\d.]+ of \$[\d.]+, \d+%$/);
+  assert.equal(await top("#range-times"), await top("#range-summary"));
+  assert.equal(await top("#clear-range"), await top("#note-period"));
+  // At 700 the summary wraps under the times, inside the page.
+  await page.setViewportSize({width: 700, height: 900});
+  const narrow = await page.evaluate(() => {
+    const box = id => document.getElementById(id).getBoundingClientRect();
+    return {times: box("range-times"), summary: box("range-summary"), clear: box("clear-range"), note: box("note-period"), wide: document.documentElement.scrollWidth};
+  });
+  assert.ok(narrow.summary.top >= narrow.times.bottom - 1, "summary under the times");
+  assert.ok(narrow.wide <= 700 && narrow.summary.right <= 700 && narrow.note.right <= 700, JSON.stringify(narrow));
+  assert.equal(Math.round(narrow.clear.top), Math.round(narrow.note.top));
+  await page.setViewportSize({width: 1440, height: 900});
+
+  // Most expensive first: the event note stays under its event, standalone notes go last, and notes carry no cost.
+  await page.locator("#clear-range").click();
+  await page.locator("#cost-order").click();
+  const order = await page.evaluate(() => [...document.querySelectorAll("#events > :not([hidden])")].map(node =>
+    node.classList.contains("note-row") ? "row" : node.classList.contains("note-block") ? "block:" + node.dataset.index :
+      node.classList.contains("event") ? "event:" + node.firstChild.dataset.index : ""));
+  const events = JSON.parse(await page.locator("#trace-data").textContent()).events;
+  const noted = String(events.findIndex(e => e.id === "e11"));
+  assert.equal(order[order.indexOf("block:" + noted) - 1], "event:" + noted);
+  const firstLoose = order.indexOf("row");
+  assert.ok(firstLoose > 0 && order.slice(firstLoose).every(item => item === "row" || item === ""), order.slice(-4).join(" "));
+  assert.equal(order.filter(item => item === "row").length, 2);
+  const costs = order.filter(item => item.startsWith("event:")).map(item => events[Number(item.slice(6))].cost?.total ?? -1);
+  assert.ok(costs.every((cost, i) => i === 0 || costs[i - 1] >= cost), "rows by cost");
+  assert.equal(await page.locator("#events .note-row .row-cost, #events .note-block .row-cost").count(), 0);
+  // Back in time order, the standalone notes return to their times.
+  await page.locator("#cost-order").click();
+  const momentAfter = await page.evaluate(() => {
+    const row = [...document.querySelectorAll("#events .note-row")][0];
+    return Number(row.nextElementSibling.firstChild.dataset.index);
+  });
+  assert.ok(events[momentAfter].offset_ms > 360000 && events.slice(0, momentAfter).some(e => e.offset_ms <= 360000));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const started = Date.now();
   const [url, longURL, fidelityURL, unknownURL] = process.argv.slice(2, 6).map(file => pathToFileURL(resolve(file)).href);
@@ -879,6 +983,7 @@ async function main() {
       await testServedNotes(browser, recap);
       await testStaticNotes(browser, recap);
       await testJoinedNotes(browser, recap);
+      await testCostWithNotes(browser, recap);
     }
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {

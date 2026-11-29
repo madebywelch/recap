@@ -538,7 +538,7 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 				label := "Estimated context added"
 				if carry.Estimate != nil {
 					label = "Estimated carried cost"
-					text += ", about " + traceEstimatedDollars(*carry.Estimate)
+					text += ", " + traceAboutDollars(*carry.Estimate)
 				}
 				traceTextBody(out, label, text)
 			}

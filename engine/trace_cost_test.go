@@ -74,6 +74,20 @@ func TestTraceCostModifiers(t *testing.T) {
 	if got := trace.Header.Cost.Total.decimal(); got != "1.06" {
 		t.Fatalf("total = %s, want 1.06", got)
 	}
+	// The response says which rates applied, and its lines carry the changed rates.
+	for _, e := range trace.Events {
+		if e.Cost == nil {
+			continue
+		}
+		if want := []string{"Fast tier: 200% of standard rates; Long-context rates: input 200%, output 150%"}; !slices.Equal(e.Cost.RateNotes, want) {
+			t.Fatalf("rate notes %q", e.Cost.RateNotes)
+		}
+		if line := e.Cost.Lines[len(e.Cost.Lines)-1]; line.Part != "output" || line.PerMillion.decimal() != "30" {
+			t.Fatalf("output line %+v", line)
+		}
+		return
+	}
+	t.Fatal("no priced response")
 }
 
 func TestTraceUnknownCost(t *testing.T) {
@@ -147,4 +161,59 @@ func TestTraceCarriedCost(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTraceDollars(t *testing.T) {
+	for value, want := range map[string]string{
+		"0": "$0.00", "0.00004": "under $0.0001", "0.0001": "$0.0001", "0.000057": "under $0.0001",
+		"0.00057": "$0.00057", "0.0002": "$0.0002", "0.012": "$0.012", "0.0995": "$0.10",
+		"0.44": "$0.44", "0.4": "$0.40", "3.01853775": "$3.02", "12": "$12.00",
+	} {
+		var a traceAmount
+		if err := a.UnmarshalJSON([]byte(value)); err != nil {
+			t.Fatal(err)
+		}
+		if got := a.dollars(); got != want {
+			t.Errorf("%s shows %q, want %q", value, got, want)
+		}
+	}
+	if got := traceAboutDollars(0.00002); got != "under $0.0001" {
+		t.Errorf("dust estimate %q", got)
+	}
+	if got := traceAboutDollars(0.0123); got != "about $0.012" {
+		t.Errorf("estimate %q", got)
+	}
+}
+
+func TestTraceCostLines(t *testing.T) {
+	f, err := os.Open("../testdata/trace-claude.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	trace, err := ParseTraceWithPrices(f, false, "../testdata/trace-test-prices.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range trace.Events {
+		if e.Cost == nil || len(e.Cost.Lines) != 5 {
+			continue
+		}
+		// 640 five-minute writes at $5/M and 200 one-hour writes at $8/M, each on its own line.
+		var got []string
+		var sum traceAmount
+		for _, line := range e.Cost.Lines {
+			got = append(got, fmt.Sprintf("%s %d %s %s", line.Part, line.Tokens, line.PerMillion.decimal(), line.Amount.decimal()))
+			sum.add(line.Amount)
+		}
+		want := []string{"input 64 4 0.000256", "cache_read 0 1 0", "cache_write_5m 640 5 0.0032", "cache_write_1h 200 8 0.0016", "output 125 20 0.0025"}
+		if !slices.Equal(got, want) || sum.decimal() != e.Cost.Total.decimal() {
+			t.Fatalf("lines %v, want %v", got, want)
+		}
+		if !strings.Contains(e.Cost.details(), "Cache write 1h     200   $8.00   $0.0016") {
+			t.Fatalf("terminal table:\n%s", e.Cost.details())
+		}
+		return
+	}
+	t.Fatal("no response with split cache writes")
 }
