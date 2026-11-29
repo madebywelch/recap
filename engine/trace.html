@@ -423,7 +423,7 @@ const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
   tool_result: "Tool result", usage: "Token usage", session_start: "Session", turn_context: "Context",
-  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Unrecognized", notice: "Notice"
+  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Unrecognized", notice: "Notice", context: "Context added", queue: "Queue"
 };
 const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", total: "total"};
 const lanes = ["input", "output", "thinking", "tool", "write"];
@@ -583,6 +583,7 @@ for (const e of events) {
 }
 const eventIndex = new Map(events.map((e, i) => [e.id, i]));
 const searchText = new Map();
+let contextRows = new Map();
 let matching = [], visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
 let range, keyboardAnchor, selectedFile = null;
 let jumpTop, naturalScrollEnd;
@@ -620,11 +621,24 @@ for (const [kind, label] of Object.entries(labels)) {
   }
 }
 
+function contextGroupSummary(indices) {
+  const categories = new Map();
+  for (const i of indices) {
+    const label = events[i].context_label;
+    categories.set(label, (categories.get(label) || 0) + 1);
+  }
+  const parts = [...categories].map(([label, n]) => n === 1 ? label : n + " " + noun(n, label));
+  return indices.length + " context additions: " + parts.join(", ");
+}
+
 function applyFilters(preferred = cursor, resetScroll = true) {
   const query = search.value.trim().toLowerCase();
   const kind = writesOnly.getAttribute("aria-pressed") === "true" ? "write" : kindFilter.value;
   matching = [];
   visible = [];
+  const groups = new Map();
+  const previousContext = contextRows;
+  contextRows = new Map();
   events.forEach((e, i) => {
     let show = !kind || kind === e.kind;
     if (show && query) {
@@ -640,9 +654,27 @@ function applyFilters(preferred = cursor, resetScroll = true) {
     }
     if (show) matching.push(i);
     show = show && inRange(e, range) && (!selectedFile || selectedFile.events.has(i));
+    if (show && e.group) {
+      const first = groups.get(e.group);
+      if (first == null) {
+        groups.set(e.group, i);
+        contextRows.set(i, [i]);
+      } else {
+        contextRows.get(first).push(i);
+        if (preferred === i) preferred = first;
+        show = false;
+      }
+    }
     if (show) visible.push(i);
     if (rows[i].hidden === show) rows[i].hidden = !show;
   });
+  for (const [i, indices] of contextRows) {
+    rows[i].querySelector(".summary").textContent = indices.length === 1 ? events[i].summary : contextGroupSummary(indices);
+    if (rows[i].classList.contains("open") && previousContext.get(i)?.join() !== indices.join()) {
+      expand(i, false);
+      expand(i, true);
+    }
+  }
   empty.hidden = visible.length > 0;
   expandDiffs.disabled = collapseDiffs.disabled = !visible.some(i => hasDiff(events[i]));
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
@@ -800,7 +832,18 @@ function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
   const row = rows[i];
   const button = row.firstChild;
   if (open && row.childElementCount === 1) {
-    row.append(eventBody(events[i], allDiffs));
+    const group = contextRows.get(i);
+    if (group?.length > 1) {
+      const body = element("div", "body");
+      for (const index of group) {
+        const item = events[index];
+        body.append(disclosure(item.summary, "event-detail", true, details => {
+          details.append(timeNode(item.timestamp), " · " + item.record_type);
+          if (item.text) details.append(element("pre", "", item.text));
+        }));
+      }
+      row.append(body);
+    } else row.append(eventBody(events[i], allDiffs));
   } else if (!open && row.childElementCount > 1) {
     row.lastChild.remove();
   } else if (open && allDiffs) {

@@ -56,21 +56,23 @@ type traceRecord struct {
 }
 
 type TraceEvent struct {
-	ID         string       `json:"id"`
-	Source     TraceSource  `json:"source"`
-	Kind       string       `json:"kind"`
-	Timestamp  *time.Time   `json:"timestamp"`
-	OffsetMS   *int64       `json:"offset_ms"`
-	Agent      string       `json:"agent"`
-	RecordType string       `json:"record_type"`
-	Summary    string       `json:"summary"`
-	Text       string       `json:"text,omitempty"`
-	Injected   bool         `json:"injected,omitempty"`
-	Model      string       `json:"model,omitempty"`
-	Thinking   string       `json:"thinking,omitempty"`
-	Tokens     *TraceTokens `json:"tokens,omitempty"`
-	Call       *TraceCall   `json:"call,omitempty"`
-	Write      *TraceWrite  `json:"write,omitempty"`
+	ID           string       `json:"id"`
+	Source       TraceSource  `json:"source"`
+	Kind         string       `json:"kind"`
+	Timestamp    *time.Time   `json:"timestamp"`
+	OffsetMS     *int64       `json:"offset_ms"`
+	Agent        string       `json:"agent"`
+	RecordType   string       `json:"record_type"`
+	Summary      string       `json:"summary"`
+	Text         string       `json:"text,omitempty"`
+	Group        string       `json:"group,omitempty"`
+	ContextLabel string       `json:"context_label,omitempty"`
+	Injected     bool         `json:"injected,omitempty"`
+	Model        string       `json:"model,omitempty"`
+	Thinking     string       `json:"thinking,omitempty"`
+	Tokens       *TraceTokens `json:"tokens,omitempty"`
+	Call         *TraceCall   `json:"call,omitempty"`
+	Write        *TraceWrite  `json:"write,omitempty"`
 }
 
 // TraceSource identifies a part of the original record independently of export order.
@@ -302,7 +304,12 @@ type traceLine struct {
 	Content        json.RawMessage `json:"content"`
 	ToolUseResult  json.RawMessage `json:"toolUseResult"`
 	Summary        string          `json:"summary"`
-	RequestID      string          `json:"requestId"`
+	Attachment     json.RawMessage `json:"attachment"`
+	Rendered       []struct {
+		Content string `json:"content"`
+	} `json:"rendered"`
+	Operation string `json:"operation"`
+	RequestID string `json:"requestId"`
 }
 
 func (l traceLine) source() string {
@@ -388,6 +395,7 @@ func (b *traceBuilder) finish() Trace {
 	for i, e := range b.entries {
 		e.ID = fmt.Sprintf("e%d", i+1)
 	}
+	groupTraceContext(b.entries)
 	for _, e := range b.entries {
 		if e.Timestamp != nil {
 			e.OffsetMS = traceNumber(e.Timestamp.Sub(b.start).Milliseconds())

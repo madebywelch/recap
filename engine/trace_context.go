@@ -1,0 +1,159 @@
+package engine
+
+import (
+	"encoding/json"
+	"fmt"
+	"path"
+	"strings"
+	"unicode"
+)
+
+type claudeAttachment struct {
+	Type         string          `json:"type"`
+	AddedNames   []string        `json:"addedNames"`
+	RemovedNames []string        `json:"removedNames"`
+	Filename     string          `json:"filename"`
+	Content      string          `json:"content"`
+	Text         string          `json:"text"`
+	Snapshot     json.RawMessage `json:"snapshot"`
+	SkillCount   *int            `json:"skillCount"`
+	Changes      []struct {
+		Field string `json:"field"`
+		From  string `json:"from"`
+	} `json:"changes"`
+}
+
+func (b *traceBuilder) claudeContext(l traceLine, e traceEntry) {
+	var a claudeAttachment
+	_ = json.Unmarshal(l.Attachment, &a)
+	e.Kind = "context"
+	if a.Type != "" {
+		e.RecordType += "." + a.Type
+		b.recordNames[a.Type] = true
+	}
+	if len(l.Rendered) != 0 {
+		var parts []string
+		for _, item := range l.Rendered {
+			if item.Content != "" {
+				parts = append(parts, item.Content)
+			}
+		}
+		e.Text = strings.Join(parts, "\n\n")
+	}
+	var fallback string
+	e.ContextLabel, e.Summary, fallback = a.describe(b.Header.Redacted)
+	if e.Text == "" {
+		e.Text = fallback
+	}
+	b.emit(e)
+}
+
+func (a claudeAttachment) describe(redacted bool) (label, summary, detail string) {
+	text := a.Content
+	if text == "" {
+		text = a.Text
+	}
+	preview := traceFirstLine(text)
+	switch {
+	case a.AddedNames != nil || a.RemovedNames != nil:
+		return "tool list change", fmt.Sprintf("Tool list changed: %d added, %d removed", len(a.AddedNames), len(a.RemovedNames)),
+			strings.TrimSpace("Added: " + strings.Join(a.AddedNames, ", ") + "\nRemoved: " + strings.Join(a.RemovedNames, ", "))
+	case a.Filename != "":
+		return "file attachment", "File attached: " + path.Base(strings.ReplaceAll(a.Filename, "\\", "/")), strings.TrimSpace(a.Filename + "\n\n" + text)
+	case a.SkillCount != nil:
+		return "skill list", fmt.Sprintf("Skills listed: %d", *a.SkillCount), text
+	case a.Snapshot != nil && string(a.Snapshot) != "null":
+		return "environment snapshot", "Environment snapshot", traceDisplay(a.Snapshot, redacted)
+	case a.Changes != nil:
+		var changes []string
+		for _, change := range a.Changes {
+			changes = append(changes, strings.TrimSpace(change.Field+" "+change.From))
+		}
+		return "environment change", fmt.Sprintf("Environment changed: %d %s", len(changes), traceNoun(len(changes), "field")), strings.Join(changes, "\n")
+	case strings.Contains(a.Type, "reminder") || (a.Type == "" && preview != ""):
+		return "reminder", traceContextPreview("Reminder", preview), text
+	}
+	switch a.Type {
+	case "hook_success", "hook_error":
+		return "hook output", traceContextPreview("Hook output", preview), text
+	case "plan_mode":
+		return "plan mode update", traceContextPreview("Plan mode updated", preview), text
+	case "diagnostics":
+		return "diagnostic report", traceContextPreview("Diagnostics", preview), text
+	case "date_change":
+		return "date change", traceContextPreview("Date changed", preview), text
+	case "queued_command":
+		return "queued message", traceContextPreview("Queued message delivered", preview), text
+	}
+	name := traceWords(a.Type)
+	if name == "" {
+		name = "Details unavailable"
+	}
+	return "other addition", traceContextPreview("Context addition: "+name, preview), text
+}
+
+func traceContextPreview(label, preview string) string {
+	if preview == "" {
+		return label
+	}
+	return label + ": " + limitTraceRunes(preview, 90)
+}
+
+func traceWords(s string) string {
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == '_' || r == '-' || unicode.IsSpace(r) })
+	for i, part := range parts {
+		if strings.ToLower(part) != part && strings.ToUpper(part) != part {
+			var split []rune
+			var previous rune
+			for _, r := range part {
+				if unicode.IsLower(previous) && unicode.IsUpper(r) {
+					split = append(split, ' ')
+				}
+				split = append(split, r)
+				previous = r
+			}
+			parts[i] = string(split)
+		}
+	}
+	return strings.ToLower(strings.Join(parts, " "))
+}
+
+func groupTraceContext(entries []*traceEntry) {
+	for i := 0; i < len(entries); {
+		first := entries[i]
+		if first.Kind != "context" {
+			i++
+			continue
+		}
+		end := i + 1
+		for end < len(entries) && entries[end].Kind == "context" && entries[end].Agent == first.Agent {
+			end++
+		}
+		if end-i > 1 {
+			for _, e := range entries[i:end] {
+				e.Group = first.ID
+			}
+		}
+		i = end
+	}
+}
+
+func traceContextGroup(events []TraceEvent) string {
+	var labels []string
+	counts := map[string]int{}
+	for _, e := range events {
+		if counts[e.ContextLabel] == 0 {
+			labels = append(labels, e.ContextLabel)
+		}
+		counts[e.ContextLabel]++
+	}
+	var parts []string
+	for _, label := range labels {
+		if n := counts[label]; n > 1 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, traceNoun(n, label)))
+		} else {
+			parts = append(parts, label)
+		}
+	}
+	return fmt.Sprintf("%d context additions: %s", len(events), strings.Join(parts, ", "))
+}

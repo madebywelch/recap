@@ -154,8 +154,24 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 	case "summary":
 		e.Kind, e.Text = "compaction", l.Summary
 		b.emit(e)
-	case "queue-operation", "progress", "file-history-snapshot", "custom-title",
-		"api-request", "api-request-blob", "api-request-shape", "attachment", "atis-latch", "last-prompt", "tools-used":
+	case "attachment":
+		b.claudeContext(l, e)
+	case "queue-operation":
+		e.Kind = "queue"
+		e.Text = traceDisplay(l.Content, b.Header.Redacted)
+		switch l.Operation {
+		case "enqueue":
+			e.Summary = traceContextPreview("Message queued", traceFirstLine(e.Text))
+		case "dequeue":
+			e.Summary = traceContextPreview("Message taken from queue", traceFirstLine(e.Text))
+		case "remove", "pop":
+			e.Summary = "Message removed from queue"
+		default:
+			e.Summary = traceContextPreview("Message queue updated", traceWords(l.Operation))
+		}
+		b.emit(e)
+	case "progress", "file-history-snapshot", "custom-title",
+		"api-request", "api-request-blob", "api-request-shape", "atis-latch", "last-prompt", "tools-used":
 		// Bookkeeping can repeat the same tool payload many times.
 	default:
 		e.Kind = "other"

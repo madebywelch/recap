@@ -84,3 +84,34 @@ func TestRecordDisposition(t *testing.T) {
 		t.Fatal("blank and malformed lines were not accounted for")
 	}
 }
+
+func TestClaudeContextAdditions(t *testing.T) {
+	trace := readTraceFixture(t, "claude-fidelity", false)
+	context := traceEventsOf(trace, "context")
+	if len(context) != 7 {
+		t.Fatalf("got %d context additions", len(context))
+	}
+	for i, prefix := range []string{"Tool list changed: 3 added, 1 removed", "Reminder: Keep", "Reminder: Use",
+		"File attached: notes.md", "Skills listed: 12", "Environment snapshot", "Context addition: future source delta"} {
+		event := context[i]
+		if event.Group != context[0].ID || !strings.HasPrefix(event.Summary, prefix) || event.Text == "" {
+			t.Errorf("unexpected context event %+v", event)
+		}
+	}
+	if strings.Contains(context[2].Text, "fixturetoken") || !strings.Contains(context[2].Text, "[REDACTED]") {
+		t.Fatal("rendered attachment did not use the redactor")
+	}
+	queued := traceEventsOf(trace, "queue")
+	if len(queued) != 2 || !strings.HasPrefix(queued[0].Summary, "Message queued: ") || !strings.HasPrefix(queued[1].Summary, "Message taken from queue: ") {
+		t.Fatalf("unexpected queue events %+v", queued)
+	}
+	var out bytes.Buffer
+	if err := WriteTraceText(&out, trace, true, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"7 context additions: tool list change, 2 reminders", "Available tools: Read, Bash, Write"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q from text trace", want)
+		}
+	}
+}

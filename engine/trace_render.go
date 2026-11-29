@@ -101,6 +101,8 @@ func traceDisplayLabel(e TraceEvent, cwd string) traceEventLabel {
 
 func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	switch e.Kind {
+	case "context", "queue":
+		return traceFirstLine(e.Summary)
 	case "other":
 		return "Unrecognized record"
 	case "session_start":
@@ -290,7 +292,7 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 	if !b.Header.Redacted {
 		return
 	}
-	for _, part := range []*string{&e.Agent, &e.RecordType, &e.Model, &e.Text} {
+	for _, part := range []*string{&e.Agent, &e.RecordType, &e.Model, &e.Text, &e.Summary} {
 		*part = redact(*part)
 	}
 	if c := e.Call; c != nil {
@@ -310,7 +312,7 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 var traceLabels = map[string]string{
 	"input": "IN", "output": "OUT", "thinking": "THINK", "tool": "TOOL", "tool_result": "RESULT",
 	"write": "WRITE", "usage": "USAGE", "session_start": "START", "compaction": "COMPACT",
-	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "RECORD", "notice": "NOTICE",
+	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "RECORD", "notice": "NOTICE", "context": "ADDED", "queue": "QUEUE",
 }
 var traceColors = map[string]string{
 	"input": "34", "output": "32", "thinking": "35", "tool": "36", "write": "33",
@@ -369,7 +371,16 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 	}
 	fmt.Fprintf(out, "Tools  %s\nTokens %s\n\n", strings.Join(tools, " · "), traceTokenSummary(h.Tokens))
 	timed, attached := traceTimelineNotes(trace.Notes)
-	for _, e := range trace.Events {
+	for i := 0; i < len(trace.Events); i++ {
+		e := trace.Events[i]
+		end := i + 1
+		if e.Group != "" {
+			for end < len(trace.Events) && trace.Events[end].Group == e.Group {
+				end++
+			}
+		}
+		group := trace.Events[i:end]
+		i = end - 1
 		for len(timed) != 0 && timed[0].OffsetMS != nil && e.OffsetMS != nil && *timed[0].OffsetMS <= *e.OffsetMS {
 			writeTraceNoteText(out, timed[0], color)
 			timed = timed[1:]
@@ -396,12 +407,19 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 			when = traceTerminal(clock.wallTime(e.Timestamp, false)) + "  "
 		}
 		summary := traceDisplayLabel(e, h.Cwd).Summary
+		if len(group) > 1 {
+			summary = traceContextGroup(group)
+		}
 		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, traceTerminalSummary(tags+summary))
 		if verbose {
 			if e.Kind == "other" {
 				traceTextBody(out, "Record type", e.RecordType)
 			}
-			if e.Text != "" {
+			if len(group) > 1 {
+				for _, member := range group {
+					traceTextBody(out, member.Summary, member.Text)
+				}
+			} else if e.Text != "" {
 				traceTextBody(out, "", e.Text)
 			}
 			if e.Kind == "thinking" && e.Tokens != nil {
@@ -423,8 +441,10 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 				writeTraceTextDiff(out, displayTraceDiff(w), color)
 			}
 		}
-		for _, note := range attached[e.ID] {
-			writeTraceNoteText(out, note, color)
+		for _, member := range group {
+			for _, note := range attached[member.ID] {
+				writeTraceNoteText(out, note, color)
+			}
 		}
 	}
 	for _, note := range timed {
