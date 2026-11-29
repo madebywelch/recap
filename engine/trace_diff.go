@@ -40,28 +40,21 @@ func displayTraceDiff(w *TraceWrite) traceDiff {
 		d.Message, d.Command = "The command suggests a write. File content was not recorded.", w.Content
 		return d
 	}
-	if w.Tool == "NotebookEdit" && w.Diff != "" {
-		d.Message = w.Diff
+	diff := w.Diff
+	if w.Tool == "NotebookEdit" {
+		d.Message, diff = diff, ""
 	}
-	switch {
-	case w.Tool == "NotebookEdit" && w.Content != "":
-		d.Lines = parseTraceDiff(prefixedTraceLines("+", w.Content))
-	case w.Tool == "NotebookEdit" && w.LinesAdded == nil:
-		if d.Message != "" {
-			d.Message += " · "
-		}
-		d.Message += "File content was not recorded."
-		return d
-	case w.Tool == "NotebookEdit":
-		// An empty recorded source has no diff lines.
-	case w.Diff != "":
-		d.Lines = parseTraceDiff(w.Diff)
-	case w.Content != "" || w.original != "":
-		d.Lines = parseTraceDiff(prefixedTraceLines("-", w.original) + prefixedTraceLines("+", w.Content))
+	if diff == "" {
+		diff = prefixedTraceLines("-", w.original) + prefixedTraceLines("+", w.Content)
+	}
+	if diff != "" {
+		d.Lines = parseTraceDiff(diff)
 	}
 	if len(d.Lines) == 0 {
 		message := "File content was not recorded."
-		if w.LinesAdded != nil && w.LinesRemoved != nil {
+		switch {
+		case w.Operation == "delete" && w.LinesRemoved != nil,
+			(w.Operation == "add" || w.Operation == "write" || w.Tool == "NotebookEdit") && w.LinesAdded != nil:
 			message = "The recorded change has no diff lines."
 		}
 		if d.Message != "" {

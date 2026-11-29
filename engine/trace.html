@@ -355,8 +355,11 @@ const callWrites = new Map();
 for (const e of events) {
   const call = e.write?.call_event;
   if (!call) continue;
-  if (!callWrites.has(call)) callWrites.set(call, []);
-  callWrites.get(call).push(e);
+  if (!callWrites.has(call)) callWrites.set(call, new Map());
+  const paths = callWrites.get(call);
+  const diff = diffs[e.id];
+  if (!paths.has(diff.path)) paths.set(diff.path, []);
+  paths.get(diff.path).push(diff);
 }
 const eventIndex = new Map(events.map((e, i) => [e.id, i]));
 const searchText = new Map();
@@ -503,8 +506,12 @@ function renderDiff(container, diff) {
   }
 }
 
-function writeDiff(diff, prefix, open) {
-  return disclosure(diffLabel(diff, prefix), "event-detail event-diff", open, details => renderDiff(details, diff));
+function writeDiff(writes, prefix, open) {
+  const total = side => writes.every(diff => diff[side] != null) ? writes.reduce((sum, diff) => sum + diff[side], 0) : null;
+  const label = diffLabel({path: writes[0].path, added: total("added"), removed: total("removed")}, prefix);
+  return disclosure(label, "event-detail event-diff", open, details => {
+    for (const diff of writes) renderDiff(details, diff);
+  });
 }
 
 function hasDiff(e) {
@@ -529,13 +536,13 @@ function eventBody(e, allDiffs) {
   if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
   if (e.call) {
-    const writes = callWrites.get(e.id) || [];
-    if (writes.length === 1) body.append(writeDiff(diffs[writes[0].id], "Diff · ", true));
-    if (writes.length > 1) {
+    const paths = callWrites.get(e.id);
+    if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
+    if (paths?.size > 1) {
       const group = element("details", "event-detail diff-group");
       group.open = true;
       group.append(element("summary", "", "Diff"));
-      for (const write of writes) group.append(writeDiff(diffs[write.id], "", allDiffs));
+      for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
       body.append(group);
     }
     body.append(disclosure("Input", "event-detail", false,
@@ -549,7 +556,7 @@ function eventBody(e, allDiffs) {
   }
   if (e.write) {
     const w = e.write;
-    body.append(writeDiff(diffs[e.id], "Diff · ", true));
+    body.append(writeDiff([diffs[e.id]], "Diff · ", true));
     if (w.call_event) body.append(eventLink("Tool call · " + w.tool, eventIndex.get(w.call_event), "event-link"));
   }
   return body;
