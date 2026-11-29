@@ -14,7 +14,7 @@ cleanup() {
 trap cleanup EXIT
 
 go build -o "$work/recap" .
-trace=("$work/recap" trace "$demo" --tz utc --clock 24)
+trace=("$work/recap" trace "$demo" --tz America/New_York --clock 12)
 "${trace[@]}" --out "$work/trace.html"
 
 browser open about:blank
@@ -48,8 +48,8 @@ browser eval --stdin <<'JS'
   const thinking = data.findIndex((e, i) => i > test && e.kind === "thinking");
   rows[thinking].firstChild.click();
   list.scrollTop = rows[test].offsetTop;
-  const file = [...document.querySelectorAll("#files .file")].find(e => e.textContent.endsWith("/store/list.go"));
-  file.querySelector("summary").click();
+  const file = [...document.querySelectorAll("#files .path")].find(e => e.title.endsWith("/store/list.go"));
+  file.closest("summary").click();
 }
 JS
 browser wait --fn 'document.querySelector("#files .file-write") !== null'
