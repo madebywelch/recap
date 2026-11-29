@@ -124,6 +124,7 @@ type TraceCall struct {
 	PermissionDecision *TracePermissionDecision `json:"permission_decision,omitempty"`
 	Sandboxed          *bool                    `json:"sandboxed,omitempty"`
 	PermissionMode     string                   `json:"permission_mode,omitempty"`
+	MoreFiles          *int64                   `json:"more_files,omitempty"`
 }
 
 type TraceWrite struct {
@@ -152,6 +153,7 @@ type traceEntry struct {
 	responseID       string
 	requestRef       string
 	capacityRecorded bool
+	bashEdits        *claudeBashEditDiff
 	response         *traceEntry
 }
 
@@ -356,9 +358,10 @@ type traceLine struct {
 		Source     string `json:"source"`
 		ReasonType string `json:"reasonType"`
 	} `json:"permissionDecision"`
-	RequestRef string                `json:"requestRef"`
-	Params     claudeRequestSettings `json:"params"`
-	Thread     struct {
+	SourceToolUseID string                `json:"sourceToolUseID"`
+	RequestRef      string                `json:"requestRef"`
+	Params          claudeRequestSettings `json:"params"`
+	Thread          struct {
 		Type string `json:"type"`
 	} `json:"thread"`
 	Attachment json.RawMessage `json:"attachment"`
@@ -605,15 +608,25 @@ func (b *traceBuilder) pairTools() {
 			}
 		}
 		when := event
-		if result, ok := resultEvents[event]; ok && result.Timestamp != nil {
-			when = &result
+		var bashEdits *claudeBashEditDiff
+		if result, ok := resultEvents[event]; ok {
+			if result.Timestamp != nil {
+				when = &result
+			}
+			if call.Name == "Bash" {
+				bashEdits = result.bashEdits
+			}
+		}
+		if bashEdits != nil {
+			writes = bashEdits.writes()
+			call.MoreFiles = bashEdits.MoreFiles
 		}
 		if complete && completion.result.event.Timestamp != nil {
 			when = &completion.result.event
 		}
 		writePositions := make(map[string]int)
 		for _, write := range writes {
-			if write.Certainty == "recorded" && call.Error != nil && *call.Error {
+			if bashEdits == nil && write.Certainty == "recorded" && call.Error != nil && *call.Error {
 				continue
 			}
 			if completion.lineCounts != nil {

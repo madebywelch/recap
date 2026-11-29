@@ -199,3 +199,48 @@ func TestCodexTurnFacts(t *testing.T) {
 		t.Fatalf("missing Codex settings changes: %+v", changes)
 	}
 }
+
+func TestClaudeBashRecordedDiff(t *testing.T) {
+	trace := readTraceFixture(t, "claude-fidelity", false)
+	writes := traceEventsOf(trace, "write")
+	if len(writes) != 1 {
+		t.Fatalf("want one recorded write, got %+v", writes)
+	}
+	e := writes[0]
+	w := e.Write
+	if w.Certainty != "recorded" || w.Path != "/example/work/notes.md" || w.Diff != "@@ -1,1 +1,1 @@\n-old example\n+fresh example\n" ||
+		trace.Header.FilesWritten != 1 || trace.Header.PossibleFiles != 0 {
+		t.Fatalf("recorded Bash patch did not replace the guess: %+v", w)
+	}
+	requireTraceNumber(t, e.OffsetMS, 16000)
+	requireTraceNumber(t, w.LinesAdded, 1)
+	requireTraceNumber(t, w.LinesRemoved, 1)
+	call := traceEventsOf(trace, "tool")[0]
+	if w.CallEvent != call.ID || !strings.Contains(call.Summary, "1 more file changed than was recorded") {
+		t.Fatalf("missing tool link or truncation message: %+v", call)
+	}
+	requireTraceNumber(t, call.Call.MoreFiles, 1)
+}
+
+func TestClaudeBashEditShapes(t *testing.T) {
+	data := `{"type":"assistant","sessionId":"example","message":{"content":[{"type":"tool_use","name":"Bash","id":"a","input":{"command":"touch inferred-only"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"Example","is_error":true}]},"sourceToolUseID":"a","toolUseResult":{"bashEditDiff":{"changedFiles":["recorded-only"],"files":[],"moreFiles":0}}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","id":"b","input":{"command":"touch no-edits"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"Example"}]},"toolUseResult":{"bashEditDiff":{}}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","id":"c","input":{"command":"touch possible"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"Example"}]}}
+`
+	trace, err := ParseTrace(strings.NewReader(data), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := traceEventsOf(trace, "write")
+	if len(writes) != 2 {
+		t.Fatalf("got %d writes", len(writes))
+	}
+	first, second := writes[0].Write, writes[1].Write
+	if first.Certainty != "recorded" || first.Path != "recorded-only" || first.Diff != "" || first.LinesAdded != nil || first.LinesRemoved != nil ||
+		second.Certainty != "possible" || second.Path != "possible" {
+		t.Fatalf("unexpected shell write evidence: %+v %+v", first, second)
+	}
+}

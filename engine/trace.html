@@ -966,6 +966,11 @@ function eventBody(e, allDiffs) {
       for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
       body.append(group);
     }
+    if (e.call.more_files > 0) {
+      const more = e.call.more_files;
+      body.append(element("p", "diff-note", number(more) + " more " + noun(more, "file") +
+        " changed than " + (more === 1 ? "was" : "were") + " recorded."));
+    }
     body.append(disclosure("Input", "event-detail", false,
       details => details.append(element("pre", "", e.call.input || "No input recorded"))));
     let status = e.call.error === true ? "Error" : e.call.error === false ? "Success" : "Status unavailable";

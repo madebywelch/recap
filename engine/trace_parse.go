@@ -152,6 +152,9 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 							event.PermissionDecision = &decision
 						}
 					}
+					if l.SourceToolUseID == "" || l.SourceToolUseID == block.ToolUseID {
+						event.bashEdits = claudeBashEdits(l.ToolUseResult)
+					}
 					b.result(event, block.ToolUseID, output, failed)
 					if counts := claudeWriteCounts(l.ToolUseResult); counts != nil && block.ToolUseID != "" {
 						b.completions[block.ToolUseID] = traceCompletion{lineCounts: counts}

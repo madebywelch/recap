@@ -167,6 +167,13 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		if call.DurationMS != nil {
 			s += " · " + traceDuration(call.DurationMS)
 		}
+		if n := call.MoreFiles; n != nil && *n > 0 {
+			if *n == 1 {
+				s += " · 1 more file changed than was recorded"
+			} else {
+				s += fmt.Sprintf(" · %d more files changed than were recorded", *n)
+			}
+		}
 		return s
 	case "write":
 		w := e.Write

@@ -442,6 +442,14 @@ async function testFidelity(browser, url) {
   await page.waitForFunction(() => window.contextLabels?.includes("Peak 75k"));
   await page.locator("#zoom-selection").click();
   assert.match(await page.evaluate(() => location.hash), /^#range=/);
+  const file = page.locator("#files .file-pick").filter({hasText: "notes.md"});
+  await file.click();
+  assert.equal(await page.locator("#file-chip-name").textContent(), "notes.md");
+  await page.locator("#expand-diffs").click();
+  const diff = page.locator("#events .event:not([hidden]) .diff-view");
+  assert.equal(await diff.locator(".diff-line.add code").textContent(), "+fresh example");
+  assert.equal(await diff.locator(".diff-line.remove code").textContent(), "-old example");
+  assert.equal(await page.locator("#events .event:not([hidden]) .summary").filter({hasText: "1 more file changed than was recorded"}).count(), 1);
   assert.deepEqual(errors, []);
   await page.close();
 }
