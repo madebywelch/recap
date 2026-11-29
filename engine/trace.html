@@ -71,6 +71,7 @@ dd { overflow-wrap: anywhere; }
 .chart-actions button { min-width: 29px; min-height: 29px; padding: 3px 7px; font-size: 12px; }
 .chart-wrap { padding: 0 14px 2px; border-bottom: 1px solid var(--rule); }
 .chart-plot { position: relative; }
+#chart.with-context { height: 116px; }
 #chart { display: block; width: 100%; height: 114px; cursor: crosshair; border-radius: 5px; touch-action: pan-y; }
 .cursor-line { position: absolute; top: 4px; left: 0; border-left: 1px dashed var(--accent); pointer-events: none; }
 .cursor-line::after { content: ""; position: absolute; bottom: 0; left: -3px; width: 5px; height: 3px; background: var(--accent); }
@@ -150,6 +151,8 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .tool { color: var(--tool); } .write { color: var(--write); }
 .summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary.mono { font-size: 12px; }
+.row-copy { min-width: 0; display: grid; gap: 2px; }
+.row-metric { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
 [aria-expanded="true"] .chevron { transform: rotate(225deg); }
 .body { padding: 12px 15px 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
@@ -431,6 +434,25 @@ const tokenText = tokens => Object.entries(tokenLabels)
   .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
 const number = n => Number(n).toLocaleString();
 const noun = (n, word) => n === 1 ? word : word + "s";
+const compactTokens = n => n < 1000 ? String(n) : (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+const contextSize = t => t.input == null ? null : t.input + (header.tool === "codex" ? 0 : t.cached ?? 0) + (t.cache_write ?? 0);
+function usageLine(t) {
+  const size = contextSize(t);
+  let text = size == null ? "" : "Read " + compactTokens(size) + " tokens";
+  if (text && t.cached > 0) text += " (" + compactTokens(t.cached) + " from cache)";
+  if (t.output != null) text += (text ? ", wrote " : "Wrote ") + compactTokens(t.output);
+  return text;
+}
+
+function usageDetails(t) {
+  const explanations = {
+    input: header.tool === "codex" ? "input tokens, including tokens read from cache" : "input tokens read without a cache hit or cache write",
+    output: "output tokens generated", cached: "tokens read from cache", cache_write: "input tokens saved to cache",
+    reasoning: "reasoning tokens reported", total: "total tokens reported by the source"
+  };
+  return Object.entries(explanations).filter(([key]) => t[key] != null)
+    .map(([key, label]) => number(t[key]) + " " + label).join("\n");
+}
 
 function elapsed(ms, digits = 1) {
   if (ms == null) return "Unavailable";
@@ -514,7 +536,7 @@ function updateClock() {
   configureClock();
   for (const node of document.querySelectorAll("[data-wall-time]")) node.textContent = wallTime(node.dataset.wallTime);
   for (const node of document.querySelectorAll("[data-clock-date]")) node.textContent = dateFormat.format(zonedDate(node.dataset.clockDate));
-  updateChartHover(hovered);
+  updateChartHover(hovered, hoveredContext);
   updateRangeTimes();
 }
 clockFormat.addEventListener("change", updateClock);
@@ -602,10 +624,17 @@ function rowFor(e, i) {
   const times = element("span", "row-times");
   times.append(element("span", "mono", elapsed(e.offset_ms)), timeNode(e.timestamp));
   button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
-    summaryNode, element("span", "chevron"));
+    rowCopy(e, summaryNode), element("span", "chevron"));
   button.lastChild.setAttribute("aria-hidden", "true");
   row.append(button);
   return row;
+}
+
+function rowCopy(e, summary) {
+  const copy = element("span", "row-copy");
+  copy.append(summary);
+  if (e.usage) copy.append(element("span", "row-metric", usageLine(e.usage)));
+  return copy;
 }
 
 const rows = events.map(rowFor);
@@ -615,7 +644,7 @@ const empty = element("p", "empty", "No events match these filters.");
 list.append(rowFragment, empty);
 for (const [kind, label] of Object.entries(labels)) {
   if (events.some(e => e.kind === kind)) {
-    const option = element("option", "", label);
+    const option = element("option", "", kind === "usage" ? "Token rows" : label);
     option.value = kind;
     kindFilter.append(option);
   }
@@ -640,14 +669,14 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   const previousContext = contextRows;
   contextRows = new Map();
   events.forEach((e, i) => {
-    let show = !kind || kind === e.kind;
+    let show = kind ? kind === e.kind : e.kind !== "usage";
     if (show && query) {
       if (!searchText.has(i)) {
-        const {call, write, tokens, ...fields} = e;
+        const {call, write, tokens, usage, ...fields} = e;
         const values = [labels[e.kind], ...Object.values(fields)];
         const label = eventLabels[e.id];
         if (label) values.push(label.summary, label.paths.join("\n"));
-        for (const nested of [call, write, tokens]) if (nested) values.push(...Object.values(nested));
+        for (const nested of [call, write, tokens, usage]) if (nested) values.push(...Object.values(nested));
         searchText.set(i, values.join("\n").toLowerCase());
       }
       show = searchText.get(i).includes(query);
@@ -797,9 +826,12 @@ function eventBody(e, allDiffs) {
       text: "Recorded thinking", summary: "Recorded summary · full thinking text unavailable",
       encrypted: "Encrypted reasoning · readable thinking text unavailable", empty: "No thinking text recorded"
     };
-    field("Thinking", e.text ? explanation[e.thinking] + "\n\n" + e.text : explanation[e.thinking]);
+    field("Thinking", e.text ? explanation[e.thinking] + "\n\n" + e.text : e.summary);
   } else if (e.text) field(labels[e.kind], e.text);
-  if (e.tokens) field("Tokens", tokenText(e.tokens));
+  if (e.usage || e.kind === "usage") {
+    const usage = e.usage ?? e.tokens;
+    field(usageLine(usage) || "Token usage", usageDetails(usage));
+  } else if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
   if (e.call) {
     const paths = callWrites.get(e.id);
@@ -1224,12 +1256,23 @@ const pen = chart.getContext("2d");
 const cursorLine = byID("cursor-line");
 const domain = Math.max(header.duration_ms ?? 0, 1);
 const minSpan = Math.min(domain, 250);
-const margin = 76, right = 12, yStart = 12, rowHeight = 17;
-const chartBottom = yStart + (lanes.length - 1) * rowHeight + 12;
+const contextSamples = events.flatMap((e, index) => {
+  if (e.kind !== "usage" || !e.tokens) return [];
+  const size = contextSize(e.tokens);
+  const responseIndex = eventIndex.get(e.response_event);
+  const response = events[responseIndex];
+  const at = response?.offset_ms ?? e.offset_ms;
+  return at == null || size == null ? [] : [{at, size, index: responseIndex ?? index, usage: e.tokens}];
+}).sort((a, b) => a.at - b.at);
+const hasContextSize = contextSamples.length !== 0;
+chart.classList.toggle("with-context", hasContextSize);
+const margin = hasContextSize ? 88 : 76, right = 12, yStart = hasContextSize ? 10 : 12, rowHeight = hasContextSize ? 14 : 17;
+const contextY = yStart + lanes.length * rowHeight + 2;
+const chartBottom = hasContextSize ? contextY + 15 : yStart + (lanes.length - 1) * rowHeight + 12;
 cursorLine.style.height = chartBottom + "px";
 let left = 0, span = domain, width = 0, plotWidth = 1;
 let marks = lanes.map(() => []);
-let drag, hovered, clickJump;
+let drag, hovered, hoveredContext, clickJump;
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const xFor = ms => margin + (ms - left) / span * plotWidth;
 const timeAt = x => left + clamp((x - margin) / plotWidth, 0, 1) * span;
@@ -1452,6 +1495,7 @@ function drawChart() {
     marks[lane].push({a, b, i});
   }
   pen.globalAlpha = 1;
+  if (hasContextSize) drawContextSize(color, bounds);
   if (bounds) {
     pen.fillStyle = color("accent");
     for (const edge of bounds) {
@@ -1463,6 +1507,78 @@ function drawChart() {
     }
   }
   drawCursor();
+}
+
+function drawContextSize(color, bounds) {
+  const top = contextY - 7, bottom = contextY + 11;
+  const end = left + span;
+  const after = contextSamples.findIndex(sample => sample.at >= left);
+  const before = contextSamples.findIndex(sample => sample.at > end);
+  const points = contextSamples.slice(after < 0 ? contextSamples.length - 1 : Math.max(0, after - 1),
+    before < 0 ? contextSamples.length : before + 1);
+  const visible = points.filter(sample => sample.at >= left && sample.at <= end);
+  const focus = bounds ? visible.filter(sample => sample.at >= bounds[0] && sample.at <= bounds[1]) : visible;
+  const peak = focus.reduce((max, sample) => !max || sample.size > max.size ? sample : max, null);
+  const height = points.reduce((max, sample) => Math.max(max, sample.size), 1);
+  const y = sample => bottom - 2 - (bottom - top - 4) * sample.size / height;
+  pen.fillStyle = color("soft");
+  pen.fillRect(margin, top, plotWidth, bottom - top);
+  pen.fillStyle = color("muted");
+  pen.fillText("Context size", 3, contextY + 1);
+  if (!points.length || (points.length === 1 && !visible.length)) return;
+
+  function draw(a, b, opacity) {
+    if (a > b) return;
+    const first = points[0], last = points.at(-1);
+    const x = sample => xFor(sample.at);
+    pen.save();
+    pen.beginPath();
+    pen.rect(xFor(a), top, Math.max(1, xFor(b) - xFor(a)), bottom - top);
+    pen.clip();
+    pen.fillStyle = pen.strokeStyle = color("accent");
+    pen.globalAlpha = opacity * 0.18;
+    pen.beginPath();
+    pen.moveTo(x(first), bottom);
+    for (const sample of points) pen.lineTo(x(sample), y(sample));
+    pen.lineTo(x(last), bottom);
+    pen.fill();
+    pen.globalAlpha = opacity;
+    pen.beginPath();
+    pen.moveTo(x(first), y(first));
+    for (const sample of points) pen.lineTo(x(sample), y(sample));
+    pen.stroke();
+    for (const sample of visible) pen.fillRect(x(sample) - 1, y(sample) - 1, 3, 3);
+    pen.restore();
+  }
+
+  draw(left, end, bounds ? 0.3 : 1);
+  if (bounds) draw(Math.max(left, bounds[0]), Math.min(end, bounds[1]), 1);
+  if (peak) {
+    const text = "Peak " + compactTokens(peak.size);
+    const w = pen.measureText(text).width;
+    const x = clamp(xFor(peak.at) + 5, margin + 3, width - right - w - 4);
+    pen.fillStyle = color("soft");
+    pen.fillRect(x - 2, top + 1, w + 4, 14);
+    pen.fillStyle = color("muted");
+    pen.fillText(text, x, top + 8);
+  }
+}
+
+function contextSampleAt(event) {
+  const y = event.clientY - chart.getBoundingClientRect().top;
+  if (!hasContextSize || y < contextY - 7 || y > contextY + 11) return;
+  const x = chartX(event);
+  if (x < margin || x > width - right) return;
+  const time = timeAt(x);
+  let closest, distance = span * 12 / plotWidth;
+  for (const sample of contextSamples) {
+    const gap = Math.abs(sample.at - time);
+    if (sample.at >= left && sample.at <= left + span && gap <= distance) {
+      closest = sample;
+      distance = gap;
+    }
+  }
+  return closest;
 }
 
 function chartX(event) {
@@ -1497,8 +1613,15 @@ function nearestEvent(indices, at) {
   return best;
 }
 
-function updateChartHover(index) {
+function updateChartHover(index, sample) {
   hovered = index;
+  hoveredContext = sample;
+  if (sample) {
+    const e = events[sample.index];
+    chart.title = "Context size · " + number(sample.size) + " tokens · " + elapsed(sample.at) +
+      " · " + wallTime(e.timestamp) + "\n" + usageDetails(sample.usage);
+    return;
+  }
   const e = events[index];
   const label = e && eventLabels[e.id];
   chart.title = e ? labels[e.kind] + " · " + elapsed(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + (label?.summary ?? e.summary) : "";
@@ -1571,8 +1694,9 @@ chart.addEventListener("pointermove", event => {
   if (drag?.pointer === event.pointerId) updateDrag(event);
   if (drag) return;
   updatePointer(dragMode(event));
-  const index = markAt(event);
-  if (index !== hovered) updateChartHover(index);
+  const sample = contextSampleAt(event);
+  const index = sample?.index ?? markAt(event);
+  if (index !== hovered || sample !== hoveredContext) updateChartHover(index, sample);
 });
 
 chart.addEventListener("pointerup", event => {
@@ -1588,7 +1712,7 @@ chart.addEventListener("pointerup", event => {
     const at = timeAt(chartX(event));
     const hadRange = Boolean(range);
     if (range && (at < range[0] || at > range[1])) setRange(null, cursor, false);
-    const mark = markAt(event, 0);
+    const mark = contextSampleAt(event)?.index ?? markAt(event, 0);
     const i = visible.includes(mark) ? mark : nearestEvent(visible, at);
     if (i == null) return;
     setCursor(i, false);

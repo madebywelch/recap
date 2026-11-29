@@ -245,6 +245,14 @@
       "record_type": "response_item.custom_tool_call",
       "summary": "apply_patch · *** Add File: export.txt · 1.25s",
       "model": "codex-example",
+      "usage": {
+        "input": 40,
+        "output": 12,
+        "cached": 0,
+        "cache_write": 0,
+        "reasoning": 0,
+        "total": 52
+      },
       "call": {
         "id": "patch-1",
         "name": "apply_patch",
@@ -553,6 +561,7 @@
       "record_type": "event_msg.token_count",
       "summary": "codex-example · 40 input, 12 output, 0 cached, 0 cache write, 0 reasoning, 52 total",
       "model": "codex-example",
+      "response_event": "e11",
       "tokens": {
         "input": 40,
         "output": 12,

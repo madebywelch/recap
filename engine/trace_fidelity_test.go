@@ -115,3 +115,26 @@ func TestClaudeContextAdditions(t *testing.T) {
 		}
 	}
 }
+
+func TestResponseUsageIsCountedOnce(t *testing.T) {
+	fixture := readTraceFixture(t, "claude-fidelity", false)
+	usage := traceEventsOf(fixture, "usage")
+	output := traceEventsOf(fixture, "output")
+	if len(usage) != 2 || len(output) != 2 || *fixture.Header.Tokens.Output != 797 || *fixture.Header.Tokens.Input != 2050 ||
+		*fixture.Header.Tokens.Cached != 98150 || *fixture.Header.Tokens.CacheWrite != 50000 {
+		t.Fatal("split Claude responses changed the totals")
+	}
+	for i, u := range usage {
+		if output[i].Usage == nil || *u.Tokens.Output != *output[i].Usage.Output || u.ResponseEvent != output[i].ID {
+			t.Errorf("failed to link usage %+v to response %+v", u, output[i])
+		}
+	}
+	thinking := traceEventsOf(fixture, "thinking")[0]
+	if thinking.Summary != "Thought for 12 s, 480 tokens (text not recorded)" || thinking.ThinkingDurationMS == nil {
+		t.Errorf("thinking metadata missing: %+v", thinking)
+	}
+	codex := readTraceFixture(t, "codex", false)
+	if size := codex.Header.Tokens.contextSize("codex"); size == nil || *size != 320 {
+		t.Fatal("Codex's cached tokens are already part of input")
+	}
+}

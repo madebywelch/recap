@@ -24,6 +24,7 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	serve := flags.Bool("serve", false, "serve the HTML trace on 127.0.0.1 with a notes API")
 	port := flags.Int("port", 0, "listen port with --serve (default a free port)")
 	noRedact := flags.Bool("no-redact", false, "retain transcript secrets")
+	usageRows := flags.Bool("usage-rows", false, "include standalone token usage rows in text output")
 	verbose := flags.Bool("verbose", false, "include event times and full event bodies in text output")
 	zone := flags.String("tz", "America/New_York", "time zone: IANA name, utc or local (overrides RECAP_TZ)")
 	clock := flags.String("clock", "12", "clock format: 12 or 24 (overrides RECAP_CLOCK)")
@@ -96,7 +97,7 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(trace)
 	case "text":
-		return display.WriteText(stdout, trace, *verbose, traceWriterColor(stdout))
+		return display.WriteTextWithUsageRows(stdout, trace, *verbose, traceWriterColor(stdout), *usageRows)
 	}
 	if *out == "" {
 		base := filepath.Base(f.Name())

@@ -14,11 +14,14 @@ type claudeTraceMessage struct {
 	Model   string          `json:"model"`
 	Content json.RawMessage `json:"content"`
 	Usage   struct {
-		Input      *int64 `json:"input_tokens"`
-		Output     *int64 `json:"output_tokens"`
-		Cached     *int64 `json:"cache_read_input_tokens"`
-		CacheWrite *int64 `json:"cache_creation_input_tokens"`
-		Reasoning  *int64 `json:"reasoning_tokens"`
+		Input         *int64 `json:"input_tokens"`
+		Output        *int64 `json:"output_tokens"`
+		Cached        *int64 `json:"cache_read_input_tokens"`
+		CacheWrite    *int64 `json:"cache_creation_input_tokens"`
+		Reasoning     *int64 `json:"reasoning_tokens"`
+		OutputDetails struct {
+			Thinking *int64 `json:"thinking_tokens"`
+		} `json:"output_tokens_details"`
 	} `json:"usage"`
 }
 
@@ -65,6 +68,15 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 		e.Kind = "input"
 		if l.Type == "assistant" {
 			e.Kind = "output"
+			key := m.ID
+			if key == "" {
+				key = l.RequestID
+			}
+			if key != "" {
+				e.responseKey = e.Agent + "\x00" + key
+			} else {
+				e.responseKey = "\x00line:" + strconv.Itoa(e.order)
+			}
 		}
 		if l.CompactSummary {
 			e.Kind = "compaction"
@@ -106,6 +118,10 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 					} else if block.Thinking != "" {
 						status = "text"
 					}
+					event.ThinkingDurationMS = l.ThinkingDurationMS
+					if block.Tokens == nil {
+						block.Tokens = m.Usage.OutputDetails.Thinking
+					}
 					b.thinking(event, status, block.Thinking, block.Tokens)
 				case "tool_use", "server_tool_use":
 					call := b.tool(event, block.ID, block.Name, block.Input)
@@ -131,15 +147,11 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 			flush()
 		}
 		if l.Type == "assistant" {
-			key := m.ID
-			if key == "" {
-				key = l.RequestID
-			}
-			if key != "" {
-				key = e.Agent + "\x00" + key
-			}
 			t := m.Usage
-			b.tokenEvent(e, key, TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning})
+			if t.Reasoning == nil {
+				t.Reasoning = t.OutputDetails.Thinking
+			}
+			b.tokenEvent(e, e.responseKey, TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning})
 		}
 	case "system":
 		e.Kind = "other"
@@ -280,6 +292,7 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		e.Source.RecordID = redact(p.ID)
 	}
 	if p.ResponseID != "" {
+		e.responseID = p.ResponseID
 		e.Source.ItemID = redact(p.ResponseID)
 	}
 	if p.CallID != "" {

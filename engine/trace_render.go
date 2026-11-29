@@ -125,6 +125,13 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		}
 	case "thinking":
 		if e.Thinking == "empty" || e.Thinking == "encrypted" {
+			if e.Thinking == "empty" && e.ThinkingDurationMS != nil {
+				s := fmt.Sprintf("Thought for %g s", float64(*e.ThinkingDurationMS)/1000)
+				if e.Tokens != nil {
+					s += fmt.Sprintf(", %d tokens", *e.Tokens.Reasoning)
+				}
+				return s + " (text not recorded)"
+			}
 			s := "No thinking text recorded"
 			if e.Thinking == "encrypted" {
 				s = "Encrypted reasoning · no readable text"
@@ -260,7 +267,7 @@ func traceFirstLine(s string) string {
 
 func traceDuration(ms *int64) string {
 	if ms == nil {
-		return "—"
+		return "?"
 	}
 	t := time.Duration(*ms) * time.Millisecond
 	if t < time.Minute {
@@ -324,6 +331,11 @@ func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
 
 // WriteText writes the timeline with the selected display clock.
 func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool) error {
+	return clock.WriteTextWithUsageRows(w, trace, verbose, color, false)
+}
+
+// WriteTextWithUsageRows optionally includes the standalone usage records.
+func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose, color, usageRows bool) error {
 	clock = clock.withDefaults()
 	out := bufio.NewWriter(w)
 	h := trace.Header
@@ -385,13 +397,19 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 			writeTraceNoteText(out, timed[0], color)
 			timed = timed[1:]
 		}
+		if e.Kind == "usage" && !usageRows {
+			for _, note := range attached[e.ID] {
+				writeTraceNoteText(out, note, color)
+			}
+			continue
+		}
 		label := fmt.Sprintf("%-7s", traceLabels[e.Kind])
 		if color {
 			if code := traceColors[e.Kind]; code != "" {
 				label = "\x1b[" + code + "m" + label + "\x1b[0m"
 			}
 		}
-		offset := "—"
+		offset := "?"
 		if e.OffsetMS != nil {
 			offset = fmt.Sprintf("+%.3fs", float64(*e.OffsetMS)/1000)
 		}
@@ -410,7 +428,13 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 		if len(group) > 1 {
 			summary = traceContextGroup(group)
 		}
-		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, traceTerminalSummary(tags+summary))
+		summary = traceTerminalSummary(tags + summary)
+		if e.Usage != nil {
+			if line := traceUsageLine(*e.Usage, h.Tool); line != "" {
+				summary += " · " + line
+			}
+		}
+		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, summary)
 		if verbose {
 			if e.Kind == "other" {
 				traceTextBody(out, "Record type", e.RecordType)
@@ -424,6 +448,9 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 			}
 			if e.Kind == "thinking" && e.Tokens != nil {
 				traceTextBody(out, "Tokens", traceTokenSummary(*e.Tokens))
+			}
+			if e.Usage != nil {
+				traceTextBody(out, "Token usage", traceUsageDetails(*e.Usage, h.Tool))
 			}
 			if c := e.Call; c != nil {
 				traceTextBody(out, "Input", c.Input)

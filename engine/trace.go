@@ -56,23 +56,26 @@ type traceRecord struct {
 }
 
 type TraceEvent struct {
-	ID           string       `json:"id"`
-	Source       TraceSource  `json:"source"`
-	Kind         string       `json:"kind"`
-	Timestamp    *time.Time   `json:"timestamp"`
-	OffsetMS     *int64       `json:"offset_ms"`
-	Agent        string       `json:"agent"`
-	RecordType   string       `json:"record_type"`
-	Summary      string       `json:"summary"`
-	Text         string       `json:"text,omitempty"`
-	Group        string       `json:"group,omitempty"`
-	ContextLabel string       `json:"context_label,omitempty"`
-	Injected     bool         `json:"injected,omitempty"`
-	Model        string       `json:"model,omitempty"`
-	Thinking     string       `json:"thinking,omitempty"`
-	Tokens       *TraceTokens `json:"tokens,omitempty"`
-	Call         *TraceCall   `json:"call,omitempty"`
-	Write        *TraceWrite  `json:"write,omitempty"`
+	ID                 string       `json:"id"`
+	Source             TraceSource  `json:"source"`
+	Kind               string       `json:"kind"`
+	Timestamp          *time.Time   `json:"timestamp"`
+	OffsetMS           *int64       `json:"offset_ms"`
+	Agent              string       `json:"agent"`
+	RecordType         string       `json:"record_type"`
+	Summary            string       `json:"summary"`
+	Text               string       `json:"text,omitempty"`
+	Group              string       `json:"group,omitempty"`
+	ContextLabel       string       `json:"context_label,omitempty"`
+	Injected           bool         `json:"injected,omitempty"`
+	Model              string       `json:"model,omitempty"`
+	Thinking           string       `json:"thinking,omitempty"`
+	Usage              *TraceTokens `json:"usage,omitempty"`
+	ResponseEvent      string       `json:"response_event,omitempty"`
+	ThinkingDurationMS *int64       `json:"thinking_duration_ms,omitempty"`
+	Tokens             *TraceTokens `json:"tokens,omitempty"`
+	Call               *TraceCall   `json:"call,omitempty"`
+	Write              *TraceWrite  `json:"write,omitempty"`
 }
 
 // TraceSource identifies a part of the original record independently of export order.
@@ -125,11 +128,14 @@ type TraceWrite struct {
 
 type traceEntry struct {
 	TraceEvent
-	order      int
-	anchor     time.Time
-	cwd        string
-	sourceCall *traceEntry
-	usageKey   string
+	order       int
+	anchor      time.Time
+	cwd         string
+	sourceCall  *traceEntry
+	usageKey    string
+	responseKey string
+	responseID  string
+	response    *traceEntry
 }
 
 type traceCompletion struct {
@@ -284,28 +290,29 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 }
 
 type traceLine struct {
-	order          int
-	fingerprint    string
-	Type           string          `json:"type"`
-	Timestamp      string          `json:"timestamp"`
-	Payload        json.RawMessage `json:"payload"`
-	Message        json.RawMessage `json:"message"`
-	Cwd            string          `json:"cwd"`
-	SessionID      string          `json:"sessionId"`
-	UUID           string          `json:"uuid"`
-	ParentUUID     string          `json:"parentUuid"`
-	Subtype        string          `json:"subtype"`
-	Sidechain      bool            `json:"isSidechain"`
-	Meta           bool            `json:"isMeta"`
-	CompactSummary bool            `json:"isCompactSummary"`
-	UserType       string          `json:"userType"`
-	AgentID        string          `json:"agentId"`
-	ThreadID       string          `json:"thread_id"`
-	Content        json.RawMessage `json:"content"`
-	ToolUseResult  json.RawMessage `json:"toolUseResult"`
-	Summary        string          `json:"summary"`
-	Attachment     json.RawMessage `json:"attachment"`
-	Rendered       []struct {
+	order              int
+	fingerprint        string
+	Type               string          `json:"type"`
+	Timestamp          string          `json:"timestamp"`
+	Payload            json.RawMessage `json:"payload"`
+	Message            json.RawMessage `json:"message"`
+	Cwd                string          `json:"cwd"`
+	SessionID          string          `json:"sessionId"`
+	UUID               string          `json:"uuid"`
+	ParentUUID         string          `json:"parentUuid"`
+	Subtype            string          `json:"subtype"`
+	Sidechain          bool            `json:"isSidechain"`
+	Meta               bool            `json:"isMeta"`
+	CompactSummary     bool            `json:"isCompactSummary"`
+	UserType           string          `json:"userType"`
+	AgentID            string          `json:"agentId"`
+	ThreadID           string          `json:"thread_id"`
+	Content            json.RawMessage `json:"content"`
+	ToolUseResult      json.RawMessage `json:"toolUseResult"`
+	Summary            string          `json:"summary"`
+	ThinkingDurationMS *int64          `json:"thinkingDurationMs"`
+	Attachment         json.RawMessage `json:"attachment"`
+	Rendered           []struct {
 		Content string `json:"content"`
 	} `json:"rendered"`
 	Operation string `json:"operation"`
@@ -380,6 +387,7 @@ func (b *traceBuilder) finish() Trace {
 		}
 	}
 	b.entries = entries
+	b.attachUsage()
 	sort.SliceStable(b.entries, func(i, j int) bool {
 		a, c := b.entries[i], b.entries[j]
 		if !a.anchor.Equal(c.anchor) {
@@ -399,6 +407,9 @@ func (b *traceBuilder) finish() Trace {
 	for _, e := range b.entries {
 		if e.Timestamp != nil {
 			e.OffsetMS = traceNumber(e.Timestamp.Sub(b.start).Milliseconds())
+		}
+		if e.response != nil {
+			e.ResponseEvent = e.response.ID
 		}
 		if e.sourceCall != nil {
 			e.Write.CallEvent = e.sourceCall.ID
