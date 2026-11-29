@@ -360,9 +360,9 @@ func claudeWriteCounts(raw json.RawMessage) func(*TraceWrite) {
 		Type     string  `json:"type"`
 		Original *string `json:"originalFile"`
 		Patch    []struct {
-			OldStart int      `json:"oldStart"`
+			OldStart *int     `json:"oldStart"`
 			OldLines int      `json:"oldLines"`
-			NewStart int      `json:"newStart"`
+			NewStart *int     `json:"newStart"`
 			NewLines int      `json:"newLines"`
 			Lines    []string `json:"lines"`
 		} `json:"structuredPatch"`
@@ -375,12 +375,17 @@ func claudeWriteCounts(raw json.RawMessage) func(*TraceWrite) {
 		case w.Operation == "write" && result.Type == "create":
 			w.LinesRemoved = traceNumber(0)
 		case w.Operation == "write" && result.Original != nil:
+			w.original = *result.Original
 			w.LinesRemoved = traceNumber(traceLines(*result.Original))
 		case w.Operation == "edit" && len(result.Patch) > 0:
 			var added, removed int64
 			var diff strings.Builder
 			for _, hunk := range result.Patch {
-				fmt.Fprintf(&diff, "@@ -%d,%d +%d,%d @@\n", hunk.OldStart, hunk.OldLines, hunk.NewStart, hunk.NewLines)
+				if hunk.OldStart != nil && hunk.NewStart != nil {
+					fmt.Fprintf(&diff, "@@ -%d,%d +%d,%d @@\n", *hunk.OldStart, hunk.OldLines, *hunk.NewStart, hunk.NewLines)
+				} else {
+					diff.WriteString("@@\n")
+				}
 				diff.WriteString(strings.Join(hunk.Lines, "\n") + "\n")
 				a, r := diffLineCounts(hunk.Lines)
 				added, removed = added+a, removed+r

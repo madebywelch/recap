@@ -84,6 +84,7 @@ type TraceWrite struct {
 	Diff         string `json:"diff,omitempty"`
 	LinesAdded   *int64 `json:"lines_added"`
 	LinesRemoved *int64 `json:"lines_removed"`
+	original     string
 }
 
 type traceEntry struct {

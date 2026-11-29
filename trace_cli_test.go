@@ -9,9 +9,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/madebywelch/recap/engine"
 )
 
 func TestTraceCLIJSONGolden(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
 	var out, stderr bytes.Buffer
 	err := runTrace([]string{"testdata/trace-codex.jsonl", "--format", "json"}, &out, &stderr)
 	if err != nil || stderr.Len() != 0 {
@@ -27,6 +30,7 @@ func TestTraceCLIJSONGolden(t *testing.T) {
 }
 
 func TestTraceCLITextAndHTML(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
 	path := "testdata/trace-codex.jsonl"
 	for _, verbose := range []bool{false, true} {
 		var out, stderr bytes.Buffer
@@ -57,6 +61,7 @@ func TestTraceCLITextAndHTML(t *testing.T) {
 }
 
 func TestTraceCLILatest(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	now := time.Now()
@@ -121,5 +126,115 @@ func TestRecapCLIFlags(t *testing.T) {
 	}
 	if len(object) != 7 || len(object["engineVersion"]) == 0 || string(object["candidates"]) != "[]" || object["schema"] != nil {
 		t.Fatalf("plain recap no longer produces the engine envelope: %s", out)
+	}
+}
+
+func unsetTraceEnv(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTraceCLIClock(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
+	t.Setenv("ZONEINFO", filepath.Join(t.TempDir(), "missing"))
+	winter := "testdata/trace-claude.jsonl"
+	summer := filepath.Join(t.TempDir(), "summer.jsonl")
+	fixture, err := os.ReadFile(winter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(summer, bytes.ReplaceAll(fixture, []byte("2026-02-11"), []byte("2026-07-11")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(path, start, event string, flags ...string) {
+		t.Helper()
+		var out, stderr bytes.Buffer
+		args := append([]string{path, "--format", "text", "--verbose"}, flags...)
+		if err := runTrace(args, &out, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); !strings.Contains(got, start+" · ") || !strings.Contains(got, "+15.010s  WRITE    "+event) {
+			t.Fatalf("expected header %q and event time %q", start, event)
+		}
+		out.Reset()
+		if err := runTrace(append([]string{path, "--format", "text"}, flags...), &out, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); strings.Contains(got, event) {
+			t.Fatalf("compact trace includes event time %q", event)
+		}
+	}
+	check(winter, "2026-02-11 4:42:00 AM EST", "4:42:15 AM EST")
+	check(summer, "2026-07-11 5:42:00 AM EDT", "5:42:15 AM EDT")
+	check(winter, "2026-02-11 09:42:00 UTC", "09:42:15 UTC", "--tz", "utc", "--clock", "24")
+	t.Setenv("RECAP_TZ", "Asia/Tokyo")
+	t.Setenv("RECAP_CLOCK", "24")
+	check(winter, "2026-02-11 18:42:00 JST", "18:42:15 JST")
+	check(winter, "2026-02-11 6:42:00 PM JST", "6:42:15 PM JST", "--clock", "12")
+	check(winter, "2026-02-11 09:42:00 UTC", "09:42:15 UTC", "--tz=utc")
+
+	var out, stderr bytes.Buffer
+	target := filepath.Join(t.TempDir(), "trace.html")
+	if err := runTrace([]string{winter, "--out", target}, &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	html, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(html, []byte(`"clock":{"zone":"Asia/Tokyo","hour12":false`)) {
+		t.Fatal("HTML has the wrong initial display clock")
+	}
+}
+
+func TestTraceCLIRejectsInvalidClock(t *testing.T) {
+	t.Setenv("RECAP_TZ", "Wrong/Zone")
+	t.Setenv("RECAP_CLOCK", "24")
+	var out, stderr bytes.Buffer
+	path := "testdata/trace-claude.jsonl"
+	if err := runTrace([]string{path}, &out, &stderr); err == nil || !strings.Contains(err.Error(), "Wrong/Zone") {
+		t.Fatalf("invalid environment zone: %v", err)
+	}
+	if err := runTrace([]string{path, "--tz=Missing/Zone"}, &out, &stderr); err == nil || !strings.Contains(err.Error(), "Missing/Zone") {
+		t.Fatalf("invalid flag zone: %v", err)
+	}
+	if err := runTrace([]string{path, "--tz=utc", "--clock=13"}, &out, &stderr); err == nil || !strings.Contains(err.Error(), "13") {
+		t.Fatalf("invalid clock: %v", err)
+	}
+}
+
+func TestTraceVerboseDiffColor(t *testing.T) {
+	unsetTraceEnv(t, "NO_COLOR")
+	file, err := os.Open("testdata/trace-codex.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	trace, err := engine.ParseTrace(file, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, colored := range []bool{true, false} {
+		if !colored {
+			t.Setenv("NO_COLOR", "")
+		}
+		var out bytes.Buffer
+		if err := engine.WriteTraceText(&out, trace, true, traceTextColor(true)); err != nil {
+			t.Fatal(err)
+		}
+		got := out.String()
+		for _, line := range []string{"\x1b[32m+List or export notes\x1b[0m", "\x1b[31m-List notes\x1b[0m", "\x1b[2m@@\x1b[0m"} {
+			if strings.Contains(got, line) != colored {
+				t.Errorf("colored=%t: unexpected diff line %q", colored, line)
+			}
+		}
+		if !colored && (strings.Contains(got, "\x1b") || !strings.Contains(got, "+List or export notes\n")) {
+			t.Fatal("NO_COLOR did not produce plain diff lines")
+		}
 	}
 }
