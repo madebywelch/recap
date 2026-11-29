@@ -20,7 +20,8 @@ async function test(browser, url) {
   // The chart reserves these CSS pixels for lane labels and right padding.
   async function point(ms) {
     const box = await chart.boundingBox();
-    return {x: box.x + 76 + ms / header.duration_ms * (box.width - 88), y: box.y + 107};
+    const gutter = await chart.evaluate(el => el.classList.contains("with-context") ? 88 : 76);
+    return {x: box.x + gutter + ms / header.duration_ms * (box.width - gutter - 12), y: box.y + box.height - 6};
   }
   async function drag(from, to) {
     const a = await point(from), b = await point(to);
@@ -42,7 +43,7 @@ async function test(browser, url) {
     );
     assert.ok(lines >= 1 && lines <= maxLines, "hint takes " + lines + " lines");
   }
-  const all = events.map((_, i) => i);
+  const all = events.flatMap((event, i) => event.kind === "usage" ? [] : [i]);
   const shortcuts = page.locator("#shortcuts > summary");
   const shortcutList = page.locator("#chart-shortcuts");
   await checkRows(all);
@@ -159,10 +160,10 @@ async function test(browser, url) {
 
   const endOfChart = await point(header.duration_ms);
   await page.mouse.click(endOfChart.x, endOfChart.y);
-  // The demo ends with an output and a usage record at the same time.
+  // The folded usage does not add another stop for the keyboard cursor.
   await page.keyboard.press("ArrowRight");
   const last = page.locator("#events .event.current .row-button");
-  assert.equal(await last.getAttribute("data-index"), String(events.length - 1));
+  assert.equal(await last.getAttribute("data-index"), String(all.at(-1)));
   const lastTop = (await last.boundingBox()).y;
   const pinned = await page.locator("#pinned").boundingBox();
   assert.ok(Math.abs(lastTop - pinned.y - pinned.height) <= 2, "last event also aligns beneath the headers");
@@ -227,7 +228,7 @@ async function testFiles(browser, url) {
   });
   assert.ok(files.size >= 50 && events.filter(event => event.write).length >= 150, "the long fixture is long");
   const fileEvents = file => events.flatMap((event, i) => file.writes.includes(i) || file.calls.has(event.id) ? [i] : []);
-  const all = events.map((_, i) => i);
+  const all = events.flatMap((event, i) => event.kind === "usage" ? [] : [i]);
   const rowsShown = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(
     buttons => buttons.map(button => Number(button.dataset.index))
   );
@@ -285,7 +286,8 @@ async function testFiles(browser, url) {
   const chart = page.locator("#chart");
   async function point(ms) {
     const box = await chart.boundingBox();
-    return {x: box.x + 76 + ms / header.duration_ms * (box.width - 88), y: box.y + 107};
+    const gutter = await chart.evaluate(el => el.classList.contains("with-context") ? 88 : 76);
+    return {x: box.x + gutter + ms / header.duration_ms * (box.width - gutter - 12), y: box.y + box.height - 6};
   }
   const spread = [...files.values()].find(file => file.writes.length >= 3 &&
     events[file.writes.at(-1)].offset_ms - events[file.writes[0]].offset_ms > header.duration_ms / 2);
@@ -327,12 +329,11 @@ async function testFiles(browser, url) {
   await page.goto(url);
   const target = [...files.values()].find(file => file.writes.length === 1 && events[file.writes[0]].write.certainty === "recorded");
   const tick = row(target).locator("xpath=../div[contains(@class, 'file-strip')]/span[contains(@class, 'tick')]");
-  const box = await tick.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await tick.hover();
   const write = events[target.writes[0]];
   const elapsed = await page.locator(`#events .row-button[data-index="${target.writes[0]}"] .row-times .mono`).textContent();
   assert.match(await page.locator("#file-tip").textContent(), new RegExp("^Write 1 of 1 · \\+\\d+ −\\d+\\n" + elapsed.replace(".", "\\.") + " · \\d+:\\d\\d:\\d\\d [AP]M EDT$"));
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await tick.click();
   const current = page.locator("#events .event.current .row-button");
   assert.equal(await current.getAttribute("data-index"), String(target.writes[0]));
   assert.equal(await current.getAttribute("aria-expanded"), "true");
@@ -421,6 +422,22 @@ async function serve(recap, notesFile) {
   return {server, url};
 }
 
+// The timeline's lanes from the top, checked for even gaps, the axis right under the last lane,
+// and a canvas no taller than the lanes and the axis labels need.
+async function checkLanes(page) {
+  const {bands, bottom, height} = await page.evaluate(() => {
+    const bands = lanes.map((kind, i) => [labels[kind], yStart + i * rowHeight - laneHeight / 2, yStart + i * rowHeight + laneHeight / 2]);
+    if (hasContextSize) bands.push(["Context size", contextY - 7, contextY + 11]);
+    if (noteLaneShown) bands.push(["Notes", noteLaneY() - laneHeight / 2, noteLaneY() + laneHeight / 2]);
+    return {bands, bottom: chartBottom, height: document.querySelector("#chart").clientHeight};
+  });
+  const gaps = bands.slice(1).map((band, i) => band[1] - bands[i][2]);
+  assert.ok(gaps.every(gap => gap > 0 && gap === gaps[0]), "even lane gaps " + gaps);
+  assert.equal(bottom - bands.at(-1)[2], gaps[0] + 2, "the axis sits under the last lane");
+  assert.ok(height - bottom <= 22, "canvas is " + (height - bottom) + "px taller than the axis");
+  return bands.map(band => band[0]);
+}
+
 const savedNotes = file => JSON.parse(fs.readFileSync(file, "utf8")).notes;
 const editorClosed = page => page.waitForFunction(() => !document.querySelector(".note-editor"));
 
@@ -435,8 +452,9 @@ async function testServedNotes(browser, recap) {
     const {events, header, notes_api: api} = JSON.parse(await page.locator("#trace-data").textContent());
     assert.equal(api.revision, 0);
     assert.equal(await page.locator(".note-card").count(), 0);
-    assert.equal(await page.locator("#count").textContent(), events.length + " of " + events.length + " events");
-    assert.equal(await page.locator("#chart").evaluate(chart => chart.clientHeight), 114, "no notes, no Notes lane");
+    const rows = events.filter(e => e.kind !== "usage").length;
+    assert.equal(await page.locator("#count").textContent(), rows + " of " + events.length + " events");
+    assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size"], "no notes, no Notes lane");
 
     // An event note through the row's Add note control. The text is the person's own, markup included.
     const failing = events.findIndex(e => e.call?.error && e.call.input.includes("go test ./..."));
@@ -452,8 +470,9 @@ async function testServedNotes(browser, recap) {
     // A moment note at the cursor's time, through "Note this moment". Clicking the axis sets the cursor.
     const chart = page.locator("#chart");
     const box = await chart.boundingBox();
-    const x = ms => box.x + 76 + ms / header.duration_ms * (box.width - 88);
-    await page.mouse.click(x(113000), box.y + 122);
+    const margin = await page.evaluate(() => margin);
+    const x = ms => box.x + margin + ms / header.duration_ms * (box.width - margin - 12);
+    await page.mouse.click(x(113000), box.y + await page.evaluate(() => chartBottom + 8));
     assert.equal(await page.locator("#chart-cursor").textContent(), "at 1:53.0");
     await page.locator(".note-moment").click();
     await page.locator(".note-editor textarea").fill("The brief changes here");
@@ -492,7 +511,7 @@ async function testServedNotes(browser, recap) {
     assert.equal(await page.locator("#events .note-row").count(), 2);
     assert.match(await page.locator("#events .note-row").nth(0).textContent(), /^0:26\.0.*NoteCovers0:26 to 3:05/);
     assert.match(await page.locator("#count").textContent(), / · 3 notes$/);
-    assert.equal(await chart.evaluate(chart => chart.clientHeight), 131);
+    assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Notes"]);
     assert.deepEqual(await page.evaluate(() => noteHits.map(hit => Boolean(hit.period))).then(hits => hits.sort()), [false, false, true]);
     await page.locator("#notes-tab").click();
     assert.equal(await page.locator("#notes-tab-count").textContent(), "3");
@@ -500,7 +519,7 @@ async function testServedNotes(browser, recap) {
 
     // Hovering a mark in the lane names the note; clicking it jumps there.
     Object.assign(box, await chart.boundingBox());
-    const lane = box.y + 12 + 5 * 17;
+    const lane = box.y + await page.evaluate(() => noteLaneY());
     await page.mouse.move(x(113000), lane);
     assert.match(await page.locator(".note-tip").textContent(), /^The brief changes here\n1:53\.0 · /);
     await page.mouse.click(x(113000), lane);
@@ -639,17 +658,159 @@ async function testStaticNotes(browser, recap) {
   await page.close();
 }
 
+// Notes on the rows main's fidelity fixture adds: a folded "Context added" row, a queue row,
+// and a response carrying its token line.
+async function testJoinedNotes(browser, recap) {
+  const fidelity = resolve(__dirname, "../testdata/trace-claude-fidelity.jsonl");
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-joined-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  const add = (where, text) => execFileSync(recap, ["note", "add", fidelity, "--notes", notesFile, ...where, text]);
+  add(["--event", "e3"], "On the folded row");
+  add(["--event", "e6"], "On the attached file");
+  add(["--event", "e12"], "On the queue");
+  add(["--event", "e13"], "On the response");
+  add(["--event", "e21"], "On a token row");
+  execFileSync(recap, ["trace", fidelity, "--notes", notesFile, "--out", html]);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  await page.goto(pathToFileURL(html).href);
+  const {events} = JSON.parse(await page.locator("#trace-data").textContent());
+  const at = id => events.findIndex(e => e.id === id);
+  const row = id => page.locator(`#events .event > [data-index="${at(id)}"]`).locator("..");
+  const card = text => page.locator(".note-card", {hasText: text});
+  assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Notes"]);
+
+  // Closed, the folded row keeps its own note under it and says it holds the inner one.
+  const folded = row("e3");
+  assert.match(await folded.textContent(), /7 context additions.*Holds 1 note/);
+  assert.equal(await folded.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
+  assert.equal(await card("On the folded row").isVisible(), true);
+  assert.equal(await card("On the attached file").isVisible(), false);
+  assert.match(await page.locator("#count").textContent(), / · 5 notes$/);
+  // Token rows stay folded, except one that carries a note.
+  assert.equal(await row("e21").isVisible(), true);
+  assert.equal(await row("e11").isVisible(), false);
+  // Open, the inner note shows under its addition, and the row's own note stays.
+  await folded.locator(".row-button").click();
+  const addition = folded.locator(`details[data-index="${at("e6")}"]`);
+  assert.equal(await addition.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
+  assert.equal(await card("On the attached file").isVisible(), true);
+  assert.equal(await card("On the folded row").isVisible(), true);
+  await folded.locator(".row-button").click();
+  assert.equal(await card("On the attached file").isVisible(), false);
+  assert.equal(await card("On the folded row").isVisible(), true);
+
+  // A response's note sits under the whole row, below its token line.
+  const response = row("e13");
+  const metric = await response.locator(".row-metric").boundingBox();
+  assert.match(await response.locator(".row-metric").textContent(), /^Read 75k tokens/);
+  const callout = await card("On the response").boundingBox();
+  assert.ok(callout.y >= metric.y + metric.height + 8, "the note clears the token line");
+  assert.equal(await response.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
+  assert.equal(await card("On the queue").isVisible(), true);
+
+  // The kinds filter offers both Notes and Token rows; search reaches an inner note on its own.
+  const options = await page.locator("#kind-filter option").allTextContents();
+  assert.ok(options.includes("Notes") && options.includes("Token rows"), options.join());
+  await page.locator("#kind-filter").selectOption("note");
+  const shownRows = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(buttons => buttons.map(b => Number(b.dataset.index)));
+  assert.deepEqual(await shownRows(), [at("e3"), at("e12"), at("e13"), at("e21")]);
+  await page.locator("#kind-filter").selectOption("usage");
+  assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On a token row"]);
+  await page.locator("#kind-filter").selectOption("");
+  await page.locator("#search").fill("attached file");
+  await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
+  assert.deepEqual(await shownRows(), [at("e6")]);
+  assert.equal(await card("On the attached file").isVisible(), true);
+  await page.locator("#search").fill("");
+  await page.goto(pathToFileURL(html).href + "#range=13500-15500");
+  assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On the queue", "On the response"]);
+
+  // The key names notes and their marks.
+  await page.locator("#key summary").click();
+  for (const term of ["Note", "Note dots", "Note bars", "Diamond marks", "Context size"]) {
+    assert.equal(await page.locator("#key dt", {hasText: new RegExp("^" + term + "$")}).isVisible(), true, term);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function testFidelity(browser, url) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.id === "chart") {
+        if (text === "Context size") window.contextLabels = [text];
+        if (text.startsWith("Peak ")) window.contextLabels.push(text);
+      }
+      return fillText.call(this, text, ...args);
+    };
+  });
+  await page.goto(url);
+  const key = page.locator("#key");
+  assert.equal(await key.getAttribute("open"), null);
+  assert.match(await page.locator("#run-settings").textContent(), /claude-example.*default.*topic\/export.*2\.10\.0/);
+  await key.locator("summary").click();
+  assert.equal(await key.getByText("Hollow ticks").isVisible(), true);
+  await key.locator("summary").click();
+  assert.equal(await page.locator(".row-button .stop-mark").textContent(), "Hit the output limit");
+  const usageRows = page.locator("#events .event:not([hidden]) .kind:text-is('Token usage')");
+  assert.equal(await usageRows.count(), 0);
+  const filter = page.locator("#kind-filter");
+  await filter.selectOption({label: "Token rows"});
+  assert.equal(await usageRows.count(), 2);
+  await filter.selectOption("");
+  assert.equal(await usageRows.count(), 0);
+  const output = page.getByRole("button", {name: /Read 75k tokens \(23k from cache\), wrote 637/});
+  await output.click();
+  assert.equal(await page.getByText("50,000 input tokens saved to cache", {exact: false}).isVisible(), true);
+  const context = page.getByRole("button", {name: /7 context additions: tool list change, 2 reminders/});
+  await context.click();
+  await page.getByText("Available tools: Read, Bash, Write. Removed: LegacyLookup.", {exact: true}).waitFor({state: "visible"});
+  await page.getByText("A new model-visible addition.", {exact: true}).waitFor({state: "visible"});
+
+  await page.locator("#chart").scrollIntoViewIfNeeded();
+  const canvas = await page.locator("#chart").boundingBox();
+  await page.waitForFunction(() => window.contextLabels?.includes("Peak 75.2k"));
+  const at = ms => canvas.x + 88 + ms / 21000 * (canvas.width - 100);
+  await page.mouse.move(at(14500), canvas.y + 83);
+  assert.match(await page.locator("#chart").getAttribute("title"), /Context size · 75,000 tokens.*0:14.5/);
+  await page.mouse.move(at(10000), canvas.y + 83);
+  await page.mouse.down();
+  await page.mouse.move(at(18000), canvas.y + 83, {steps: 6});
+  await page.mouse.up();
+  await page.waitForFunction(() => window.contextLabels?.includes("Peak 75k"));
+  await page.locator("#zoom-selection").click();
+  assert.match(await page.evaluate(() => location.hash), /^#range=/);
+  const file = page.locator("#files .file-pick").filter({hasText: "notes.md"});
+  await file.click();
+  assert.equal(await page.locator("#file-chip-name").textContent(), "notes.md");
+  await page.locator("#expand-diffs").click();
+  const diff = page.locator("#events .event:not([hidden]) .diff-view");
+  assert.equal(await diff.locator(".diff-line.add code").textContent(), "+fresh example");
+  assert.equal(await diff.locator(".diff-line.remove code").textContent(), "-old example");
+  assert.equal(await page.locator("#events .event:not([hidden]) .summary").filter({hasText: "1 more file changed than was recorded"}).count(), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const started = Date.now();
-  const [url, longURL] = process.argv.slice(2, 4).map(file => pathToFileURL(resolve(file)).href);
-  const recap = process.argv[4] && resolve(process.argv[4]);
+  const [url, longURL, fidelityURL] = process.argv.slice(2, 5).map(file => pathToFileURL(resolve(file)).href);
+  const recap = process.argv[5] && resolve(process.argv[5]);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
+    if (fidelityURL) await testFidelity(browser, fidelityURL);
     if (recap) {
       await testServedNotes(browser, recap);
       await testStaticNotes(browser, recap);
+      await testJoinedNotes(browser, recap);
     }
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {

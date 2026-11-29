@@ -27,7 +27,60 @@
       "total": 374
     },
     "malformed_lines": 1,
-    "redacted": true
+    "redacted": true,
+    "records": {
+      "compacted": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "event_msg": {
+        "shown": 10,
+        "folded": 1,
+        "not_shown": 1
+      },
+      "fixture_extra": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "response_item": {
+        "shown": 13,
+        "folded": 4,
+        "not_shown": 0
+      },
+      "session_meta": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "token_usage_record": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "turn_context": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      }
+    },
+    "run_settings": {
+      "approval_policy": "on-request",
+      "cli_version": "0.98.0",
+      "effort": "high",
+      "git_branch": "topic/export",
+      "model": "codex-example",
+      "permission_profile": {
+        "type": "restricted"
+      },
+      "sandbox_policy": {
+        "type": "workspace-write",
+        "writable_roots": [
+          "/workspace/example"
+        ]
+      }
+    }
   },
   "events": [
     {
@@ -42,7 +95,7 @@
       "offset_ms": 0,
       "agent": "main",
       "record_type": "fixture_extra",
-      "summary": "fixture_extra"
+      "summary": "Unrecognized record"
     },
     {
       "id": "e2",
@@ -50,21 +103,37 @@
         "line": 2,
         "part": "record",
         "record_id": "codex-demo",
-        "fingerprint": "8290f9f32823c6355019fed5186a2e31"
+        "fingerprint": "7fe725febb41407c2fe735728037d654"
       },
       "kind": "session_start",
       "timestamp": "2026-02-11T09:42:00Z",
       "offset_ms": 0,
       "agent": "main",
       "record_type": "session_meta",
-      "summary": "Session started"
+      "summary": "Session started",
+      "settings": {
+        "approval_policy": "on-request",
+        "cli_version": "0.98.0",
+        "effort": "high",
+        "git_branch": "topic/export",
+        "model": "codex-example",
+        "permission_profile": {
+          "type": "restricted"
+        },
+        "sandbox_policy": {
+          "type": "workspace-write",
+          "writable_roots": [
+            "/workspace/example"
+          ]
+        }
+      }
     },
     {
       "id": "e3",
       "source": {
         "line": 3,
         "part": "record",
-        "fingerprint": "d98abbcdb8e949853f797bd00242c9ed"
+        "fingerprint": "c36fe3c07577d7f94a00e52ccd38447b"
       },
       "kind": "turn_context",
       "timestamp": "2026-02-11T09:42:00.1Z",
@@ -72,7 +141,23 @@
       "agent": "main",
       "record_type": "turn_context",
       "summary": "Model · codex-example",
-      "model": "codex-example"
+      "model": "codex-example",
+      "settings": {
+        "approval_policy": "on-request",
+        "effort": "high",
+        "model": "codex-example",
+        "permission_profile": {
+          "type": "restricted"
+        },
+        "sandbox_policy": {
+          "type": "workspace-write",
+          "writable_roots": [
+            "/workspace/example"
+          ]
+        }
+      },
+      "turn_id": "turn-a",
+      "root_turn_id": "turn-a"
     },
     {
       "id": "e4",
@@ -129,6 +214,27 @@
       "source": {
         "line": 8,
         "part": "record",
+        "fingerprint": "0c9f59c28661600df5ebdfb52fd603ab"
+      },
+      "kind": "turn_start",
+      "timestamp": "2026-02-11T09:42:01.2Z",
+      "offset_ms": 1200,
+      "agent": "main",
+      "record_type": "event_msg.task_started",
+      "summary": "Turn started",
+      "model": "codex-example",
+      "turn_id": "turn-a",
+      "root_turn_id": "turn-a",
+      "turn": {
+        "started_at": "2026-02-11T09:42:01Z"
+      },
+      "model_context_window": 128000
+    },
+    {
+      "id": "e8",
+      "source": {
+        "line": 9,
+        "part": "record",
         "fingerprint": "0722df915fcc458fd4b6f54a63720449"
       },
       "kind": "thinking",
@@ -142,9 +248,9 @@
       "thinking": "text"
     },
     {
-      "id": "e8",
+      "id": "e9",
       "source": {
-        "line": 9,
+        "line": 10,
         "part": "record",
         "fingerprint": "6f714aef6bb18c160190bf0eab133e93"
       },
@@ -159,9 +265,9 @@
       "thinking": "summary"
     },
     {
-      "id": "e9",
+      "id": "e10",
       "source": {
-        "line": 10,
+        "line": 11,
         "part": "record",
         "fingerprint": "38db946c2d1874647b832f995259b718"
       },
@@ -178,9 +284,9 @@
       }
     },
     {
-      "id": "e10",
+      "id": "e11",
       "source": {
-        "line": 11,
+        "line": 12,
         "part": "record",
         "fingerprint": "7ae6a9577a4906cb7eeeaa48364b3ca6"
       },
@@ -194,9 +300,9 @@
       "thinking": "empty"
     },
     {
-      "id": "e11",
+      "id": "e12",
       "source": {
-        "line": 12,
+        "line": 13,
         "part": "record",
         "item_id": "patch-1",
         "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
@@ -208,6 +314,15 @@
       "record_type": "response_item.custom_tool_call",
       "summary": "apply_patch · *** Add File: export.txt · 1.25s",
       "model": "codex-example",
+      "usage": {
+        "input": 40,
+        "output": 12,
+        "cached": 0,
+        "cache_write": 0,
+        "reasoning": 0,
+        "total": 52
+      },
+      "model_context_window": 128000,
       "call": {
         "id": "patch-1",
         "name": "apply_patch",
@@ -219,9 +334,9 @@
       }
     },
     {
-      "id": "e12",
+      "id": "e13",
       "source": {
-        "line": 12,
+        "line": 13,
         "part": "record/write:161661effd4cc6314810500fafe877bf:0",
         "item_id": "patch-1",
         "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
@@ -235,7 +350,7 @@
       "write": {
         "path": "export.txt",
         "call_id": "patch-1",
-        "call_event": "e11",
+        "call_event": "e12",
         "tool": "apply_patch",
         "certainty": "recorded",
         "operation": "add",
@@ -246,9 +361,9 @@
       }
     },
     {
-      "id": "e13",
+      "id": "e14",
       "source": {
-        "line": 12,
+        "line": 13,
         "part": "record/write:b335630551682c19a781afebcf4d07bf:0",
         "item_id": "patch-1",
         "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
@@ -262,7 +377,7 @@
       "write": {
         "path": "README.md",
         "call_id": "patch-1",
-        "call_event": "e11",
+        "call_event": "e12",
         "tool": "apply_patch",
         "certainty": "recorded",
         "operation": "edit",
@@ -272,9 +387,9 @@
       }
     },
     {
-      "id": "e14",
+      "id": "e15",
       "source": {
-        "line": 12,
+        "line": 13,
         "part": "record/write:e39538e7f27a7bf579cd9b85a103c0f0:0",
         "item_id": "patch-1",
         "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
@@ -289,7 +404,7 @@
         "path": "notes.txt",
         "from_path": "notes.old",
         "call_id": "patch-1",
-        "call_event": "e11",
+        "call_event": "e12",
         "tool": "apply_patch",
         "certainty": "recorded",
         "operation": "move",
@@ -299,9 +414,9 @@
       }
     },
     {
-      "id": "e15",
+      "id": "e16",
       "source": {
-        "line": 12,
+        "line": 13,
         "part": "record/write:211ebf5209cb20da63a31108f48ae5f3:0",
         "item_id": "patch-1",
         "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
@@ -315,7 +430,7 @@
       "write": {
         "path": "legacy.txt",
         "call_id": "patch-1",
-        "call_event": "e11",
+        "call_event": "e12",
         "tool": "apply_patch",
         "certainty": "recorded",
         "operation": "delete",
@@ -325,9 +440,9 @@
       }
     },
     {
-      "id": "e16",
+      "id": "e17",
       "source": {
-        "line": 15,
+        "line": 16,
         "part": "record",
         "item_id": "shell-1",
         "fingerprint": "a314ce4dd50f32e887f58b8a979fd047"
@@ -350,9 +465,9 @@
       }
     },
     {
-      "id": "e17",
+      "id": "e18",
       "source": {
-        "line": 17,
+        "line": 18,
         "part": "record",
         "item_id": "shell-2",
         "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
@@ -375,9 +490,9 @@
       }
     },
     {
-      "id": "e18",
+      "id": "e19",
       "source": {
-        "line": 17,
+        "line": 18,
         "part": "record/write:d172f195b28a2b1047336ec62ad41606:0",
         "item_id": "shell-2",
         "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
@@ -391,7 +506,7 @@
       "write": {
         "path": "reports/copy.txt",
         "call_id": "shell-2",
-        "call_event": "e17",
+        "call_event": "e18",
         "tool": "exec_command",
         "certainty": "possible",
         "operation": "cp",
@@ -401,9 +516,9 @@
       }
     },
     {
-      "id": "e19",
+      "id": "e20",
       "source": {
-        "line": 17,
+        "line": 18,
         "part": "record/write:bc2b6be32b4567ff8e78ee59e8bfc753:0",
         "item_id": "shell-2",
         "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
@@ -417,7 +532,7 @@
       "write": {
         "path": "reports/check.txt",
         "call_id": "shell-2",
-        "call_event": "e17",
+        "call_event": "e18",
         "tool": "exec_command",
         "certainty": "possible",
         "operation": "redirect",
@@ -427,9 +542,9 @@
       }
     },
     {
-      "id": "e20",
+      "id": "e21",
       "source": {
-        "line": 19,
+        "line": 20,
         "part": "record",
         "item_id": "wrapper",
         "fingerprint": "e9e312424cbb1abc8858552cbbb8f489"
@@ -452,9 +567,9 @@
       }
     },
     {
-      "id": "e21",
+      "id": "e22",
       "source": {
-        "line": 20,
+        "line": 21,
         "part": "record",
         "item_id": "item-1",
         "fingerprint": "66854bed42dd6447e939ef6413169b73"
@@ -477,9 +592,9 @@
       }
     },
     {
-      "id": "e22",
+      "id": "e23",
       "source": {
-        "line": 20,
+        "line": 21,
         "part": "record/write:f2e72315fcbff688cd39315592d8e653:0",
         "item_id": "item-1",
         "fingerprint": "66854bed42dd6447e939ef6413169b73"
@@ -493,7 +608,7 @@
       "write": {
         "path": "reports/complete",
         "call_id": "shell:item-1",
-        "call_event": "e21",
+        "call_event": "e22",
         "tool": "shell",
         "certainty": "possible",
         "operation": "touch",
@@ -503,9 +618,9 @@
       }
     },
     {
-      "id": "e23",
+      "id": "e24",
       "source": {
-        "line": 22,
+        "line": 23,
         "part": "usage",
         "fingerprint": "47a8f350a104f9954797e14f5153635f"
       },
@@ -516,6 +631,8 @@
       "record_type": "event_msg.token_count",
       "summary": "codex-example · 40 input, 12 output, 0 cached, 0 cache write, 0 reasoning, 52 total",
       "model": "codex-example",
+      "response_event": "e12",
+      "model_context_window": 128000,
       "tokens": {
         "input": 40,
         "output": 12,
@@ -526,12 +643,12 @@
       }
     },
     {
-      "id": "e24",
+      "id": "e25",
       "source": {
-        "line": 23,
+        "line": 24,
         "part": "usage",
         "item_id": "response-1",
-        "fingerprint": "05066894d8a52090fc02f5c54de160af"
+        "fingerprint": "380467295162f7b6a7523cac3fb9b0be"
       },
       "kind": "usage",
       "timestamp": "2026-02-11T09:42:16Z",
@@ -540,6 +657,9 @@
       "record_type": "token_usage_record",
       "summary": "codex-example · 280 input, 42 output, 128 cached, 0 cache write, 21 reasoning, 322 total",
       "model": "codex-example",
+      "turn_id": "turn-a",
+      "root_turn_id": "turn-a",
+      "model_context_window": 180000,
       "tokens": {
         "input": 280,
         "output": 42,
@@ -550,9 +670,33 @@
       }
     },
     {
-      "id": "e25",
+      "id": "e26",
       "source": {
-        "line": 26,
+        "line": 25,
+        "part": "quota",
+        "fingerprint": "34f937af4dc72e92c957803d100d9e6a"
+      },
+      "kind": "quota",
+      "timestamp": "2026-02-11T09:42:16.01Z",
+      "offset_ms": 16010,
+      "agent": "main",
+      "record_type": "event_msg.token_count",
+      "summary": "Quota snapshot recorded",
+      "model": "codex-example",
+      "quota": {
+        "limit_id": "example",
+        "primary": {
+          "resets_at": 1770804741,
+          "used_percent": 42.5,
+          "window_minutes": 300
+        },
+        "secondary": null
+      }
+    },
+    {
+      "id": "e27",
+      "source": {
+        "line": 27,
         "part": "record",
         "item_id": "native-patch",
         "fingerprint": "2b4fb80663dc9c628f2a451adcd3b55d"
@@ -575,9 +719,9 @@
       }
     },
     {
-      "id": "e26",
+      "id": "e28",
       "source": {
-        "line": 26,
+        "line": 27,
         "part": "record/write:e7cb632359a2be17c1008b50f9ec8569:0",
         "item_id": "native-patch",
         "fingerprint": "2b4fb80663dc9c628f2a451adcd3b55d"
@@ -591,7 +735,7 @@
       "write": {
         "path": "example.txt",
         "call_id": "apply_patch:native-patch",
-        "call_event": "e25",
+        "call_event": "e27",
         "tool": "apply_patch",
         "certainty": "recorded",
         "operation": "edit",
@@ -601,9 +745,9 @@
       }
     },
     {
-      "id": "e27",
+      "id": "e29",
       "source": {
-        "line": 28,
+        "line": 29,
         "part": "block:0",
         "fingerprint": "80104cfb6b36551016b3163b3561a85e"
       },
@@ -617,9 +761,9 @@
       "model": "codex-example"
     },
     {
-      "id": "e28",
+      "id": "e30",
       "source": {
-        "line": 27,
+        "line": 28,
         "part": "record",
         "fingerprint": "638fb1b4164236981a04ce6e59c68bbf"
       },
@@ -633,9 +777,9 @@
       "model": "codex-example"
     },
     {
-      "id": "e29",
+      "id": "e31",
       "source": {
-        "line": 29,
+        "line": 30,
         "part": "block:0",
         "fingerprint": "26f03ae14fb5af439e8f63c9f0ddacc5"
       },
@@ -649,9 +793,72 @@
       "model": "codex-example"
     },
     {
-      "id": "e30",
+      "id": "e32",
       "source": {
-        "line": 30,
+        "line": 32,
+        "part": "record",
+        "fingerprint": "f3cc81f2735398dea92d525d1a7c0908"
+      },
+      "kind": "turn_end",
+      "timestamp": "2026-02-11T09:42:20.1Z",
+      "offset_ms": 20100,
+      "agent": "main",
+      "record_type": "event_msg.task_complete",
+      "summary": "Turn ended",
+      "model": "codex-example",
+      "turn_id": "turn-a",
+      "root_turn_id": "turn-a",
+      "turn": {
+        "started_at": "2026-02-11T09:42:01Z",
+        "completed_at": "2026-02-11T09:42:20Z",
+        "duration_ms": 19100,
+        "time_to_first_token_ms": 900
+      }
+    },
+    {
+      "id": "e33",
+      "source": {
+        "line": 33,
+        "part": "record",
+        "fingerprint": "54ec4e4ec24312a36b23a42148f05dde"
+      },
+      "kind": "turn_start",
+      "timestamp": "2026-02-11T09:42:20.4Z",
+      "offset_ms": 20400,
+      "agent": "main",
+      "record_type": "event_msg.turn_started",
+      "summary": "Turn started",
+      "model": "codex-example",
+      "turn_id": "turn-b",
+      "root_turn_id": "turn-b",
+      "turn": {
+        "started_at": "2026-02-11T09:42:20Z"
+      },
+      "model_context_window": 180000
+    },
+    {
+      "id": "e34",
+      "source": {
+        "line": 34,
+        "part": "settings",
+        "fingerprint": "8fcda88393b552459a60fc63d961c29f"
+      },
+      "kind": "settings",
+      "timestamp": "2026-02-11T09:42:20.5Z",
+      "offset_ms": 20500,
+      "agent": "main",
+      "record_type": "event_msg.thread_settings_applied",
+      "summary": "Settings changed",
+      "model": "codex-example",
+      "settings": {
+        "approval_policy": "never",
+        "effort": "low"
+      }
+    },
+    {
+      "id": "e35",
+      "source": {
+        "line": 31,
         "part": "record",
         "fingerprint": "6d495e9922389ce308720d93cbbb4c59"
       },
@@ -660,8 +867,35 @@
       "offset_ms": 21000,
       "agent": "main",
       "record_type": "event_msg.future_event",
-      "summary": "event_msg.future_event",
+      "summary": "Unrecognized record",
       "model": "codex-example"
+    },
+    {
+      "id": "e36",
+      "source": {
+        "line": 35,
+        "part": "record",
+        "fingerprint": "d43f5dfff6cd90ae8b90fa2065d4fa5b"
+      },
+      "kind": "turn_end",
+      "timestamp": "2026-02-11T09:42:21Z",
+      "offset_ms": 21000,
+      "agent": "main",
+      "record_type": "event_msg.turn_aborted",
+      "summary": "Turn ended with an error",
+      "model": "codex-example",
+      "stop_label": "Turn ended with an error",
+      "turn_id": "turn-b",
+      "root_turn_id": "turn-b",
+      "turn": {
+        "completed_at": "2026-02-11T09:42:21Z",
+        "duration_ms": 600,
+        "abort_reason": "budget_limited",
+        "terminal_error": {
+          "codex_error_info": null,
+          "message": "Example turn budget reached"
+        }
+      }
     }
   ]
 }

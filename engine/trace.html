@@ -93,6 +93,17 @@ dd { overflow-wrap: anywhere; }
 #chart-cursor { color: var(--accent); white-space: nowrap; font-size: 11px; }
 details.breakdown { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
 details.breakdown summary { cursor: pointer; width: fit-content; }
+#run-settings { margin: 0 0 7px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#run-settings strong { color: var(--ink); font-weight: 600; }
+#key p { max-width: 100ch; }
+#key .key-heading { margin: 10px 0 0; color: var(--ink); font-weight: 600; }
+#key dl { columns: 2 380px; column-gap: 40px; margin: 4px 0 0; }
+#key dl > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; padding: 2px 0; break-inside: avoid; }
+#key dt { color: var(--ink); font-weight: 600; }
+#key dd { margin: 0; }
+#records { margin-top: 8px; text-align: left; font-variant-numeric: tabular-nums; }
+#records caption { text-align: left; font-weight: 600; }
+#records th, #records td { padding: 2px 10px 2px 0; }
 details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .workspace { --files-width: clamp(235px, 21vw, 300px); padding-right: calc(var(--files-width) + 14px); }
 .pinned {
@@ -142,11 +153,15 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .row-times { display: grid; gap: 2px; color: var(--muted); font-size: 11px; line-height: 1.15; }
 .row-times time { overflow-wrap: anywhere; }
 .kind { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.kind.muted { white-space: normal; line-height: 1.2; }
 .kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .input { color: var(--input); } .output { color: var(--output); } .thinking { color: var(--thinking); }
 .tool { color: var(--tool); } .write { color: var(--write); }
 .summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary.mono { font-size: 12px; }
+.row-copy { min-width: 0; display: grid; gap: 2px; }
+.stop-mark { color: var(--remove-ink); font-weight: 600; }
+.row-metric { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chevron { width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
 [aria-expanded="true"] .chevron { transform: rotate(225deg); }
 .body { padding: 12px 15px 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
@@ -309,7 +324,6 @@ summary { cursor: pointer; }
   :root { --note: #f29cc4; --note-soft: #33273a; --note-rule: #5c4058; }
 }
 .kind.note { color: var(--note); }
-#chart.with-notes { height: 131px; }
 .note-tip {
   position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, 0); max-width: 320px;
   padding: 4px 7px; border-radius: 5px; background: var(--ink); color: var(--paper);
@@ -339,9 +353,13 @@ summary { cursor: pointer; }
 .event:has(+ .note-block:not([hidden])) { border-bottom-color: transparent; }
 .event.open:has(+ .note-block:not([hidden])) { border-bottom-color: var(--rule); }
 .event.open + .note-block { padding-top: 9px; }
+/* A row with a second line (tokens, a stop, held notes) sits tighter; keep its note as clear as on a one-line row. */
+.event:not(.open):has(.row-metric) + .note-block { padding-top: 3px; }
 .note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 3 / 5; }
 .note-row { align-items: start; padding-block: 8px; }
 .note-row > .row-times, .note-row > .kind { margin-top: 8px; }
+.body > .note-block { display: block; padding: 0; margin: 6px 0 10px; border: 0; }
+.row-metric.note-held { color: var(--note); }
 #events .note-block, #events .note-row { scroll-margin-top: var(--pinned-height, 290px); }
 .note-card {
   background: var(--note-soft); border-left: 2px solid var(--note); border-radius: 0 6px 6px 0;
@@ -467,11 +485,32 @@ summary { cursor: pointer; }
     </div>
     <p id="cwd" class="mono"></p>
     <dl class="facts" id="facts"></dl>
+    <p id="run-settings" hidden></p>
     <details class="breakdown">
       <summary>Tool and token breakdown</summary>
       <p id="tools-detail"></p>
       <p id="tokens-detail"></p>
       <p id="parse-detail"></p>
+      <table id="records"><caption>Records in this file</caption>
+        <thead><tr><th scope="col">Type</th><th scope="col">Shown</th><th scope="col">Folded into events</th><th scope="col">Not shown</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </details>
+    <details class="breakdown" id="key">
+      <summary>What am I looking at</summary>
+      <p class="key-heading">Kinds of row</p>
+      <dl id="key-kinds"></dl>
+      <p class="key-heading">On the timeline</p>
+      <dl id="key-marks">
+        <div><dt>Bars</dt><dd>An event in its lane, from when it started to when it ended.</dd></div>
+        <div><dt>Hollow ticks</dt><dd>Possible file writes inferred from shell commands.</dd></div>
+        <div><dt>Diamond marks</dt><dd>A response or turn that stopped in an unusual way.</dd></div>
+        <div><dt>Context size</dt><dd>How many tokens the model was given to read for each response, with the peak named.</dd></div>
+        <div><dt>Note dots</dt><dd>In the Notes lane, a note on an event or a moment. Hover to read it, click to go to it.</dd></div>
+        <div><dt>Note bars</dt><dd>In the Notes lane, a note on a period, from its start to its end.</dd></div>
+        <div><dt>Faded marks</dt><dd>Events outside the selected period or chosen file, and notes the filters hide.</dd></div>
+      </dl>
+      <p>Tokens are small pieces of text. Input is what the model reads, and output is what it generates. Cached tokens reuse input from an earlier request. Cache writes save input for reuse. Reasoning tokens are the part of output spent thinking, when the source reports them.</p>
     </details>
   </header>
   <div class="workspace">
@@ -561,7 +600,34 @@ const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
   tool_result: "Tool result", usage: "Token usage", session_start: "Session", turn_context: "Context",
-  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Other"
+  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Unrecognized", notice: "Notice", context: "Context added", queue: "Queue", settings: "Settings", quota: "Quota"
+};
+const kindDescriptions = {
+  input: "A message given to the model.",
+  output: "Text the model returned.",
+  thinking: "Reasoning activity saved by the source.",
+  tool: "A tool the model asked to run.",
+  write: "A recorded or possible change to a file.",
+  tool_result: "A result that could not be paired with its call.",
+  usage: "The source’s token counts for one model response.",
+  session_start: "The start of the session.",
+  turn_context: "Settings or capacity recorded during a turn.",
+  turn_start: "The start of a recorded turn.",
+  turn_end: "The end of a recorded turn.",
+  compaction: "Older material was condensed before the model read it again.",
+  other: "A record the trace could not interpret.",
+  notice: "A message about how the session ran.",
+  context: "Something the CLI gave the model to read.",
+  queue: "A message entered, left, or changed in the queue.",
+  settings: "Settings captured in the file, including any changes.",
+  quota: "Usage limits or credits captured by Codex."
+};
+const settingLabels = {
+  model: "Model", effort: "Effort", per_turn_effort: "Turn effort", permission_mode: "Permission mode",
+  git_branch: "Branch", cli_version: "CLI version", requested_model: "Requested model", sandboxed: "Sandboxed",
+  max_tokens: "Maximum output tokens", request_effort: "Request effort", context_management_edits: "Context management edits",
+  approval_policy: "Approval policy", sandbox_policy: "Sandbox policy", permission_profile: "Permission profile",
+  approvals_reviewer: "Approval reviewer"
 };
 const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", total: "total"};
 const lanes = ["input", "output", "thinking", "tool", "write"];
@@ -569,6 +635,29 @@ const tokenText = tokens => Object.entries(tokenLabels)
   .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
 const number = n => Number(n).toLocaleString();
 const noun = (n, word) => n === 1 ? word : word + "s";
+const compactTokens = n => n < 1000 ? String(n) : (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+const contextSize = t => t.input == null ? null : t.input + (header.tool === "codex" ? 0 : t.cached ?? 0) + (t.cache_write ?? 0);
+function capacityPercent(size, capacity) {
+  return size != null && capacity > 0 ? (size * 100 / capacity).toFixed(1).replace(/\.0$/, "") + "% full" : "";
+}
+
+function usageLine(t) {
+  const size = contextSize(t);
+  let text = size == null ? "" : "Read " + compactTokens(size) + " tokens";
+  if (text && t.cached > 0) text += " (" + compactTokens(t.cached) + " from cache)";
+  if (t.output != null) text += (text ? ", wrote " : "Wrote ") + compactTokens(t.output);
+  return text;
+}
+
+function usageDetails(t) {
+  const explanations = {
+    input: header.tool === "codex" ? "input tokens, including tokens read from cache" : "input tokens read without a cache hit or cache write",
+    output: "output tokens generated", cached: "tokens read from cache", cache_write: "input tokens saved to cache",
+    reasoning: "reasoning tokens reported", total: "total tokens reported by the source"
+  };
+  return Object.entries(explanations).filter(([key]) => t[key] != null)
+    .map(([key, label]) => number(t[key]) + " " + label).join("\n");
+}
 
 function elapsed(ms, digits = 1) {
   if (ms == null) return "Unavailable";
@@ -576,6 +665,18 @@ function elapsed(ms, digits = 1) {
   const pad = n => String(n).padStart(2, "0");
   const fraction = digits ? "." + String(ms % 1000).padStart(3, "0").slice(0, digits) : "";
   return (h ? h + ":" + pad(m) : m) + ":" + pad(s) + fraction;
+}
+
+function settingValue(value) {
+  if (typeof value === "boolean") return value ? "on" : "off";
+  return typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+}
+
+function settingsText(settings, keys = Object.keys(settings)) {
+  return keys.filter(key => settings[key] != null).map(key => {
+    const value = settingValue(settings[key]);
+    return (settingLabels[key] ?? key) + " · " + value;
+  });
 }
 
 function element(tag, className, text) {
@@ -652,7 +753,7 @@ function updateClock() {
   configureClock();
   for (const node of document.querySelectorAll("[data-wall-time]")) node.textContent = wallTime(node.dataset.wallTime);
   for (const node of document.querySelectorAll("[data-clock-date]")) node.textContent = dateFormat.format(zonedDate(node.dataset.clockDate));
-  updateChartHover(hovered);
+  updateChartHover(hovered, hoveredContext);
   updateRangeTimes();
 }
 clockFormat.addEventListener("change", updateClock);
@@ -691,9 +792,30 @@ fact(noun(header.files_written, "File") + " written", number(header.files_writte
   "+" + number(header.possible_files) + " possible " + noun(header.possible_files, "file") : "");
 fact("Tokens recorded", header.tokens.total == null ? (header.tokens.output == null ? "Unavailable" : number(header.tokens.output)) : number(header.tokens.total),
   header.tokens.total == null && header.tokens.output != null ? "output tokens" : header.tokens.reasoning != null ? number(header.tokens.reasoning) + " reasoning" : "");
+const runSettings = byID("run-settings");
+const initial = header.run_settings ?? {};
+const firstSettings = settingsText(initial, ["model", initial.effort != null ? "effort" : "request_effort",
+  "permission_mode", "approval_policy", "git_branch", "cli_version"]);
+if (firstSettings.length) {
+  runSettings.hidden = false;
+  runSettings.append(element("strong", "", "Run settings"), " · ", firstSettings.join(" · "));
+}
+for (const [label, text] of [...Object.entries(labels).map(([kind, label]) => [label, kindDescriptions[kind]]),
+  ["Note", "Words someone wrote on an event, a moment or a period. Event notes sit under their row."]]) {
+  const term = element("div");
+  term.append(element("dt", "", label), element("dd", "", text));
+  byID("key-kinds").append(term);
+}
 byID("tools-detail").textContent = "Tools · " + (Object.entries(header.tool_calls).map(([name, n]) => name + " ×" + number(n)).join(" · ") || "None");
 byID("tokens-detail").textContent = "Tokens · " + (tokenText(header.tokens) || "Unavailable");
-byID("parse-detail").textContent = number(header.malformed_lines) + " malformed " + noun(header.malformed_lines, "line") + " skipped";
+byID("parse-detail").textContent = number(header.malformed_lines) + " malformed " + noun(header.malformed_lines, "line") + " skipped" + (header.blank_lines ? " · " + number(header.blank_lines) + " blank" : "");
+for (const [type, count] of Object.entries(header.records ?? {})) {
+  const row = byID("records").tBodies[0].insertRow();
+  const heading = element("th", "mono", type);
+  heading.scope = "row";
+  row.append(heading);
+  for (const n of [count.shown, count.folded, count.not_shown]) row.insertCell().textContent = number(n);
+}
 
 const list = byID("events");
 const pinned = byID("pinned");
@@ -714,6 +836,7 @@ for (const e of events) {
 }
 const eventIndex = new Map(events.map((e, i) => [e.id, i]));
 const searchText = new Map();
+let contextRows = new Map();
 let matching = [], visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
 let range, keyboardAnchor, selectedFile = null;
 let jumpTop, naturalScrollEnd;
@@ -732,10 +855,34 @@ function rowFor(e, i) {
   const times = element("span", "row-times");
   times.append(element("span", "mono", elapsed(e.offset_ms)), timeNode(e.timestamp));
   button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
-    summaryNode, element("span", "chevron"));
+    rowCopy(e, summaryNode), element("span", "chevron"));
   button.lastChild.setAttribute("aria-hidden", "true");
   row.append(button);
   return row;
+}
+
+function markedStop(e) {
+  return Boolean(e.stop_label && e.stop_reason !== "end_turn" && e.stop_reason !== "tool_use");
+}
+
+function rowCopy(e, summary) {
+  const copy = element("span", "row-copy");
+  copy.append(summary);
+  if (e.usage || (e.stop_label && e.kind !== "turn_end")) {
+    const line = element("span", "row-metric");
+    const usage = e.usage ? usageLine(e.usage) : "";
+    const pct = e.usage && capacityPercent(contextSize(e.usage), e.model_context_window);
+    const counts = usage ? usage + (pct ? " · " + pct : "") : "";
+    if (markedStop(e)) {
+      line.append(element("span", "stop-mark", e.stop_label));
+      if (counts) line.append(" · " + counts);
+    } else {
+      line.textContent = [counts, e.kind === "turn_end" ? "" : e.stop_label].filter(Boolean).join(" · ");
+    }
+    copy.append(line);
+  }
+  if (markedStop(e) && e.kind === "turn_end") summary.classList.add("stop-mark");
+  return copy;
 }
 
 const rows = events.map(rowFor);
@@ -745,10 +892,20 @@ const empty = element("p", "empty", "No events match these filters.");
 list.append(rowFragment, empty);
 for (const [kind, label] of Object.entries(labels)) {
   if (events.some(e => e.kind === kind)) {
-    const option = element("option", "", label);
+    const option = element("option", "", kind === "usage" ? "Token rows" : label);
     option.value = kind;
     kindFilter.append(option);
   }
+}
+
+function contextGroupSummary(indices) {
+  const categories = new Map();
+  for (const i of indices) {
+    const label = events[i].context_label;
+    categories.set(label, (categories.get(label) || 0) + 1);
+  }
+  const parts = [...categories].map(([label, n]) => n === 1 ? label : n + " " + noun(n, label));
+  return indices.length + " context additions: " + parts.join(", ");
 }
 
 function applyFilters(preferred = cursor, resetScroll = true) {
@@ -756,15 +913,20 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   const kind = writesOnly.getAttribute("aria-pressed") === "true" ? "write" : kindFilter.value;
   matching = [];
   visible = [];
+  const groups = new Map();
+  const previousContext = contextRows;
+  contextRows = new Map();
   events.forEach((e, i) => {
-    let show = !kind || kind === e.kind || (kind === "note" && noteEvents.has(i));
+    // Token rows stay folded into their responses unless asked for, or unless one carries a note.
+    let show = kind ? kind === e.kind || (kind === "note" && noteEvents.has(i)) : e.kind !== "usage" || noteEvents.has(i);
     if (show && query) {
       if (!searchText.has(i)) {
-        const {call, write, tokens, ...fields} = e;
+        const {call, write, tokens, usage, settings, turn, quota, ...fields} = e;
         const values = [labels[e.kind], ...Object.values(fields)];
         const label = eventLabels[e.id];
         if (label) values.push(label.summary, label.paths.join("\n"));
-        for (const nested of [call, write, tokens]) if (nested) values.push(...Object.values(nested));
+        for (const nested of [call, write, tokens, usage]) if (nested) values.push(...Object.values(nested));
+        for (const nested of [settings, turn, quota, call?.permission_decision]) if (nested) values.push(JSON.stringify(nested));
         values.push(...noteSearchValues(i));
         searchText.set(i, values.join("\n").toLowerCase());
       }
@@ -772,9 +934,27 @@ function applyFilters(preferred = cursor, resetScroll = true) {
     }
     if (show) matching.push(i);
     show = show && inRange(e, range) && (!selectedFile || selectedFile.events.has(i));
+    if (show && e.group) {
+      const first = groups.get(e.group);
+      if (first == null) {
+        groups.set(e.group, i);
+        contextRows.set(i, [i]);
+      } else {
+        contextRows.get(first).push(i);
+        if (preferred === i) preferred = first;
+        show = false;
+      }
+    }
     if (show) visible.push(i);
     if (rows[i].hidden === show) rows[i].hidden = !show;
   });
+  for (const [i, indices] of contextRows) {
+    rows[i].querySelector(".summary").textContent = indices.length === 1 ? events[i].summary : contextGroupSummary(indices);
+    if (rows[i].classList.contains("open") && previousContext.get(i)?.join() !== indices.join()) {
+      expand(i, false);
+      expand(i, true);
+    }
+  }
   empty.hidden = visible.length > 0;
   expandDiffs.disabled = collapseDiffs.disabled = !visible.some(i => hasDiff(events[i]));
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
@@ -885,6 +1065,38 @@ function hasDiff(e) {
   return e.write || callWrites.has(e.id);
 }
 
+function eventFacts(e, field, body) {
+  const measured = (label, ms) => { if (ms != null) field(label, duration(ms)); };
+  const storedTime = (label, at) => {
+    if (at) body.append(element("p", "detail-label", label), timeNode(at));
+  };
+  if (e.stop_label && e.kind !== "turn_end") field("Response stopped", e.stop_label);
+  if (e.settings) field("Settings", settingsText(e.settings).join("\n"));
+  if (e.turn_id) field("Turn ID", e.turn_id);
+  if (e.root_turn_id) field("Root turn ID", e.root_turn_id);
+  const t = e.turn;
+  if (t) {
+    storedTime("Stored turn start", t.started_at);
+    storedTime("Stored turn end", t.completed_at);
+    measured("Stored turn duration", t.duration_ms);
+    measured("First token after turn start", t.time_to_first_token_ms);
+    if (t.abort_reason) field("Turn abort reason", t.abort_reason.replaceAll("_", " "));
+    if (t.terminal_error) field("Terminal error", settingValue(t.terminal_error));
+  }
+  if (e.model_context_window != null) {
+    const usage = e.usage ?? (e.kind === "usage" ? e.tokens : null);
+    const pct = usage && capacityPercent(contextSize(usage), e.model_context_window);
+    field("Model capacity", number(e.model_context_window) + " tokens" + (pct ? " · " + pct : ""));
+  }
+  if (e.quota) field("Quota snapshot", settingValue(e.quota));
+  const decision = e.call?.permission_decision ?? e.permission_decision;
+  if (decision) field("Permission decision", [decision.decision, decision.source, decision.reason_type].filter(Boolean).join(" · "));
+  if (e.call?.permission_mode) field("Permission mode at result", e.call.permission_mode);
+  if (e.call?.sandboxed != null) field("Sandboxed", settingValue(e.call.sandboxed));
+  measured("Thinking duration", e.thinking_duration_ms);
+  measured("Tool input stream", e.tool_input_stream_ms);
+}
+
 function eventBody(e, allDiffs) {
   const body = element("div", "body");
   const record = element("p", "muted mono");
@@ -898,10 +1110,17 @@ function eventBody(e, allDiffs) {
       text: "Recorded thinking", summary: "Recorded summary · full thinking text unavailable",
       encrypted: "Encrypted reasoning · readable thinking text unavailable", empty: "No thinking text recorded"
     };
-    field("Thinking", e.text ? explanation[e.thinking] + "\n\n" + e.text : explanation[e.thinking]);
-  } else if (e.text) field(labels[e.kind], e.text);
-  if (e.tokens) field("Tokens", tokenText(e.tokens));
+    field("Thinking", e.text ? explanation[e.thinking] + "\n\n" + e.text : e.summary);
+  } else if (e.text) {
+    const label = e.kind === "context" ? contextDetailLabel(e) : labels[e.kind];
+    field(label, e.text);
+  }
+  if (e.usage || e.kind === "usage") {
+    const usage = e.usage ?? e.tokens;
+    field(usageLine(usage) || "Token usage", usageDetails(usage));
+  } else if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
+  eventFacts(e, field, body);
   if (e.call) {
     const paths = callWrites.get(e.id);
     if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
@@ -911,6 +1130,11 @@ function eventBody(e, allDiffs) {
       group.append(element("summary", "", "Diff"));
       for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
       body.append(group);
+    }
+    if (e.call.more_files > 0) {
+      const more = e.call.more_files;
+      body.append(element("p", "diff-note", number(more) + " more " + noun(more, "file") +
+        " changed than " + (more === 1 ? "was" : "were") + " recorded."));
     }
     body.append(disclosure("Input", "event-detail", false,
       details => details.append(element("pre", "", e.call.input || "No input recorded"))));
@@ -929,13 +1153,37 @@ function eventBody(e, allDiffs) {
   return body;
 }
 
+function contextDetailLabel(e) {
+  return e.context_rendered ? "What the model was given to read" : "Recorded details";
+}
+
 function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
   const row = rows[i];
   const button = row.firstChild;
   if (open && row.childElementCount === 1) {
-    row.append(eventBody(events[i], allDiffs));
+    const group = contextRows.get(i);
+    if (group?.length > 1) {
+      const body = element("div", "body");
+      for (const index of group) {
+        const item = events[index];
+        const addition = disclosure(item.summary, "event-detail", true, details => {
+          const record = element("p", "muted mono", elapsed(item.offset_ms) + " · ");
+          record.append(timeNode(item.timestamp), " · " + item.record_type);
+          details.append(record);
+          if (item.text) details.append(element("p", "detail-label", contextDetailLabel(item)), element("pre", "", item.text));
+          if (item.settings) details.append(element("p", "detail-label", "Settings"),
+            element("pre", "", settingsText(item.settings).join("\n")));
+        });
+        addition.dataset.index = index;
+        body.append(addition);
+      }
+      row.append(body);
+      placeNoteBlocks();
+    } else row.append(eventBody(events[i], allDiffs));
   } else if (!open && row.childElementCount > 1) {
+    const held = row.lastChild.querySelectorAll(".note-block");
     row.lastChild.remove();
+    if (held.length) placeNoteBlocks();
   } else if (open && allDiffs) {
     for (const details of row.querySelectorAll(".diff-group, .event-diff")) details.open = true;
   }
@@ -1314,12 +1562,35 @@ const pen = chart.getContext("2d");
 const cursorLine = byID("cursor-line");
 const domain = Math.max(header.duration_ms ?? 0, 1);
 const minSpan = Math.min(domain, 250);
-const margin = 76, right = 12, yStart = 12, rowHeight = 17;
-let chartBottom = yStart + (lanes.length - 1) * rowHeight + 12;
-cursorLine.style.height = chartBottom + "px";
+const contextSamples = events.flatMap((e, index) => {
+  if (e.kind !== "usage" || !e.tokens) return [];
+  const size = contextSize(e.tokens);
+  const responseIndex = eventIndex.get(e.response_event);
+  const response = events[responseIndex];
+  const at = response?.offset_ms ?? e.offset_ms;
+  return at == null || size == null ? [] : [{at, size, index: responseIndex ?? index, capacity: e.model_context_window, usage: e.tokens}];
+}).sort((a, b) => a.at - b.at);
+const hasContextSize = contextSamples.length !== 0;
+chart.classList.toggle("with-context", hasContextSize);
+// Lanes from the top: the event lanes, then Context size, then Notes. Every lane is laneHeight
+// tall with laneGap between, and the time axis sits laneGap + 2 under the last one. With the
+// Context size lane the event lanes pack tighter so the pinned timeline stays short.
+const margin = hasContextSize ? 88 : 76, right = 12;
+const laneHeight = hasContextSize ? 12 : 14, laneGap = hasContextSize ? 2 : 3, rowHeight = laneHeight + laneGap;
+const yStart = 4 + laneHeight / 2, contextHeight = 18;
+const contextY = yStart + (lanes.length - 1) * rowHeight + laneHeight / 2 + laneGap + 7;
+let chartBottom;
+// Size the canvas to its lanes; called again when the Notes lane comes or goes.
+function layoutChart() {
+  let last = hasContextSize ? contextY + contextHeight - 7 : yStart + (lanes.length - 1) * rowHeight + laneHeight / 2;
+  if (noteLaneShown) last = noteLaneY() + laneHeight / 2;
+  chartBottom = last + laneGap + 2;
+  chart.style.height = chartBottom + (hasContextSize ? 19 : 22) + "px";
+  cursorLine.style.height = chartBottom + "px";
+}
 let left = 0, span = domain, width = 0, plotWidth = 1;
 let marks = lanes.map(() => []);
-let drag, hovered, clickJump;
+let drag, hovered, hoveredContext, clickJump;
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const xFor = ms => margin + (ms - left) / span * plotWidth;
 const timeAt = x => left + clamp((x - margin) / plotWidth, 0, 1) * span;
@@ -1511,7 +1782,7 @@ function drawChart() {
   lanes.forEach((kind, lane) => {
     const y = yStart + lane * rowHeight;
     pen.fillStyle = color("soft");
-    pen.fillRect(margin, y - 7, plotWidth, 14);
+    pen.fillRect(margin, y - laneHeight / 2, plotWidth, laneHeight);
     pen.fillStyle = color(kind);
     pen.fillText(labels[kind], 3, y);
   });
@@ -1529,7 +1800,7 @@ function drawChart() {
   const laneColors = lanes.map(color);
   for (const i of matching) {
     const e = events[i];
-    const lane = lanes.indexOf(e.kind);
+    const lane = lanes.indexOf(e.kind === "turn_end" && markedStop(e) ? "output" : e.kind);
     const start = e.offset_ms;
     if (lane < 0 || start == null) continue;
     const end = endTime(e);
@@ -1539,10 +1810,22 @@ function drawChart() {
     const y = yStart + lane * rowHeight;
     pen.fillStyle = laneColors[lane];
     pen.globalAlpha = inRange(e, bounds) && (!selectedFile || selectedFile.events.has(i)) ? 1 : 0.22;
-    pen.fillRect(a, y - 4, b - a, 8);
+    if (markedStop(e)) {
+      pen.fillStyle = color("remove-ink");
+      pen.beginPath();
+      pen.moveTo(a - 1, y);
+      pen.lineTo(a + 3, y - 5);
+      pen.lineTo(a + 7, y);
+      pen.lineTo(a + 3, y + 5);
+      pen.fill();
+    } else if (e.write?.certainty === "possible") {
+      pen.strokeStyle = laneColors[lane];
+      pen.strokeRect(a + 0.5, y - 3.5, Math.max(2, b - a - 1), 7);
+    } else pen.fillRect(a, y - 4, b - a, 8);
     marks[lane].push({a, b, i});
   }
   pen.globalAlpha = 1;
+  if (hasContextSize) drawContextSize(color, bounds);
   if (noteLaneShown) drawNoteMarks(color);
   if (bounds) {
     pen.fillStyle = color("accent");
@@ -1555,6 +1838,79 @@ function drawChart() {
     }
   }
   drawCursor();
+}
+
+function drawContextSize(color, bounds) {
+  const top = contextY - 7, bottom = contextY + 11;
+  const end = left + span;
+  const after = contextSamples.findIndex(sample => sample.at >= left);
+  const before = contextSamples.findIndex(sample => sample.at > end);
+  const points = contextSamples.slice(after < 0 ? contextSamples.length - 1 : Math.max(0, after - 1),
+    before < 0 ? contextSamples.length : before + 1);
+  const visible = points.filter(sample => sample.at >= left && sample.at <= end);
+  const focus = bounds ? visible.filter(sample => sample.at >= bounds[0] && sample.at <= bounds[1]) : visible;
+  const peak = focus.reduce((max, sample) => !max || sample.size > max.size ? sample : max, null);
+  const height = points.reduce((max, sample) => Math.max(max, sample.size), 1);
+  const y = sample => bottom - 2 - (bottom - top - 4) * sample.size / height;
+  pen.fillStyle = color("soft");
+  pen.fillRect(margin, top, plotWidth, bottom - top);
+  pen.fillStyle = color("muted");
+  pen.fillText("Context size", 3, contextY + 1);
+  if (!points.length || (points.length === 1 && !visible.length)) return;
+
+  function draw(a, b, opacity) {
+    if (a > b) return;
+    const first = points[0], last = points.at(-1);
+    const x = sample => xFor(sample.at);
+    pen.save();
+    pen.beginPath();
+    pen.rect(xFor(a), top, Math.max(1, xFor(b) - xFor(a)), bottom - top);
+    pen.clip();
+    pen.fillStyle = pen.strokeStyle = color("accent");
+    pen.globalAlpha = opacity * 0.18;
+    pen.beginPath();
+    pen.moveTo(x(first), bottom);
+    for (const sample of points) pen.lineTo(x(sample), y(sample));
+    pen.lineTo(x(last), bottom);
+    pen.fill();
+    pen.globalAlpha = opacity;
+    pen.beginPath();
+    pen.moveTo(x(first), y(first));
+    for (const sample of points) pen.lineTo(x(sample), y(sample));
+    pen.stroke();
+    for (const sample of visible) pen.fillRect(x(sample) - 1, y(sample) - 1, 3, 3);
+    pen.restore();
+  }
+
+  draw(left, end, bounds ? 0.3 : 1);
+  if (bounds) draw(Math.max(left, bounds[0]), Math.min(end, bounds[1]), 1);
+  if (peak) {
+    const pct = capacityPercent(peak.size, peak.capacity);
+    const text = "Peak " + compactTokens(peak.size) + (pct ? " · " + pct : "");
+    const w = pen.measureText(text).width;
+    const x = clamp(xFor(peak.at) + 5, margin + 3, width - right - w - 4);
+    pen.fillStyle = color("soft");
+    pen.fillRect(x - 2, top + 1, w + 4, 14);
+    pen.fillStyle = color("muted");
+    pen.fillText(text, x, top + 8);
+  }
+}
+
+function contextSampleAt(event) {
+  const y = event.clientY - chart.getBoundingClientRect().top;
+  if (!hasContextSize || y < contextY - 7 || y > contextY + 11) return;
+  const x = chartX(event);
+  if (x < margin || x > width - right) return;
+  const time = timeAt(x);
+  let closest, distance = span * 12 / plotWidth;
+  for (const sample of contextSamples) {
+    const gap = Math.abs(sample.at - time);
+    if (sample.at >= left && sample.at <= left + span && gap <= distance) {
+      closest = sample;
+      distance = gap;
+    }
+  }
+  return closest;
 }
 
 function chartX(event) {
@@ -1589,11 +1945,20 @@ function nearestEvent(indices, at) {
   return best;
 }
 
-function updateChartHover(index) {
+function updateChartHover(index, sample) {
   hovered = index;
+  hoveredContext = sample;
+  if (sample) {
+    const e = events[sample.index];
+    const pct = capacityPercent(sample.size, sample.capacity);
+    chart.title = "Context size · " + number(sample.size) + " tokens" + (pct ? " · " + pct : "") + " · " + elapsed(sample.at) +
+      " · " + wallTime(e.timestamp) + "\n" + usageDetails(sample.usage);
+    return;
+  }
   const e = events[index];
   const label = e && eventLabels[e.id];
   chart.title = e ? labels[e.kind] + " · " + elapsed(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + (label?.summary ?? e.summary) : "";
+  if (e?.stop_label && e.kind !== "turn_end") chart.title += " · " + e.stop_label;
   if (label && label.summary !== e.summary) chart.title += "\n" + label.paths.join("\n");
 }
 function dragMode(event) {
@@ -1663,8 +2028,9 @@ chart.addEventListener("pointermove", event => {
   if (drag?.pointer === event.pointerId) updateDrag(event);
   if (drag) return;
   updatePointer(dragMode(event));
-  const index = markAt(event);
-  if (index !== hovered) updateChartHover(index);
+  const sample = contextSampleAt(event);
+  const index = sample?.index ?? markAt(event);
+  if (index !== hovered || sample !== hoveredContext) updateChartHover(index, sample);
 });
 
 chart.addEventListener("pointerup", event => {
@@ -1680,7 +2046,7 @@ chart.addEventListener("pointerup", event => {
     const at = timeAt(chartX(event));
     const hadRange = Boolean(range);
     if (range && (at < range[0] || at > range[1])) setRange(null, cursor, false);
-    const mark = markAt(event, 0);
+    const mark = contextSampleAt(event)?.index ?? markAt(event, 0);
     const i = visible.includes(mark) ? mark : nearestEvent(visible, at);
     if (i == null) return;
     setCursor(i, false);
@@ -1782,6 +2148,7 @@ const notesPanel = byID("files-panel");
 let noteRevision = notesAPI?.revision ?? 0;
 let notes = [], noteRows = [], noteHits = [], noteEditor = null, noteAddRow = -1, noteHover, noteToastTimer;
 let noteSources, noteLaneShown = false, noteBusy = false;
+layoutChart();
 
 const noteTime = ms => ms == null ? "Untimed" : elapsed(ms);
 const noteEnd = note => note.anchor.kind === "period" ? note.anchor.end_ms : note.offset_ms;
@@ -2244,6 +2611,7 @@ function renderNotes(refilter = true) {
       block.append(card);
     }
     if (i === pendingEvent) block.append(noteEditor.form);
+    block.dataset.index = i;
     noteBlocks.set(i, block);
     rows[i].after(block);
   }
@@ -2267,8 +2635,7 @@ function renderNotes(refilter = true) {
   if (lane !== noteLaneShown) {
     noteLaneShown = lane;
     chart.classList.toggle("with-notes", lane);
-    chartBottom = yStart + (lanes.length - (lane ? 0 : 1)) * rowHeight + 12;
-    cursorLine.style.height = chartBottom + "px";
+    layoutChart();
   }
   let option = kindFilter.querySelector("option[value='note']");
   if (lane && !option) {
@@ -2285,16 +2652,44 @@ function renderNotes(refilter = true) {
   if (refilter) applyFilters(cursor, false);
 }
 
-// Called by applyFilters: a note hides with its event, or by its own time, kind and text.
-function updateNoteRows(query, kind) {
+// A note on an event sits under its row. When the event is folded into a "Context added" row,
+// the note shows under that addition while the row is open, and the row says it holds notes.
+function placeNoteBlocks() {
+  const holders = new Map();
+  for (const [first, indices] of contextRows) for (const i of indices) if (i !== first) holders.set(i, first);
+  const held = new Map();
   let shown = 0;
   for (const [i, block] of noteBlocks) {
-    block.hidden = rows[i].hidden;
+    const holder = holders.get(i);
+    const slot = holder != null && rows[holder].querySelector(`:scope > .body > details[data-index="${i}"]`);
+    if (slot) {
+      if (slot.nextSibling !== block) slot.after(block);
+    } else if (rows[i].nextSibling !== block) rows[i].after(block);
+    block.hidden = !slot && rows[i].hidden;
+    if (holder != null) held.set(holder, (held.get(holder) ?? 0) + (noteEvents.get(i)?.length ?? 0));
     for (const note of noteEvents.get(i) ?? []) {
-      note.shown = !block.hidden;
+      note.shown = holder != null || !block.hidden;
       if (note.shown) shown++;
     }
   }
+  for (const mark of list.querySelectorAll(".note-held")) {
+    if (!held.has(Number(mark.closest(".event").firstChild.dataset.index))) mark.remove();
+  }
+  for (const [holder, count] of held) {
+    const row = rows[holder];
+    let mark = row.querySelector(".note-held");
+    if (!mark) {
+      mark = element("span", "row-metric note-held");
+      row.querySelector(".row-copy").append(mark);
+    }
+    mark.textContent = "Holds " + number(count) + " " + noun(count, "note");
+  }
+  return shown;
+}
+
+// Called by applyFilters: a note hides with its event, or by its own time, kind and text.
+function updateNoteRows(query, kind) {
+  let shown = placeNoteBlocks();
   for (const {note, node} of noteRows) {
     const show = note.pending || (!kind || kind === "note") && noteMatches(note, query) && noteInRange(note, range) && !selectedFile;
     node.hidden = !show;
@@ -2335,8 +2730,15 @@ function jumpToNote(id) {
     if (selectedFile && !selectedFile.events.has(i)) setFile(null);
     if (!inRange(events[i], range)) setRange(null, i, false);
     else if (rows[i].hidden) applyFilters(i, false);
-    scrollToNoteNode(rows[i].classList.contains("open") ? noteBlocks.get(i) : rows[i]);
-    setCursor(i, true);
+    const holder = [...contextRows].find(([first, indices]) => first !== i && indices.includes(i))?.[0];
+    if (holder != null) {
+      expand(holder, true);
+      scrollToNoteNode(noteBlocks.get(i));
+      setCursor(holder, true);
+    } else {
+      scrollToNoteNode(rows[i].classList.contains("open") ? noteBlocks.get(i) : rows[i]);
+      setCursor(i, true);
+    }
   } else {
     const entry = noteRows.find(item => item.note === note);
     if (entry.node.hidden) {
@@ -2426,13 +2828,16 @@ for (const [key, text] of [["N", "Write a note here"], ["Ctrl or Cmd + Enter", "
   byID("chart-shortcuts").append(element("dt", "", key), element("dd", "", text));
 }
 
-// The Notes lane: a diamond for an event or moment note, a bar for a period.
-const noteLaneY = () => yStart + lanes.length * rowHeight;
+// The Notes lane: a dot for an event or moment note, a bar for a period. The dot keeps clear of
+// the diamonds that mark unusual stops in the event lanes.
+function noteLaneY() {
+  return (hasContextSize ? contextY + contextHeight - 7 : yStart + (lanes.length - 1) * rowHeight + laneHeight / 2) + laneGap + laneHeight / 2;
+}
 
 function drawNoteLane(color) {
   const y = noteLaneY();
   pen.fillStyle = color("soft");
-  pen.fillRect(margin, y - 7, plotWidth, 14);
+  pen.fillRect(margin, y - laneHeight / 2, plotWidth, laneHeight);
   pen.fillStyle = color("note");
   pen.fillText("Notes", 3, y);
 }
@@ -2455,11 +2860,7 @@ function drawNoteMarks(color) {
     } else {
       const x = clamp(xFor(note.offset_ms), margin + 4, width - right - 4);
       pen.beginPath();
-      pen.moveTo(x, y - 5);
-      pen.lineTo(x + 5, y);
-      pen.lineTo(x, y + 5);
-      pen.lineTo(x - 5, y);
-      pen.closePath();
+      pen.arc(x, y, 4, 0, 2 * Math.PI);
       pen.fill();
       noteHits.push({a: x - 5, b: x + 5, note});
     }
