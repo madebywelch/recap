@@ -21,7 +21,7 @@ func TestTraceCLIGolden(t *testing.T) {
 	} {
 		t.Run(tt.format, func(t *testing.T) {
 			var out, stderr bytes.Buffer
-			err := runTrace([]string{"testdata/trace-codex.jsonl", "--format", tt.format}, &out, &stderr)
+			err := runTrace([]string{"testdata/trace-codex.jsonl", "--prices", "testdata/trace-test-prices.json", "--format", tt.format}, &out, &stderr)
 			if err != nil || stderr.Len() != 0 {
 				t.Fatalf("trace: %v, stderr: %s", err, stderr.String())
 			}
@@ -338,6 +338,28 @@ func TestTraceCLIUsageRows(t *testing.T) {
 		if strings.Contains(text, "  USAGE  ") != show || !strings.Contains(text, "Read 75k tokens (23k from cache), wrote 637") ||
 			!strings.Contains(text, "50000 input tokens saved to cache") {
 			t.Fatalf("unexpected token display with usage rows %v: %s", show, text)
+		}
+	}
+}
+
+func TestTraceCLIPrices(t *testing.T) {
+	t.Setenv("RECAP_PRICES", "testdata/trace-test-prices.json")
+	override := filepath.Join(t.TempDir(), "prices.json")
+	if err := os.WriteFile(override, []byte(`{"date":"2000-01-02","sources":["example"],"models":{"codex-example":{"input":20,"cache_read":5,"output":100}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "Estimated cost $0.00099"},
+		{[]string{"--prices", override}, "Estimated cost $0.0099"},
+		{[]string{"--prices="}, "no price for codex-example"},
+	} {
+		var out, stderr bytes.Buffer
+		args := append([]string{"testdata/trace-codex.jsonl", "--format", "text"}, tt.args...)
+		if err := runTrace(args, &out, &stderr); err != nil || !strings.Contains(out.String(), tt.want) {
+			t.Fatalf("trace %v: %v, missing %q in %s", tt.args, err, tt.want, out.String())
 		}
 	}
 }

@@ -11,16 +11,22 @@ import (
 )
 
 type claudeTraceMessage struct {
+	traceBilling
 	ID         string          `json:"id"`
 	Model      string          `json:"model"`
 	StopReason string          `json:"stop_reason"`
 	Content    json.RawMessage `json:"content"`
 	Usage      struct {
+		traceBilling
 		Input         *int64 `json:"input_tokens"`
 		Output        *int64 `json:"output_tokens"`
 		Cached        *int64 `json:"cache_read_input_tokens"`
 		CacheWrite    *int64 `json:"cache_creation_input_tokens"`
 		Reasoning     *int64 `json:"reasoning_tokens"`
+		CacheCreation struct {
+			Short *int64 `json:"ephemeral_5m_input_tokens"`
+			Long  *int64 `json:"ephemeral_1h_input_tokens"`
+		} `json:"cache_creation"`
 		OutputDetails struct {
 			Thinking *int64 `json:"thinking_tokens"`
 		} `json:"output_tokens_details"`
@@ -67,6 +73,7 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 		}
 		e.Injected = l.Meta || l.CompactSummary || (l.UserType != "" && l.UserType != "external")
 		e.Model = m.Model
+		e.billing = m.Usage.traceBilling.withFallback(m.traceBilling).withFallback(l.traceBilling)
 		e.Settings = b.claudeSettings(l, e, m.Model)
 		e.Kind = "input"
 		if l.Type == "assistant" {
@@ -171,7 +178,9 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 			if t.Reasoning == nil {
 				t.Reasoning = t.OutputDetails.Thinking
 			}
-			usage := TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning}
+			usage := TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite,
+				CacheWriteShort: t.CacheCreation.Short, CacheWriteLong: t.CacheCreation.Long, Reasoning: t.Reasoning}
+			usage.fillCacheWrite()
 			if before == len(b.entries) && (m.StopReason != "" || usage != (TraceTokens{}) || e.requestRef != "") {
 				e.Summary = "Model response · no content recorded"
 				b.emit(e)
@@ -293,6 +302,15 @@ type codexTracePayload struct {
 }
 
 type codexTraceTokens struct {
+	traceBilling
+	InputDetails struct {
+		Cached       *int64 `json:"cached_tokens"`
+		CacheWrite   *int64 `json:"cache_write_tokens"`
+		WriteDetails struct {
+			Short *int64 `json:"ttl_30m_tokens"`
+			Long  *int64 `json:"ttl_12h_tokens"`
+		} `json:"cache_write_tokens_details"`
+	} `json:"input_tokens_details"`
 	Input      *int64 `json:"input_tokens"`
 	Output     *int64 `json:"output_tokens"`
 	Cached     *int64 `json:"cached_input_tokens"`
@@ -302,12 +320,22 @@ type codexTraceTokens struct {
 }
 
 func (t codexTraceTokens) normalized() TraceTokens {
-	return TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning, Total: t.Total}
+	if t.Cached == nil {
+		t.Cached = t.InputDetails.Cached
+	}
+	if t.CacheWrite == nil {
+		t.CacheWrite = t.InputDetails.CacheWrite
+	}
+	usage := TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning, Total: t.Total,
+		CacheWriteShort: t.InputDetails.WriteDetails.Short, CacheWriteLong: t.InputDetails.WriteDetails.Long}
+	usage.fillCacheWrite()
+	return usage
 }
 
 func (t codexTraceTokens) key() string {
+	usage := t.normalized()
 	values := []string{}
-	for _, n := range []*int64{t.Input, t.Output, t.Cached, t.CacheWrite, t.Reasoning, t.Total} {
+	for _, n := range []*int64{usage.Input, usage.Output, usage.Cached, usage.CacheWrite, usage.Reasoning, usage.Total} {
 		if n == nil {
 			values = append(values, "-")
 		} else {
@@ -336,6 +364,7 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		e.TurnID = p.Metadata.TurnID
 	}
 	e.Model = b.model
+	e.billing = p.codexTraceSettings.billing().withFallback(traceBillingFromSettings(b.settings[e.Agent]))
 	if p.Model != "" {
 		e.Model = p.Model
 	}
@@ -413,6 +442,7 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		e.Kind, e.Text = "compaction", p.Message
 		b.emit(e)
 	case "token_usage_record":
+		e.billing = p.Usage.traceBilling.withFallback(e.billing)
 		e.ModelContextWindow = b.capacities[e.Agent]
 		key := p.ResponseID
 		if key != "" {
@@ -499,6 +529,7 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 	case "token_count":
 		b.codexQuota(e, p.RateLimits)
 		if p.Info != nil {
+			e.billing = p.Info.Last.traceBilling.withFallback(e.billing)
 			if p.Info.ModelContextWindow != nil {
 				b.capacities[e.Agent] = p.Info.ModelContextWindow
 			}

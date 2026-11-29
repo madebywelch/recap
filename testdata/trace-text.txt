@@ -5,6 +5,7 @@ Run settings · Model · codex-example · Effort · high · Approval policy · o
 Records in this file · 28 shown · 5 folded into events · 1 not shown (event_msg ×1)
 Tools  apply_patch ×2 · exec ×1 · exec_command ×2 · shell ×1
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
+Estimated cost $0.00099 · list prices in USD · 2000-01-01
 
     +0.000s  RECORD   Unrecognized record
     +0.000s  START    Session started
@@ -17,7 +18,7 @@ Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
     +3.000s  THINK    Summary · Check the README first.
     +4.000s  THINK    Encrypted reasoning · no readable text · 5 reasoning tokens
     +5.000s  THINK    No thinking text recorded
-    +6.000s  TOOL     apply_patch · *** Add File: export.txt · 1.25s · Read 40 tokens, wrote 12 · 0.0% full
+    +6.000s  TOOL     apply_patch · *** Add File: export.txt · 1.25s · Read 40 tokens, wrote 12 · $0.00020 · 0.0% full
     +7.250s  WRITE    export.txt +2 −0 · recorded
     +7.250s  WRITE    README.md +1 −1 · recorded
     +7.250s  WRITE    notes.old → notes.txt +0 −0 · recorded
@@ -29,6 +30,7 @@ Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
    +12.000s  TOOL     exec · const result = await tools.exec_command({cmd: "touch reports/complete"}); · 1s
    +12.400s  TOOL     shell · touch reports/complete · 400ms
    +12.800s  WRITE    reports/complete · possible
+   +16.000s  USAGE    codex-example · 280 input, 42 output, 128 cached, 0 cache write, 21 reasoning, 322 total · $0.00079
    +16.010s  QUOTA    Quota snapshot recorded
    +17.000s  TOOL     apply_patch · example.txt · 400ms
    +17.400s  WRITE    example.txt +2 −1 · recorded

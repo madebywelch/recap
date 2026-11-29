@@ -35,6 +35,7 @@ type TraceHeader struct {
 	ToolCalls      map[string]int              `json:"tool_calls"`
 	FilesWritten   int                         `json:"files_written"`
 	PossibleFiles  int                         `json:"possible_files"`
+	Cost           *TraceCostSummary           `json:"cost,omitempty"`
 	Tokens         TraceTokens                 `json:"tokens"`
 	MalformedLines int                         `json:"malformed_lines"`
 	Redacted       bool                        `json:"redacted"`
@@ -72,6 +73,8 @@ type TraceEvent struct {
 	Injected           bool                     `json:"injected,omitempty"`
 	Model              string                   `json:"model,omitempty"`
 	Thinking           string                   `json:"thinking,omitempty"`
+	Cost               *TraceCost               `json:"cost,omitempty"`
+	CostUnavailable    string                   `json:"cost_unavailable,omitempty"`
 	Usage              *TraceTokens             `json:"usage,omitempty"`
 	ResponseEvent      string                   `json:"response_event,omitempty"`
 	Settings           TraceSettings            `json:"settings,omitempty"`
@@ -105,12 +108,14 @@ func traceFingerprint(data []byte) string {
 }
 
 type TraceTokens struct {
-	Input      *int64 `json:"input,omitempty"`
-	Output     *int64 `json:"output,omitempty"`
-	Cached     *int64 `json:"cached,omitempty"`
-	CacheWrite *int64 `json:"cache_write,omitempty"`
-	Reasoning  *int64 `json:"reasoning,omitempty"`
-	Total      *int64 `json:"total,omitempty"`
+	Input           *int64 `json:"input,omitempty"`
+	Output          *int64 `json:"output,omitempty"`
+	Cached          *int64 `json:"cached,omitempty"`
+	CacheWrite      *int64 `json:"cache_write,omitempty"`
+	CacheWriteShort *int64 `json:"cache_write_short,omitempty"`
+	CacheWriteLong  *int64 `json:"cache_write_long,omitempty"`
+	Reasoning       *int64 `json:"reasoning,omitempty"`
+	Total           *int64 `json:"total,omitempty"`
 }
 
 type TraceCall struct {
@@ -155,6 +160,7 @@ type traceEntry struct {
 	capacityRecorded bool
 	bashEdits        *claudeBashEditDiff
 	response         *traceEntry
+	billing          traceBilling
 }
 
 type traceCompletion struct {
@@ -234,6 +240,7 @@ func (b *traceBuilder) tokenEvent(event traceEntry, key string, tokens TraceToke
 	if key != "" {
 		if earlier := b.usage[key]; earlier != nil {
 			earlier.Tokens = &tokens
+			earlier.billing = event.billing.withFallback(earlier.billing)
 			b.foldRecord(event.Source.Line)
 			if event.capacityRecorded || earlier.ModelContextWindow == nil {
 				earlier.ModelContextWindow = event.ModelContextWindow
@@ -253,7 +260,7 @@ func (t *TraceTokens) add(other TraceTokens) {
 		next  *int64
 	}{
 		{&t.Input, other.Input}, {&t.Output, other.Output}, {&t.Cached, other.Cached},
-		{&t.CacheWrite, other.CacheWrite}, {&t.Reasoning, other.Reasoning}, {&t.Total, other.Total},
+		{&t.CacheWrite, other.CacheWrite}, {&t.CacheWriteShort, other.CacheWriteShort}, {&t.CacheWriteLong, other.CacheWriteLong}, {&t.Reasoning, other.Reasoning}, {&t.Total, other.Total},
 	} {
 		if pair.next == nil {
 			continue
@@ -269,6 +276,15 @@ func (t *TraceTokens) add(other TraceTokens) {
 // ParseTrace detects the source by record shape and normalizes a single JSONL
 // stream. Invalid lines are counted, including lines before source detection.
 func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
+	return ParseTraceWithPrices(r, noRedact, "")
+}
+
+// ParseTraceWithPrices uses the given price list file, or the embedded list when empty.
+func ParseTraceWithPrices(r io.Reader, noRedact bool, pricePath string) (Trace, error) {
+	prices, err := loadTracePrices(pricePath)
+	if err != nil {
+		return Trace{}, err
+	}
 	b := traceBuilder{
 		Trace: Trace{Schema: 1, Header: TraceHeader{
 			Redacted: !noRedact, Models: []string{}, ToolCalls: make(map[string]int), Records: make(map[string]TraceRecordCount),
@@ -320,10 +336,11 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 	if b.Header.Tool == "" {
 		return Trace{}, fmt.Errorf("unrecognized transcript format (expected Claude Code or Codex JSONL)")
 	}
-	return b.finish(), nil
+	return b.finish(prices), nil
 }
 
 type traceLine struct {
+	traceBilling
 	unreadable         bool
 	order              int
 	fingerprint        string
@@ -424,7 +441,7 @@ func (b *traceBuilder) foldRecord(line int) {
 	b.records[line] = record
 }
 
-func (b *traceBuilder) finish() Trace {
+func (b *traceBuilder) finish(prices tracePriceList) Trace {
 	b.pairTools()
 	if b.Header.Tool == "claude" {
 		b.attachClaudeResponses()
@@ -540,6 +557,7 @@ func (b *traceBuilder) finish() Trace {
 	if b.Header.Redacted {
 		b.Header.Cwd, b.Header.SessionID = redact(b.Header.Cwd), redact(b.Header.SessionID)
 	}
+	b.priceResponses(prices)
 	return b.Trace
 }
 

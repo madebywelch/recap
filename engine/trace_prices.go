@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/big"
 	"os"
 	"regexp"
@@ -57,13 +59,13 @@ type tracePriceList struct {
 
 func decodeTracePrices(data []byte) (tracePriceList, error) {
 	var list tracePriceList
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&list); err != nil {
 		return list, err
 	}
-	if err := json.Unmarshal(data, &json.RawMessage{}); err != nil {
-		return list, err
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return list, fmt.Errorf("price list must contain one JSON object")
 	}
 	if !tracePriceDate(list.Date) || len(list.Models) == 0 || len(list.Sources) == 0 {
 		return list, fmt.Errorf("price list needs a YYYY-MM-DD date, sources, and models")

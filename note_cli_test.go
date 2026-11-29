@@ -223,7 +223,7 @@ func TestTraceJSONWithNotesGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, stderr bytes.Buffer
-	if err := runTrace([]string{transcript, "--notes", sidecar, "--format", "json"}, &out, &stderr); err != nil {
+	if err := runTrace([]string{transcript, "--notes", sidecar, "--prices", "testdata/trace-test-prices.json", "--format", "json"}, &out, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	// The annotated golden shares the unchanged header and events with trace-v1.json.

@@ -28,6 +28,7 @@ type TraceTurn struct {
 }
 
 type claudeRequestSettings struct {
+	traceBilling
 	MaxTokens    *int64 `json:"max_tokens"`
 	OutputConfig struct {
 		Effort string `json:"effort"`
@@ -138,6 +139,8 @@ func (b *traceBuilder) claudeRequest(l traceLine, e traceEntry) {
 		settings["max_tokens"] = *l.Params.MaxTokens
 	}
 	settings.set("request_effort", l.Params.OutputConfig.Effort)
+	l.Params.traceBilling.addSettings(settings)
+	e.billing = l.Params.traceBilling
 	if l.Params.ContextManagement.Edits != nil {
 		settings["context_management_edits"] = len(l.Params.ContextManagement.Edits) > 0
 	}
@@ -197,6 +200,9 @@ func (b *traceBuilder) attachClaudeResponses() {
 			r.row.Settings = r.settings
 		}
 		r.row.StopReason = r.stop
+		if r.request != nil {
+			r.row.billing = r.row.billing.withFallback(r.request.event.billing)
+		}
 	}
 	for _, request := range b.requests {
 		if request.used {
@@ -266,6 +272,7 @@ var traceSettingLabels = map[string]string{
 	"max_tokens": "Maximum output tokens", "request_effort": "Request effort", "context_management_edits": "Context management edits",
 	"approval_policy": "Approval policy", "sandbox_policy": "Sandbox policy", "permission_profile": "Permission profile",
 	"approvals_reviewer": "Approval reviewer",
+	"service_tier":       "Service tier", "speed": "Speed", "inference_geo": "Inference region",
 }
 
 func traceValue(value any) string {
@@ -307,6 +314,8 @@ func traceSettingsText(settings TraceSettings, header bool) string {
 }
 
 type codexTraceSettings struct {
+	traceBilling
+	ModelServiceTier  string          `json:"model_service_tier"`
 	Model             string          `json:"model"`
 	ReasoningEffort   string          `json:"reasoning_effort"`
 	ApprovalPolicy    json.RawMessage `json:"approval_policy"`
@@ -334,6 +343,7 @@ func (s codexTraceSettings) normalized(effort string, redacted bool) TraceSettin
 	}
 	values := TraceSettings{}
 	values.set("model", model)
+	s.billing().addSettings(values)
 	values.set("effort", effort)
 	values.set("approvals_reviewer", s.ApprovalsReviewer)
 	values.setRaw("approval_policy", s.ApprovalPolicy, redacted)

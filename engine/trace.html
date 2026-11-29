@@ -318,6 +318,27 @@ summary { cursor: pointer; }
   .row-button time, .kind, .summary.mono { font-size: 11px; }
 }
 </style>
+<style>
+.facts.with-cost { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.cost-status { font-size: 12px; color: var(--muted); margin-bottom: 7px; overflow-wrap: anywhere; }
+.cost-tables { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 22px; margin: 8px 0 10px; }
+.cost-table { border-collapse: collapse; max-width: 100%; font-size: 12px; color: var(--muted); }
+.cost-table caption { text-align: left; font-weight: 650; padding-bottom: 3px; color: var(--ink); }
+.cost-table th, .cost-table td { border-bottom: 1px solid var(--rule); padding: 3px 7px 3px 0; }
+.cost-table th { text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+.cost-table td { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.cost-table button { text-align: left; }
+.with-cost .row-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+.with-cost .row-copy > :not(.row-cost) { grid-column: 1; }
+.row-cost { grid-column: 2; grid-row: 1; color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (max-width: 780px) {
+  .facts.with-cost { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .with-cost .row-copy { display: block; }
+  .row-cost { display: block; }
+}
+</style>
 </head>
 <body>
 <main>
@@ -337,10 +358,12 @@ summary { cursor: pointer; }
     <p id="cwd" class="mono"></p>
     <dl class="facts" id="facts"></dl>
     <p id="run-settings" hidden></p>
+    <p class="cost-status" id="cost-status" hidden></p>
     <details class="breakdown">
       <summary>Tool and token breakdown</summary>
       <p id="tools-detail"></p>
       <p id="tokens-detail"></p>
+      <div class="cost-tables" id="cost-tables" hidden></div>
       <p id="parse-detail"></p>
       <table id="records"><caption>Records in this file</caption>
         <thead><tr><th scope="col">Type</th><th scope="col">Shown</th><th scope="col">Folded into events</th><th scope="col">Not shown</th></tr></thead>
@@ -436,6 +459,89 @@ summary { cursor: pointer; }
 <script id="trace-data" type="application/json"><!-- TRACE_DATA --></script>
 <script>
 "use strict";
+// Trace cost
+const costParts = [["input", "Fresh input"], ["cache_read", "Cache read"], ["cache_write", "Cache write"], ["output", "Output"]];
+
+function money(value) {
+  const digits = value > 0 ? Math.max(2, 1 - Math.floor(Math.log10(value))) : 2;
+  return "$" + value.toFixed(digits);
+}
+
+function costDetails(cost) {
+  return costParts.map(([key, label]) => label + " " + money(cost[key])).join("\n");
+}
+
+function costTable(title, entries) {
+  const table = element("table", "cost-table");
+  table.createCaption().textContent = title;
+  const body = table.createTBody();
+  for (const [label, amount] of entries) {
+    const row = body.insertRow();
+    const heading = element("th");
+    heading.scope = "row";
+    heading.append(label);
+    row.append(heading);
+    row.insertCell().textContent = money(amount);
+  }
+  return table;
+}
+
+let expensiveFirst = false;
+function renderCostHeader() {
+  const cost = header.cost;
+  if (!cost) return;
+  const status = byID("cost-status");
+  const gaps = Object.entries(cost.unpriced ?? {}).map(([message, n]) => message + " (" + number(n) + " " + noun(n, "response") + ")");
+  if (gaps.length) {
+    status.textContent = gaps.join(" · ");
+    status.hidden = false;
+  }
+  if (!cost.responses_priced) return;
+  byID("facts").classList.add("with-cost");
+  list.classList.add("with-cost");
+  fact("Estimated cost", money(cost.total), "List prices in USD · " + cost.price_list_date +
+    (cost.base_price_list_date ? " (base " + cost.base_price_list_date + ")" : ""));
+  const breakdown = byID("cost-tables");
+  breakdown.hidden = false;
+  breakdown.append(
+    costTable("By part", costParts.map(([key, label]) => [label, cost[key]])),
+    costTable("By model", Object.entries(cost.by_model).map(([model, parts]) => [model, parts.total])),
+    costTable("By turn", (cost.by_turn ?? []).map(({event, total}) => {
+      const index = eventIndex.get(event);
+      const label = events[index]?.summary ?? "Before first prompt";
+      return [event ? eventLink(elapsed(events[index].offset_ms) + " · " + label, index, "event-link") : label, total];
+    }))
+  );
+  const order = element("button", "", "Most expensive first");
+  order.type = "button";
+  order.id = "cost-order";
+  order.setAttribute("aria-pressed", "false");
+  order.addEventListener("click", () => {
+    expensiveFirst = !expensiveFirst;
+    order.setAttribute("aria-pressed", String(expensiveFirst));
+    const indices = rows.map((_, i) => i);
+    if (expensiveFirst) indices.sort(compareCost);
+    const ordered = document.createDocumentFragment();
+    for (const i of indices) ordered.append(rows[i]);
+    list.prepend(ordered);
+    resetFilters();
+  });
+  writesOnly.after(order);
+}
+
+function compareCost(a, b) {
+  return (events[b].cost?.total ?? -1) - (events[a].cost?.total ?? -1) || a - b;
+}
+
+function appendRowCost(copy, e) {
+  if (e.cost) copy.append(element("span", "row-cost", money(e.cost.total)));
+}
+
+function appendCostDetails(e, field) {
+  if (e.cost) field("Cost breakdown", costDetails(e.cost));
+  if (e.cost_unavailable) field("Cost", e.cost_unavailable);
+}
+
 const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels} = JSON.parse(document.getElementById("trace-data").textContent);
 const byID = id => document.getElementById(id);
 const labels = {
@@ -468,6 +574,7 @@ const settingLabels = {
   git_branch: "Branch", cli_version: "CLI version", requested_model: "Requested model", sandboxed: "Sandboxed",
   max_tokens: "Maximum output tokens", request_effort: "Request effort", context_management_edits: "Context management edits",
   approval_policy: "Approval policy", sandbox_policy: "Sandbox policy", permission_profile: "Permission profile",
+  service_tier: "Service tier", speed: "Speed", inference_geo: "Inference region",
   approvals_reviewer: "Approval reviewer"
 };
 const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", total: "total"};
@@ -477,7 +584,7 @@ const tokenText = tokens => Object.entries(tokenLabels)
 const number = n => Number(n).toLocaleString();
 const noun = (n, word) => n === 1 ? word : word + "s";
 const compactTokens = n => n < 1000 ? String(n) : (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
-const contextSize = t => t.input == null ? null : t.input + (header.tool === "codex" ? 0 : t.cached ?? 0) + (t.cache_write ?? 0);
+const contextSize = t => t.input == null ? null : t.input + (header.tool === "codex" ? 0 : (t.cached ?? 0) + (t.cache_write ?? 0));
 function capacityPercent(size, capacity) {
   return size != null && capacity > 0 ? (size * 100 / capacity).toFixed(1).replace(/\.0$/, "") + "% full" : "";
 }
@@ -722,6 +829,7 @@ function rowCopy(e, summary) {
     copy.append(line);
   }
   if (markedStop(e) && e.kind === "turn_end") summary.classList.add("stop-mark");
+  appendRowCost(copy, e);
   return copy;
 }
 
@@ -730,6 +838,7 @@ const rowFragment = document.createDocumentFragment();
 for (const row of rows) rowFragment.append(row);
 const empty = element("p", "empty", "No events match these filters.");
 list.append(rowFragment, empty);
+renderCostHeader();
 for (const [kind, label] of Object.entries(labels)) {
   if (events.some(e => e.kind === kind)) {
     const option = element("option", "", kind === "usage" ? "Token rows" : label);
@@ -757,7 +866,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   const previousContext = contextRows;
   contextRows = new Map();
   events.forEach((e, i) => {
-    let show = kind ? kind === e.kind : e.kind !== "usage";
+    let show = kind ? kind === e.kind : e.kind !== "usage" || Boolean(e.cost);
     if (show && query) {
       if (!searchText.has(i)) {
         const {call, write, tokens, usage, settings, turn, quota, ...fields} = e;
@@ -793,6 +902,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
       expand(i, true);
     }
   }
+  if (expensiveFirst) visible.sort(compareCost);
   empty.hidden = visible.length > 0;
   expandDiffs.disabled = collapseDiffs.disabled = !visible.some(i => hasDiff(events[i]));
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
@@ -957,6 +1067,7 @@ function eventBody(e, allDiffs) {
     field(usageLine(usage) || "Token usage", usageDetails(usage));
   } else if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
+  appendCostDetails(e, field);
   eventFacts(e, field, body);
   if (e.call) {
     const paths = callWrites.get(e.id);
@@ -1907,7 +2018,7 @@ chart.addEventListener("keydown", event => {
   event.preventDefault();
   clearTimeout(clickJump);
   const direction = event.key === "ArrowRight" ? 1 : -1;
-  const indices = event.shiftKey ? matching : visible;
+  const indices = event.shiftKey ? matching : expensiveFirst ? [...visible].sort((a, b) => a - b) : visible;
   let index = indices.indexOf(cursor) + direction;
   if (event.shiftKey) {
     const at = events[cursor]?.offset_ms;
