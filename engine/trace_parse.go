@@ -152,7 +152,8 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 	case "summary":
 		e.Kind, e.Text = "compaction", l.Summary
 		b.emit(e)
-	case "queue-operation", "progress", "file-history-snapshot", "custom-title":
+	case "queue-operation", "progress", "file-history-snapshot", "custom-title",
+		"api-request", "api-request-blob", "api-request-shape", "attachment", "atis-latch", "last-prompt", "tools-used":
 		// Bookkeeping can repeat the same tool payload many times.
 	default:
 		e.Kind = "other"

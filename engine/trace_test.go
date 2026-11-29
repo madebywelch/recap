@@ -255,6 +255,10 @@ func TestTraceShellWrites(t *testing.T) {
 		{`mv before.txt after.txt && cp a.txt b.txt && rm -rf tmp`, []string{"after.txt", "before.txt", "b.txt", "tmp"}},
 		{`git apply example.patch`, []string{""}},
 		{`cat file.txt; echo ">" x; cat < input.txt 2>&1; git apply --check example.patch; sed -i`, nil},
+		// Heredoc bodies are input, so a ">" inside them is not a redirect.
+		{"python3 - <<'EOF' > report.txt\nprint(1 > 0)\nrows = [x for x in y if x > 2]\nEOF\necho done > done.txt", []string{"report.txt", "done.txt"}},
+		{"cat <<-\"END\" | tee notes.md\n\tconst f = e => e > 1;\n\tEND\n(cd sub && make > build.log)", []string{"notes.md", "build.log"}},
+		{"node <<JS\nlet a = b > c;", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.command, func(t *testing.T) {
@@ -380,6 +384,32 @@ func TestTraceMissingTimestampsAndOrphanResults(t *testing.T) {
 	if trace.Events[1].Kind != "tool_result" || !strings.Contains(trace.Events[1].Text, "message") ||
 		trace.Events[2].Call.Output != nil || trace.Events[2].Call.Error != nil {
 		t.Fatalf("unmatched tool lifecycle lost: %+v", trace.Events)
+	}
+}
+
+// Recent Claude Code builds also log requests, tool listings, and prompt
+// markers. They carry no conversation, so the trace leaves them out.
+func TestClaudeTraceSkipsBookkeeping(t *testing.T) {
+	input := `{"type":"user","uuid":"u1","sessionId":"s","cwd":"/w","timestamp":"2026-06-12T14:20:00Z","message":{"role":"user","content":"Run the tests."}}
+{"type":"api-request","id":"r1","sessionId":"s","timestamp":"2026-06-12T14:20:01Z","params":{"model":"m","max_tokens":1}}
+{"type":"api-request-blob","hash":"h","sessionId":"s","message":{"role":"user"}}
+{"type":"api-request-shape","sessionId":"s","timestamp":"2026-06-12T14:20:01Z","shape":{"tools":[]}}
+{"type":"attachment","uuid":"a1","sessionId":"s","timestamp":"2026-06-12T14:20:01Z","attachment":{"type":"deferred_tools_record","names":["Edit"]}}
+{"type":"atis-latch","sessionId":"s","atis":{}}
+{"type":"last-prompt","sessionId":"s","lastPrompt":"Run the tests."}
+{"type":"tools-used","sessionId":"s","names":["Bash"]}
+{"type":"assistant","uuid":"a2","sessionId":"s","cwd":"/w","timestamp":"2026-06-12T14:20:05Z","message":{"role":"assistant","model":"m","content":[{"type":"text","text":"Done."}]}}
+`
+	trace, err := ParseTrace(strings.NewReader(input), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, e := range trace.Events {
+		kinds = append(kinds, e.Kind)
+	}
+	if strings.Join(kinds, ",") != "session_start,input,output" || trace.Header.MalformedLines != 0 {
+		t.Fatalf("bookkeeping records became events: %v", kinds)
 	}
 }
 
