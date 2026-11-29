@@ -403,7 +403,9 @@ func (l traceLine) source() string {
 			return "codex"
 		}
 	case "user", "assistant":
-		var msg claudeMsg
+		var msg struct {
+			Role string `json:"role"`
+		}
 		if json.Unmarshal(l.Message, &msg) == nil && msg.Role == l.Type {
 			return "claude"
 		}
