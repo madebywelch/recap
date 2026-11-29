@@ -688,6 +688,31 @@ func (b *traceBuilder) messageParts(e traceEntry, parts []traceMessagePart) {
 	emit(start, len(parts))
 }
 
+var injectedPrefixes = []string{
+	// Claude Code
+	"<system_instruction>",
+	"<system-reminder>",
+	"<command-name>",
+	"<local-command-stdout>",
+	"<bash-stdout>",
+	"<bash-stderr>",
+	"<bash-input>",
+	"<task-notification>",
+	"<user-prompt-submit-hook>",
+	"[Request interrupted",
+	"This session is being continued from a previous conversation",
+	"Caveat: The messages below were generated",
+	// Codex
+	"<environment_context>",
+	"<user_instructions>",
+	"<permissions instructions>",
+	"<turn_aborted>",
+	"<recommended_plugins>",
+	"<external_codex_apps_open_page>",
+	"<send_user_message_question_reply>",
+	"# AGENTS.md instructions",
+}
+
 func traceInjected(s string) bool {
 	s = strings.TrimSpace(s)
 	for _, prefix := range injectedPrefixes {
@@ -773,11 +798,20 @@ func codexReasoningText(raw json.RawMessage) string {
 	if s, ok := traceString(raw); ok {
 		return s
 	}
-	var blocks []claudeBlock
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
 	if json.Unmarshal(raw, &blocks) != nil {
 		return ""
 	}
-	return codexBlockText(blocks)
+	var parts []string
+	for _, b := range blocks {
+		if b.Text != "" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 func traceBlockParts(raw json.RawMessage, redacted bool) []traceMessagePart {
