@@ -20,6 +20,7 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	tool := flags.String("tool", "", "source with --latest: claude or codex (default both)")
 	format := flags.String("format", "html", "output format: html, text or json")
 	out := flags.String("out", "", "HTML output path (default <session>.trace.html)")
+	prices := flags.String("prices", "", "trace price list file (overrides RECAP_PRICES)")
 	notes := flags.String("notes", "", "session notes file (overrides RECAP_NOTES_DIR)")
 	serve := flags.Bool("serve", false, "serve the HTML trace on 127.0.0.1 with a notes API")
 	port := flags.Int("port", 0, "listen port with --serve (default a free port)")
@@ -74,7 +75,10 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	f, trace, err := openTraceSession(paths, *latest, *tool, *noRedact)
+	if !chosen["prices"] {
+		*prices = os.Getenv("RECAP_PRICES")
+	}
+	f, trace, err := openTraceSessionWithPrices(paths, *latest, *tool, *noRedact, *prices)
 	if err != nil {
 		return err
 	}
@@ -111,6 +115,10 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 }
 
 func openTraceSession(paths []string, latest bool, tool string, noRedact bool) (*os.File, engine.Trace, error) {
+	return openTraceSessionWithPrices(paths, latest, tool, noRedact, "")
+}
+
+func openTraceSessionWithPrices(paths []string, latest bool, tool string, noRedact bool, prices string) (*os.File, engine.Trace, error) {
 	var path string
 	if latest {
 		var err error
@@ -125,7 +133,7 @@ func openTraceSession(paths []string, latest bool, tool string, noRedact bool) (
 	if err != nil {
 		return nil, engine.Trace{}, err
 	}
-	trace, err := engine.ParseTrace(f, noRedact)
+	trace, err := engine.ParseTraceWithPrices(f, noRedact, prices)
 	if err != nil {
 		f.Close()
 		return nil, engine.Trace{}, err

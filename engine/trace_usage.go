@@ -29,33 +29,44 @@ func tracePreferredResponse(current, next *traceEntry) *traceEntry {
 // followed by a usage record, with legacy cumulative snapshots sometimes
 // echoing it after the tool result.
 func (b *traceBuilder) attachUsage() {
-	claude := map[string]*traceEntry{}
-	codex := map[string]*traceEntry{}
-	byResponseID := map[string]*traceEntry{}
+	claude := map[string][]*traceEntry{}
+	codex := map[string][]*traceEntry{}
+	byResponseID := map[string][]*traceEntry{}
 	for _, e := range b.entries {
-		if traceResponseRank(e.Kind) > 0 && e.responseKey != "" {
-			claude[e.responseKey] = tracePreferredResponse(claude[e.responseKey], e)
+		if traceResponseRank(e.Kind) == 0 {
+			continue
 		}
-		if traceResponseRank(e.Kind) > 0 && e.responseID != "" {
+		if e.responseKey != "" {
+			claude[e.responseKey] = append(claude[e.responseKey], e)
+		}
+		if e.responseID != "" {
 			id := e.Agent + "\x00" + e.responseID
-			byResponseID[id] = tracePreferredResponse(byResponseID[id], e)
+			byResponseID[id] = append(byResponseID[id], e)
 		}
 	}
 	for _, e := range b.entries {
 		if e.Kind == "usage" {
-			response := claude[e.responseKey]
+			parts := claude[e.responseKey]
 			if b.Header.Tool == "codex" {
-				id := e.Agent + "\x00" + e.responseID
-				response = byResponseID[id]
-				if response == nil {
-					response = codex[e.Agent]
+				parts = byResponseID[e.Agent+"\x00"+e.responseID]
+				if len(parts) == 0 {
+					parts = codex[e.Agent]
 				}
 				delete(codex, e.Agent)
+			}
+			var response *traceEntry
+			for _, part := range parts {
+				response = tracePreferredResponse(response, part)
 			}
 			if response != nil && response.Usage == nil {
 				response.Usage = e.Tokens
 				response.ModelContextWindow = e.ModelContextWindow
-				e.response = response
+				e.response, e.responseStart = response, parts[0]
+				for _, part := range parts {
+					if part != response && part.Call != nil {
+						part.response = response
+					}
+				}
 			}
 			continue
 		}
@@ -66,7 +77,7 @@ func (b *traceBuilder) attachUsage() {
 		case e.Kind == "turn_start" || e.Kind == "turn_end" || (e.Kind == "input" && !e.Injected):
 			delete(codex, e.Agent)
 		case strings.HasPrefix(e.RecordType, "response_item.") && traceResponseRank(e.Kind) > 0:
-			codex[e.Agent] = tracePreferredResponse(codex[e.Agent], e)
+			codex[e.Agent] = append(codex[e.Agent], e)
 		}
 	}
 }
@@ -79,7 +90,7 @@ func (t TraceTokens) contextSize(tool string) *int64 {
 	if tool != "codex" && t.Cached != nil {
 		n += *t.Cached
 	}
-	if t.CacheWrite != nil {
+	if tool != "codex" && t.CacheWrite != nil {
 		n += *t.CacheWrite
 	}
 	return &n
