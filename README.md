@@ -83,6 +83,12 @@ recap trace session.jsonl --serve
 
 `--serve` prints a private loopback URL for the trace and its notes API. Notes show in terminal and JSON traces. [Storage, command options, and the served API](docs/trace-notes.md)
 
+### Cost
+
+Trace shows estimated USD cost at list prices on each response, in the Cost lane, and for selected periods or files. Response costs use exact arithmetic on recorded token counts and separate fresh input, cache reads, cache writes, and output. The “Where the cost went” section estimates what later responses spent re-reading tool results, messages, and context additions.
+
+List-price estimates apply even to sessions covered by a subscription. Use `--prices prices.json` or `RECAP_PRICES` to supply your own rates. [Price table](engine/trace_prices.json) · [Overrides, attribution, and billing gaps](docs/trace-json.md#cost)
+
 ## What the transcript can show
 
 - **Codex thinking.** Codex can save encrypted reasoning, a readable summary, or readable reasoning text. For an encrypted-only block, the trace shows when it happened if there is a timestamp. Reasoning token counts appear when the transcript reports them. Full text is unavailable for encrypted blocks.

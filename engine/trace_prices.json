@@ -6,7 +6,8 @@
     "https://developers.openai.com/api/docs/pricing",
     "https://developers.openai.com/api/docs/models",
     "https://developers.openai.com/api/docs/guides/prompt-caching",
-    "https://developers.openai.com/codex/models"
+    "https://developers.openai.com/codex/models",
+    "https://developers.openai.com/codex/pricing"
   ],
   "aliases": {
     "best": "claude-opus-5-5",
@@ -44,6 +45,13 @@
     "gpt-6.1-terra": {"input": 1, "cache_read": 0.05, "cache_write": 1.25, "cache_write_long": 2.50, "output": 5, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150}, "tiers": {"fast": 200, "flex": 50, "batch": 50, "background_2h": 70, "background_8h": 60}, "regional_percent": 110},
     "gpt-6-luna": {"input": 0.10, "cache_read": 0.01, "cache_write": 0.125, "cache_write_long": 0.25, "output": 0.50, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150}, "tiers": {"fast": 200, "flex": 50, "batch": 50, "background_2h": 70, "background_8h": 60}, "regional_percent": 110},
     "gpt-6-sol": {"input": 2, "cache_read": 0.20, "cache_write": 2.50, "cache_write_long": 5, "output": 10, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150}, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
-    "gpt-5.5": {"input": 5, "cache_read": 0.50, "output": 30, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150, "session": true}, "tiers": {"flex": 50, "batch": 50}, "regional_percent": 110}
+    "gpt-5.6-sol": {"input": 4, "cache_read": 0.40, "cache_write": 5, "cache_write_long": 10, "output": 20, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150}, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
+    "gpt-5.6-terra": {"input": 2, "cache_read": 0.20, "cache_write": 2.50, "cache_write_long": 5, "output": 12, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150}, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
+    "gpt-5.6-luna": {"input": 0.20, "cache_read": 0.02, "cache_write": 0.25, "cache_write_long": 0.50, "output": 1.20, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150}, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
+    "gpt-5.5": {"input": 5, "cache_read": 0.50, "output": 30, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150, "session": true}, "tiers": {"fast": 250, "flex": 50, "batch": 50}, "regional_percent": 110},
+    "gpt-5.4": {"input": 2.50, "cache_read": 0.25, "output": 15, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150, "session": true}, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
+    "gpt-5.4-mini": {"input": 0.75, "cache_read": 0.075, "output": 4.50, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
+    "gpt-5.3-codex": {"input": 1.75, "cache_read": 0.175, "output": 14},
+    "gpt-5.2": {"input": 1.75, "cache_read": 0.175, "output": 14, "tiers": {"fast": 200, "flex": 50, "batch": 50}}
   }
 }
