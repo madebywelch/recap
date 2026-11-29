@@ -101,6 +101,8 @@ func traceDisplayLabel(e TraceEvent, cwd string) traceEventLabel {
 
 func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	switch e.Kind {
+	case "other":
+		return "Unrecognized record"
 	case "session_start":
 		return "Session started"
 	case "turn_context":
@@ -181,7 +183,25 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	if e.Text != "" {
 		return traceFirstLine(e.Text)
 	}
-	return e.RecordType
+	return traceKindSummary(e.Kind)
+}
+
+func traceKindSummary(kind string) string {
+	switch kind {
+	case "input":
+		return "User input"
+	case "output":
+		return "Model response"
+	case "thinking":
+		return "Thinking"
+	case "tool":
+		return "Tool call"
+	case "tool_result":
+		return "Tool result"
+	case "notice":
+		return "Session notice"
+	}
+	return "Session event"
 }
 
 func traceToolKey(call *TraceCall, showPath func(string) string) string {
@@ -290,7 +310,7 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 var traceLabels = map[string]string{
 	"input": "IN", "output": "OUT", "thinking": "THINK", "tool": "TOOL", "tool_result": "RESULT",
 	"write": "WRITE", "usage": "USAGE", "session_start": "START", "compaction": "COMPACT",
-	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "OTHER",
+	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "RECORD", "notice": "NOTICE",
 }
 var traceColors = map[string]string{
 	"input": "34", "output": "32", "thinking": "35", "tool": "36", "write": "33",
@@ -323,6 +343,15 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 	fmt.Fprintf(out, "%d %s · %d %s written · %d possible %s · %d malformed %s skipped\n",
 		h.Turns, traceNoun(h.Turns, "turn"), h.FilesWritten, traceNoun(h.FilesWritten, "file"),
 		h.PossibleFiles, traceNoun(h.PossibleFiles, "file"), h.MalformedLines, traceNoun(h.MalformedLines, "line"))
+	shown, folded, omitted := 0, 0, 0
+	for _, count := range h.Records {
+		shown += count.Shown
+		folded += count.Folded
+		omitted += count.NotShown
+	}
+	if omitted > 0 {
+		fmt.Fprintf(out, "Records in this file · %d shown · %d folded into events · %d not shown\n", shown, folded, omitted)
+	}
 	if n := len(trace.Notes); n != 0 {
 		fmt.Fprintf(out, "%d %s\n", n, traceNoun(n, "note"))
 	}
@@ -369,6 +398,9 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 		summary := traceDisplayLabel(e, h.Cwd).Summary
 		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, traceTerminalSummary(tags+summary))
 		if verbose {
+			if e.Kind == "other" {
+				traceTextBody(out, "Record type", e.RecordType)
+			}
 			if e.Text != "" {
 				traceTextBody(out, "", e.Text)
 			}

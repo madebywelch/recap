@@ -27,7 +27,44 @@
       "total": 374
     },
     "malformed_lines": 1,
-    "redacted": true
+    "redacted": true,
+    "records": {
+      "compacted": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "event_msg": {
+        "shown": 4,
+        "folded": 2,
+        "not_shown": 1
+      },
+      "fixture_extra": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "response_item": {
+        "shown": 13,
+        "folded": 4,
+        "not_shown": 0
+      },
+      "session_meta": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "token_usage_record": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      },
+      "turn_context": {
+        "shown": 1,
+        "folded": 0,
+        "not_shown": 0
+      }
+    }
   },
   "events": [
     {
@@ -42,7 +79,7 @@
       "offset_ms": 0,
       "agent": "main",
       "record_type": "fixture_extra",
-      "summary": "fixture_extra"
+      "summary": "Unrecognized record"
     },
     {
       "id": "e2",
@@ -660,7 +697,7 @@
       "offset_ms": 21000,
       "agent": "main",
       "record_type": "event_msg.future_event",
-      "summary": "event_msg.future_event",
+      "summary": "Unrecognized record",
       "model": "codex-example"
     }
   ]

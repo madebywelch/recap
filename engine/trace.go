@@ -25,19 +25,34 @@ type Trace struct {
 }
 
 type TraceHeader struct {
-	Tool           string         `json:"tool"`
-	SessionID      string         `json:"session_id,omitempty"`
-	Models         []string       `json:"models"`
-	Cwd            string         `json:"cwd,omitempty"`
-	Start          *time.Time     `json:"start"`
-	DurationMS     *int64         `json:"duration_ms"`
-	Turns          int            `json:"turns"`
-	ToolCalls      map[string]int `json:"tool_calls"`
-	FilesWritten   int            `json:"files_written"`
-	PossibleFiles  int            `json:"possible_files"`
-	Tokens         TraceTokens    `json:"tokens"`
-	MalformedLines int            `json:"malformed_lines"`
-	Redacted       bool           `json:"redacted"`
+	Tool           string                      `json:"tool"`
+	SessionID      string                      `json:"session_id,omitempty"`
+	Models         []string                    `json:"models"`
+	Cwd            string                      `json:"cwd,omitempty"`
+	Start          *time.Time                  `json:"start"`
+	DurationMS     *int64                      `json:"duration_ms"`
+	Turns          int                         `json:"turns"`
+	ToolCalls      map[string]int              `json:"tool_calls"`
+	FilesWritten   int                         `json:"files_written"`
+	PossibleFiles  int                         `json:"possible_files"`
+	Tokens         TraceTokens                 `json:"tokens"`
+	MalformedLines int                         `json:"malformed_lines"`
+	Redacted       bool                        `json:"redacted"`
+	Records        map[string]TraceRecordCount `json:"records"`
+	BlankLines     int                         `json:"blank_lines,omitempty"`
+}
+
+// TraceRecordCount classifies each typed JSONL record once.
+type TraceRecordCount struct {
+	Shown    int `json:"shown"`
+	Folded   int `json:"folded"`
+	NotShown int `json:"not_shown"`
+}
+
+type traceRecord struct {
+	kind   string
+	folded bool
+	shown  bool
 }
 
 type TraceEvent struct {
@@ -142,6 +157,8 @@ type traceBuilder struct {
 	start, end, last time.Time
 	hasSessionStart  bool
 	responses        map[string]map[string]bool
+	records          map[int]traceRecord
+	recordNames      map[string]bool
 }
 
 func traceNumber(n int64) *int64 { return &n }
@@ -183,6 +200,7 @@ func (b *traceBuilder) tokenEvent(event traceEntry, key string, tokens TraceToke
 	if key != "" {
 		if earlier := b.usage[key]; earlier != nil {
 			earlier.Tokens = &tokens
+			b.foldRecord(event.Source.Line)
 			return
 		}
 		b.usage[key] = b.emit(event)
@@ -215,8 +233,9 @@ func (t *TraceTokens) add(other TraceTokens) {
 func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 	b := traceBuilder{
 		Trace: Trace{Schema: 1, Header: TraceHeader{
-			Redacted: !noRedact, Models: []string{}, ToolCalls: make(map[string]int),
+			Redacted: !noRedact, Models: []string{}, ToolCalls: make(map[string]int), Records: make(map[string]TraceRecordCount),
 		}, Events: []TraceEvent{}},
+		records: make(map[int]traceRecord), recordNames: make(map[string]bool),
 		writes: make(map[*traceEntry][]TraceWrite), usage: make(map[string]*traceEntry),
 		agentByRecord: make(map[string]string), responses: make(map[string]map[string]bool), completions: make(map[string]traceCompletion),
 	}
@@ -224,6 +243,7 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 	var pending []traceLine
 	for order := 1; ; order++ {
 		raw, err := reader.ReadBytes('\n')
+		hasLine := len(raw) != 0
 		if raw = bytes.TrimSpace(raw); len(raw) != 0 {
 			var line traceLine
 			if json.Unmarshal(raw, &line) != nil || line.Type == "" {
@@ -244,6 +264,9 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 					}
 				}
 			}
+		}
+		if len(raw) == 0 && hasLine {
+			b.Header.BlankLines++
 		}
 		if err == io.EOF {
 			break
@@ -301,6 +324,11 @@ func (l traceLine) source() string {
 }
 
 func (b *traceBuilder) parseLine(line traceLine, order int) {
+	b.records[order] = traceRecord{kind: line.Type}
+	b.recordNames[line.Type] = true
+	if line.Subtype != "" {
+		b.recordNames[line.Subtype] = true
+	}
 	t := traceTime(line.Timestamp)
 	b.observe(t)
 	if t != nil {
@@ -316,6 +344,12 @@ func (b *traceBuilder) parseLine(line traceLine, order int) {
 	} else {
 		b.codex(line, event)
 	}
+}
+
+func (b *traceBuilder) foldRecord(line int) {
+	record := b.records[line]
+	record.folded = true
+	b.records[line] = record
 }
 
 func (b *traceBuilder) finish() Trace {
@@ -334,6 +368,8 @@ func (b *traceBuilder) finish() Trace {
 	for _, event := range b.entries {
 		if event.RecordType != "event_msg.token_count" || !b.responses[event.Agent][event.usageKey] {
 			entries = append(entries, event)
+		} else {
+			b.foldRecord(event.Source.Line)
 		}
 	}
 	b.entries = entries
@@ -383,7 +419,30 @@ func (b *traceBuilder) finish() Trace {
 			b.Header.Tokens.add(*e.Tokens)
 		}
 		e.Summary = traceSummary(e.TraceEvent)
+		if b.recordNames[e.Summary] || e.Summary == e.RecordType {
+			e.Summary = traceKindSummary(e.Kind) + " · " + e.Summary
+		}
+		if record, ok := b.records[e.Source.Line]; ok && e.Kind != "write" {
+			record.shown = true
+			b.records[e.Source.Line] = record
+		}
 		b.Events = append(b.Events, e.TraceEvent)
+	}
+	for _, record := range b.records {
+		kind := record.kind
+		if b.Header.Redacted {
+			kind = redact(kind)
+		}
+		count := b.Header.Records[kind]
+		switch {
+		case record.shown:
+			count.Shown++
+		case record.folded:
+			count.Folded++
+		default:
+			count.NotShown++
+		}
+		b.Header.Records[kind] = count
 	}
 	b.Header.FilesWritten, b.Header.PossibleFiles = len(files), len(possible)
 	b.sessionID = b.Header.SessionID
@@ -417,6 +476,9 @@ func (b *traceBuilder) pairTools() {
 			call.DurationMS = traceNumber(call.ResultAt.Sub(*event.Timestamp).Milliseconds())
 		}
 		resultEvents[event] = result.event
+		if result.event.Source.Line != event.Source.Line {
+			b.foldRecord(result.event.Source.Line)
+		}
 	}
 	for _, result := range b.results {
 		event := calls[callKey{result.event.Agent, result.id}]
@@ -441,6 +503,7 @@ func (b *traceBuilder) pairTools() {
 		writes := b.writes[event]
 		completion, complete := b.completions[call.ID]
 		if complete && completion.result.event.RecordType != "" {
+			b.foldRecord(completion.result.event.Source.Line)
 			if call.Output == nil {
 				pair(event, completion.result)
 			}

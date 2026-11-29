@@ -93,6 +93,9 @@ dd { overflow-wrap: anywhere; }
 #chart-cursor { color: var(--accent); white-space: nowrap; font-size: 11px; }
 details.breakdown { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
 details.breakdown summary { cursor: pointer; width: fit-content; }
+#records { margin-top: 8px; text-align: left; font-variant-numeric: tabular-nums; }
+#records caption { text-align: left; font-weight: 600; }
+#records th, #records td { padding: 2px 10px 2px 0; }
 details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .workspace { --files-width: clamp(235px, 21vw, 300px); padding-right: calc(var(--files-width) + 14px); }
 .pinned {
@@ -327,6 +330,10 @@ summary { cursor: pointer; }
       <p id="tools-detail"></p>
       <p id="tokens-detail"></p>
       <p id="parse-detail"></p>
+      <table id="records"><caption>Records in this file</caption>
+        <thead><tr><th scope="col">Type</th><th scope="col">Shown</th><th scope="col">Folded into events</th><th scope="col">Not shown</th></tr></thead>
+        <tbody></tbody>
+      </table>
     </details>
   </header>
   <div class="workspace">
@@ -416,7 +423,7 @@ const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
   tool_result: "Tool result", usage: "Token usage", session_start: "Session", turn_context: "Context",
-  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Other"
+  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Unrecognized", notice: "Notice"
 };
 const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", total: "total"};
 const lanes = ["input", "output", "thinking", "tool", "write"];
@@ -548,7 +555,14 @@ fact("Tokens recorded", header.tokens.total == null ? (header.tokens.output == n
   header.tokens.total == null && header.tokens.output != null ? "output tokens" : header.tokens.reasoning != null ? number(header.tokens.reasoning) + " reasoning" : "");
 byID("tools-detail").textContent = "Tools · " + (Object.entries(header.tool_calls).map(([name, n]) => name + " ×" + number(n)).join(" · ") || "None");
 byID("tokens-detail").textContent = "Tokens · " + (tokenText(header.tokens) || "Unavailable");
-byID("parse-detail").textContent = number(header.malformed_lines) + " malformed " + noun(header.malformed_lines, "line") + " skipped";
+byID("parse-detail").textContent = number(header.malformed_lines) + " malformed " + noun(header.malformed_lines, "line") + " skipped" + (header.blank_lines ? " · " + number(header.blank_lines) + " blank" : "");
+for (const [type, count] of Object.entries(header.records ?? {})) {
+  const row = byID("records").tBodies[0].insertRow();
+  const heading = element("th", "mono", type);
+  heading.scope = "row";
+  row.append(heading);
+  for (const n of [count.shown, count.folded, count.not_shown]) row.insertCell().textContent = number(n);
+}
 
 const list = byID("events");
 const pinned = byID("pinned");

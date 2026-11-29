@@ -95,6 +95,7 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 				event := e
 				event.Source.Part = "block:" + strconv.Itoa(i)
 				event.RecordType += "." + block.Type
+				b.recordNames[block.Type] = true
 				event.Injected = false
 				switch block.Type {
 				case "thinking", "redacted_thinking":
@@ -256,6 +257,7 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		e.Model = p.Model
 	}
 	if p.Type != "" {
+		b.recordNames[p.Type] = true
 		e.RecordType += "." + p.Type
 	}
 	if p.ID != "" {
@@ -420,6 +422,9 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 			e.Kind = "turn_start"
 		case "task_complete", "turn_complete", "turn_aborted":
 			e.Kind = "turn_end"
+		}
+		if p.Type == "error" {
+			e.Kind = "notice"
 		}
 		b.emit(e)
 	// User/assistant display events mirror response_item in saved rollouts.

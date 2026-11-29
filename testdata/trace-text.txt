@@ -1,10 +1,11 @@
 recap trace · Codex · codex-example
 2026-02-11 4:42:00 AM EST · 21s · /workspace/example
 1 turn · 5 files written · 3 possible files · 1 malformed line skipped
+Records in this file · 22 shown · 6 folded into events · 1 not shown
 Tools  apply_patch ×2 · exec ×1 · exec_command ×2 · shell ×1
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
 
-    +0.000s  OTHER    fixture_extra
+    +0.000s  RECORD   Unrecognized record
     +0.000s  START    Session started
     +0.100s  CONTEXT  Model · codex-example
     +0.200s  IN       [injected] Keep test data synthetic.
@@ -33,4 +34,4 @@ Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
    +18.000s  OUT      The example now shows the export command.
    +19.000s  COMPACT  Older context summarized.
    +20.000s  OUT      [example-helper] Documentation checked.
-   +21.000s  OTHER    event_msg.future_event
+   +21.000s  RECORD   Unrecognized record

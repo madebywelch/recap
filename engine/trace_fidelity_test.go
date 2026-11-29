@@ -1,0 +1,86 @@
+package engine
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestTraceRecordAccountingAndSummaries(t *testing.T) {
+	fixtures, err := filepath.Glob("../testdata/trace-*.jsonl")
+	if err != nil || len(fixtures) == 0 {
+		t.Fatalf("locate fixtures: %v", err)
+	}
+	for _, path := range fixtures {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			trace, err := ParseTrace(bytes.NewReader(data), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n"))
+			total := trace.Header.MalformedLines + trace.Header.BlankLines
+			for _, r := range trace.Header.Records {
+				total += r.Shown + r.Folded + r.NotShown
+			}
+			if total != len(lines) {
+				t.Fatalf("accounted for %d of %d lines", total, len(lines))
+			}
+			rawNames := map[string]bool{}
+			var collect func(any)
+			collect = func(value any) {
+				switch v := value.(type) {
+				case map[string]any:
+					for k, item := range v {
+						if name, ok := item.(string); ok && (k == "type" || k == "subtype") {
+							rawNames[name] = true
+						}
+						collect(item)
+					}
+				case []any:
+					for _, item := range v {
+						collect(item)
+					}
+				}
+			}
+			for _, line := range lines {
+				var record any
+				if json.Unmarshal(line, &record) == nil {
+					collect(record)
+				}
+			}
+			for _, e := range trace.Events {
+				if rawNames[e.Summary] || e.Summary == e.RecordType || strings.TrimSpace(e.Summary) == "" {
+					t.Errorf("%s has a raw or empty summary %q", e.ID, e.Summary)
+				}
+			}
+		})
+	}
+}
+
+func TestRecordDisposition(t *testing.T) {
+	data := `{"type":"assistant","sessionId":"example","message":{"content":[{"type":"tool_use","name":"Read","id":"read","input":{}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"Example"}]}}
+{"type":"tools-used"}
+{"type":"future_example"}` + "\n\nmalformed\n "
+	trace, err := ParseTrace(strings.NewReader(data), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, want := range map[string]TraceRecordCount{
+		"assistant": {Shown: 1}, "user": {Folded: 1}, "tools-used": {NotShown: 1}, "future_example": {Shown: 1},
+	} {
+		if got := trace.Header.Records[kind]; got != want {
+			t.Errorf("%s: got %+v, want %+v", kind, got, want)
+		}
+	}
+	if trace.Header.BlankLines != 2 || trace.Header.MalformedLines != 1 {
+		t.Fatal("blank and malformed lines were not accounted for")
+	}
+}
