@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localDate } from "./brief";
 import type { Candidate } from "./fixtures";
 import { dueInWords, type Grade } from "./review";
@@ -129,8 +129,8 @@ export function useReview(store: StoreState | null) {
     [current, reschedule, today],
   );
 
-  // The spec's keyboard support: Space reveals, 1/2/3 grade.
-  useEffect(() => {
+  // Keep the window shortcut in sync with the card before the browser paints.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (done || !current) return;
       if (e.code === "Space" && !revealed && !reschedule) {
