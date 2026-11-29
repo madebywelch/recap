@@ -273,7 +273,7 @@ func (s TraceNotesStore) update(revision uint64, change func([]TraceNote) ([]Tra
 		return NotesDocument{}, err
 	}
 	if current.Revision != revision {
-		return current, fmt.Errorf("%w: expected %d, current %d; list notes and retry", ErrNoteRevision, revision, current.Revision)
+		return current, fmt.Errorf("%w: expected %d, current %d. List notes and retry", ErrNoteRevision, revision, current.Revision)
 	}
 	// Keep revisions exactly representable in JavaScript.
 	if current.Revision >= 1<<53-1 {

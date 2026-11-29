@@ -171,3 +171,30 @@ func TestTraceNoteAtomicWriteFailure(t *testing.T) {
 		t.Fatal("failed write replaced the existing destination")
 	}
 }
+
+func TestTraceNoteWriteSourceSurvivesCompletion(t *testing.T) {
+	const prefix = `{"timestamp":"2026-02-11T09:42:00Z","type":"session_meta","payload":{"id":"demo","cwd":"/workspace"}}
+{"timestamp":"2026-02-11T09:42:01Z","type":"turn_context","payload":{"cwd":"/workspace/project"}}
+{"timestamp":"2026-02-11T09:42:02Z","type":"response_item","payload":{"type":"custom_tool_call","call_id":"patch-1","name":"apply_patch","input":"*** Begin Patch\n*** Add File: example.txt\n+sample\n*** End Patch"}}
+`
+	const completion = `{"timestamp":"2026-02-11T09:42:03Z","type":"event_msg","payload":{"type":"patch_apply_end","call_id":"patch-1","success":true,"changes":{"/workspace/project/example.txt":{"type":"add","content":"sample"}}}}`
+	before, err := ParseTrace(strings.NewReader(prefix), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := traceEventsOf(before, "write")[0]
+	anchor, err := noteAnchor(before, TraceNoteTarget{Kind: "event", EventID: write.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := ParseTrace(strings.NewReader(prefix+completion), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := traceEventsOf(after, "write")[0]
+	note := after.ResolveNotes([]TraceNote{{Anchor: anchor}})[0]
+	if completed.Write.Path != "/workspace/project/example.txt" || note.Orphaned || note.EventID != completed.ID || *note.OffsetMS != 3000 ||
+		*note.Anchor.OffsetMS != 2000 {
+		t.Fatalf("expected the completed write and new offset to resolve, got %+v", note)
+	}
+}

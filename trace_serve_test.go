@@ -124,6 +124,25 @@ func testTraceNotesHTTP(t *testing.T, binary, fixture string) {
 		conn.Close()
 		t.Fatal("server listens on an address other than 127.0.0.1")
 	}
+	conn, err := net.DialTimeout("tcp4", page.Host, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, "OPTIONS * HTTP/1.1\r\nHost: "+page.Host+"\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	rawResponse, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawResponse.Body.Close()
+	if rawResponse.StatusCode != http.StatusNotFound {
+		t.Fatalf("server accepted an asterisk request without a token: %d", rawResponse.StatusCode)
+	}
 
 	transport := &http.Transport{}
 	defer transport.CloseIdleConnections()

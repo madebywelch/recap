@@ -110,6 +110,7 @@ type traceEntry struct {
 	TraceEvent
 	order      int
 	anchor     time.Time
+	cwd        string
 	sourceCall *traceEntry
 	usageKey   string
 }
@@ -134,6 +135,7 @@ type traceBuilder struct {
 	writes           map[*traceEntry][]TraceWrite
 	usage            map[string]*traceEntry
 	model            string
+	cwd              string
 	rootThread       string
 	agentByRecord    map[string]string
 	completions      map[string]traceCompletion
@@ -466,9 +468,10 @@ func (b *traceBuilder) pairTools() {
 			}
 			write.CallID, write.Tool = call.ID, call.Name
 			source := event.Source
-			position := writePositions[write.Path]
-			writePositions[write.Path]++
-			source.Part += fmt.Sprintf("/write:%s:%d", traceFingerprint([]byte(write.Path)), position)
+			path := strings.TrimPrefix(traceRelativePath(event.cwd, write.Path), "./")
+			position := writePositions[path]
+			writePositions[path]++
+			source.Part += fmt.Sprintf("/write:%s:%d", traceFingerprint([]byte(path)), position)
 			b.emit(traceEntry{TraceEvent: TraceEvent{
 				Kind: "write", Source: source, Timestamp: when.Timestamp, Agent: event.Agent,
 				RecordType: event.RecordType, Write: &write,

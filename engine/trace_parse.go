@@ -263,9 +263,16 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 	if p.ResponseID != "" {
 		e.Source.ItemID = redact(p.ResponseID)
 	}
+	if p.CallID != "" {
+		e.Source.ItemID = redact(p.CallID)
+	}
 	if p.Item.ID != "" {
 		e.Source.ItemID = redact(p.Item.ID)
 	}
+	if p.Cwd != "" && (l.Type == "session_meta" || (l.Type == "turn_context" && e.Agent == "main")) {
+		b.cwd = p.Cwd
+	}
+	e.cwd = b.cwd
 	switch l.Type {
 	case "session_meta":
 		if b.Header.SessionID == "" {

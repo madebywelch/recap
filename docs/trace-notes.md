@@ -19,7 +19,7 @@ Replace the transcript path with `--latest [--tool claude|codex]` to use a local
 
 ## Location and file format
 
-The filename is `<tool>-<session-id>.json`. If the transcript lacks a session ID, recap uses a hash of its canonical path. Recap hashes IDs that cannot be used as filenames under its ASCII filename rules. The default directories are:
+The filename is `<tool>-<session-id>.json`. If the transcript lacks a session ID, recap uses a hash of its canonical path. Recap hashes IDs that cannot be used as filenames under its ASCII filename rules. The default directory depends on the platform.
 
 | Platform | Directory |
 | --- | --- |
@@ -41,7 +41,7 @@ A missing file starts at revision 0 with an empty list. Every successful write i
 | `moment` | `offset_ms` |
 | `period` | `offset_ms` and `end_ms` |
 
-The event's source reference stores its physical JSONL line (one-based), the part of that record it came from, the optional native IDs, and a fingerprint of the original line text. A text run uses the index of its first content block. A derived write uses the tool call's record and part with a suffix based on its path and occurrence. An inferred session start has a synthetic source with line 0. [Source field details](trace-json.md#events)
+The event's source reference stores its physical JSONL line (one-based), the part of that record it came from, the optional native IDs, and a fingerprint of the original line text. A text run uses the index of its first content block. A derived write uses the tool call's record and part with a suffix based on its path and occurrence. Codex write paths under the recorded working directory use relative paths for this suffix so a later completion can report an absolute path without breaking the anchor. An inferred session start has a synthetic source with line 0. [Source field details](trace-json.md#events)
 
 Recap first matches line, part, fingerprint, and event kind. If the record moved, recap accepts a unique match for the same part, fingerprint, and kind elsewhere. Native IDs are retained as evidence when inspecting anchors. If the source changed, went away, or cannot be identified uniquely after moving, the saved note stays in the file and exports with `orphaned: true` at its original offset. An untimed orphan has a null offset and appears at the end of the terminal timeline.
 
@@ -71,7 +71,7 @@ Use the supplied `notes_api.url` for the collection and append `/` plus the URL-
 | `PATCH /TOKEN/api/notes/:id` | `revision` and at least one of `anchor`, `text`, `tags`, or `author` | 200 |
 | `DELETE /TOKEN/api/notes/:id` | `{"revision": 2}` using the current revision | 200 |
 
-Send one of these anchor objects on add or to move a note on edit:
+Send an anchor object to add or move a note. The three kinds have these forms.
 
 ```json
 {"kind":"event","event_id":"e12"}
@@ -79,21 +79,21 @@ Send one of these anchor objects on add or to move a note on edit:
 {"kind":"period","offset_ms":113000,"end_ms":125000}
 ```
 
-Offsets are nonnegative integer milliseconds. Send `tags: []` to clear tags. Omitted or null fields on PATCH leave the saved field alone. Text and author must be nonblank strings. Render text, authors, and tags as text in the page, for example with `textContent`.
+Offsets are nonnegative integer milliseconds and every mutation supplies an integer revision. Send `tags: []` to clear tags. Omitted or null fields on PATCH leave the saved field alone. Text, authors, and individual tags must be nonblank strings. Render them as text in the page, for example with `textContent`.
 
 Every successful API request returns the complete current list as `{"schema":1,"revision":3,"tool":"codex","session_id":"example","notes":[]}`, with the applicable revision and resolved notes. Use the new revision for the next mutation. An event note response contains its stored `anchor` and, if resolved, its current top-level `event_id`.
 
-Errors return `{"error":"CODE","message":"Human-readable detail"}`. A stale write returns 409, with the current revision added:
+Errors return `{"error":"CODE","message":"Human-readable detail"}`. A stale write returns 409 and includes the current revision.
 
 ```json
-{"error":"stale_revision","message":"stale notes revision: expected 2, current 3; list notes and retry","revision":3}
+{"error":"stale_revision","message":"stale notes revision: expected 2, current 3. List notes and retry","revision":3}
 ```
 
 After a conflict, fetch the list again and reconcile the pending edit with the latest notes before retrying.
 
 | Status | Error codes |
 | --- | --- |
-| 400 | `invalid_json` for invalid JSON or unknown fields, `invalid_note` for invalid values or a missing revision |
+| 400 | `invalid_json` for invalid JSON, unknown fields, or wrong field types, `invalid_note` for invalid values or a missing revision |
 | 403 | `forbidden` for a mismatched Host or Origin |
 | 404 | `not_found` for an unknown route or missing token, `note_not_found` for an unknown note ID |
 | 405 | `method_not_allowed`, with an `Allow` header |
