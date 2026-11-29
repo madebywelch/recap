@@ -117,6 +117,34 @@ func TestClaudeContextAdditions(t *testing.T) {
 	}
 }
 
+// Attachment shapes seen in a real Claude Code session, staged with made-up values.
+func TestClaudeContextSummaries(t *testing.T) {
+	line := func(attachment string) string {
+		return `{"type":"attachment","sessionId":"staged","timestamp":"2026-09-10T15:30:00.000Z","attachment":` + attachment + `}` + "\n"
+	}
+	data := line(`{"type":"deferred_tools_record","entries":[],"toolInputCopies":[{"id":"call-a","copy":"x"},{"id":"call-b","copy":"y"}]}`) +
+		line(`{"type":"agent_listing_delta","addedTypes":["planner","reviewer"],"removedTypes":["helper"],"isInitial":false}`) +
+		line(`{"type":"prompt_snapshot","systemPrompt":["One.","Two."],"tools":[{"name":"Read"}]}`) +
+		line(`{"type":"date","date":"2026-09-10"}`)
+	trace, err := ParseTrace(strings.NewReader(data), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	context := traceEventsOf(trace, "context")
+	want := []string{"Tool inputs saved: 2", "Agent types changed: 2 added, 1 removed", "System prompt saved: 2 parts, 1 tool", "Date given: 2026-09-10"}
+	if len(context) != len(want) {
+		t.Fatalf("got %d context additions", len(context))
+	}
+	for i, summary := range want {
+		if context[i].Summary != summary || context[i].Text == "" || strings.Contains(context[i].Summary, "_") {
+			t.Errorf("context %d: got %q with text %q, want %q", i, context[i].Summary, context[i].Text, summary)
+		}
+	}
+	if !strings.Contains(context[1].Text, "Added: planner, reviewer") || context[2].Text != "One.\n\nTwo." {
+		t.Errorf("unexpected details %q, %q", context[1].Text, context[2].Text)
+	}
+}
+
 func TestResponseUsageIsCountedOnce(t *testing.T) {
 	fixture := readTraceFixture(t, "claude-fidelity", false)
 	usage := traceEventsOf(fixture, "usage")

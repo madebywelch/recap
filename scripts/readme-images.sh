@@ -8,7 +8,9 @@ images="$PWD/docs/images"
 work=$(mktemp -d)
 session="$(agent-browser session id --scope worktree --prefix recap-images)-$$"
 browser() { agent-browser --session "$session" "$@"; }
+server=
 cleanup() {
+  [ -z "$server" ] || kill "$server" 2>/dev/null || true
   browser close >/dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -52,6 +54,27 @@ browser eval 'window.scrollTo(0, document.querySelector("#pinned").getBoundingCl
 browser click '#expand-diffs'
 browser wait --fn 'document.querySelector("#events .event:not([hidden]) .diff-line.add") !== null'
 browser screenshot "$work/trace-files.png"
+
+# Notes: written with recap note, then read and selected on the served page.
+notes="$work/notes.json"
+note() { "$work/recap" note add "$demo" --notes "$notes" "$@" >/dev/null; }
+note --event e5 --author Robert "States the plan before running anything."
+note --event e11 --tag failure --author Robert $'The first run fails before any HTTP code.\nThe nil slice is the real cause, not the handler.'
+note --range 1:27-2:20 --tag fix --author Robert "The fix lands in this stretch: one edit, then a green store test."
+note --at 1:53 --author Robert "The user changes the brief here: insertion order matters."
+note --event e30 --tag review --author "Automated check" "Edit changes one line; the store test runs right after."
+"${trace[@]}" --notes "$notes" --serve >"$work/serve.txt" &
+server=$!
+until [ -s "$work/serve.txt" ]; do sleep 0.1; done
+browser set viewport 1440 900 2
+browser open "$(head -n 1 "$work/serve.txt")"
+browser wait --fn 'document.querySelectorAll("#events .note-card").length === 5'
+browser click '#notes-tab'
+browser eval 'document.querySelector("#events .note-row .note-scope button").click(); window.scrollTo(0, 0)'
+browser wait 2000
+browser screenshot "$work/trace-notes.png"
+kill "$server"
+server=
 
 # Capture stdout on a PTY so recap emits its real ANSI colors.
 (
@@ -105,6 +128,6 @@ browser set viewport 1080 680 2
 browser open "file://$work/terminal.html"
 browser screenshot "$work/trace-terminal.png"
 
-for picture in trace trace-detail-dark trace-files trace-terminal; do
+for picture in trace trace-detail-dark trace-files trace-notes trace-terminal; do
   cp "$work/$picture.png" "$images/$picture.png"
 done

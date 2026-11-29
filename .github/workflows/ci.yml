@@ -50,7 +50,7 @@ jobs:
           "$RUNNER_TEMP/recap" trace testdata/trace-long.jsonl --tz America/New_York --clock 12 --out "$RUNNER_TEMP/trace-long.html"
           "$RUNNER_TEMP/recap" trace testdata/trace-claude-fidelity.jsonl --out "$RUNNER_TEMP/trace-fidelity.html"
           "$RUNNER_TEMP/recap" trace testdata/trace-codex.jsonl --out "$RUNNER_TEMP/trace-unknown.html"
-          NODE_PATH="$PWD/desktop/node_modules" node scripts/trace-browser-test.cjs "$RUNNER_TEMP/trace.html" "$RUNNER_TEMP/trace-long.html" "$RUNNER_TEMP/trace-fidelity.html" "$RUNNER_TEMP/trace-unknown.html"
+          NODE_PATH="$PWD/desktop/node_modules" node scripts/trace-browser-test.cjs "$RUNNER_TEMP/trace.html" "$RUNNER_TEMP/trace-long.html" "$RUNNER_TEMP/trace-fidelity.html" "$RUNNER_TEMP/trace-unknown.html" "$RUNNER_TEMP/recap"
       - run: pnpm build
       - run: pnpm test
       - run: pnpm sidecar
