@@ -1,20 +1,23 @@
 recap trace · Codex · codex-example
 2026-02-11 4:42:00 AM EST · 21s · /workspace/example
 1 turn · 5 files written · 3 possible files · 1 malformed line skipped
+Run settings · Model · codex-example · Effort · high · Approval policy · on-request · Branch · topic/export · CLI version · 0.98.0
+Records in this file · 28 shown · 5 folded into events · 1 not shown (event_msg ×1)
 Tools  apply_patch ×2 · exec ×1 · exec_command ×2 · shell ×1
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
 
-    +0.000s  OTHER    fixture_extra
+    +0.000s  RECORD   Unrecognized record
     +0.000s  START    Session started
     +0.100s  CONTEXT  Model · codex-example
     +0.200s  IN       [injected] Keep test data synthetic.
     +0.300s  IN       [injected] <environment_context>
     +1.000s  IN       Update the notes export example.
+    +1.200s  TURN     Turn started
     +2.000s  THINK    The export example needs a small patch.
     +3.000s  THINK    Summary · Check the README first.
     +4.000s  THINK    Encrypted reasoning · no readable text · 5 reasoning tokens
     +5.000s  THINK    No thinking text recorded
-    +6.000s  TOOL     apply_patch · *** Add File: export.txt · 1.25s
+    +6.000s  TOOL     apply_patch · *** Add File: export.txt · 1.25s · Read 40 tokens, wrote 12 · 0.0% full
     +7.250s  WRITE    export.txt +2 −0 · recorded
     +7.250s  WRITE    README.md +1 −1 · recorded
     +7.250s  WRITE    notes.old → notes.txt +0 −0 · recorded
@@ -26,11 +29,14 @@ Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
    +12.000s  TOOL     exec · const result = await tools.exec_command({cmd: "touch reports/complete"}); · 1s
    +12.400s  TOOL     shell · touch reports/complete · 400ms
    +12.800s  WRITE    reports/complete · possible
-   +14.000s  USAGE    codex-example · 40 input, 12 output, 0 cached, 0 cache write, 0 reasoning, 52 total
-   +16.000s  USAGE    codex-example · 280 input, 42 output, 128 cached, 0 cache write, 21 reasoning, 322 total
+   +16.010s  QUOTA    Quota snapshot recorded
    +17.000s  TOOL     apply_patch · example.txt · 400ms
    +17.400s  WRITE    example.txt +2 −1 · recorded
    +18.000s  OUT      The example now shows the export command.
    +19.000s  COMPACT  Older context summarized.
    +20.000s  OUT      [example-helper] Documentation checked.
-   +21.000s  OTHER    event_msg.future_event
+   +20.100s  END      Turn ended
+   +20.400s  TURN     Turn started
+   +20.500s  SETUP    Settings changed · Approval policy · never · Effort · low
+   +21.000s  RECORD   Unrecognized record
+   +21.000s  END      Turn ended with an error

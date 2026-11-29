@@ -396,9 +396,8 @@ func TestTraceMissingTimestampsAndOrphanResults(t *testing.T) {
 	}
 }
 
-// Recent Claude Code builds also log requests, tool listings, and prompt
-// markers. They carry no conversation, so the trace leaves them out.
-func TestClaudeTraceSkipsBookkeeping(t *testing.T) {
+// Claude Code records context additions alongside internal request bookkeeping.
+func TestClaudeTraceContextAndBookkeeping(t *testing.T) {
 	input := `{"type":"user","uuid":"u1","sessionId":"s","cwd":"/w","timestamp":"2026-06-12T14:20:00Z","message":{"role":"user","content":"Run the tests."}}
 {"type":"api-request","id":"r1","sessionId":"s","timestamp":"2026-06-12T14:20:01Z","params":{"model":"m","max_tokens":1}}
 {"type":"api-request-blob","hash":"h","sessionId":"s","message":{"role":"user"}}
@@ -417,7 +416,7 @@ func TestClaudeTraceSkipsBookkeeping(t *testing.T) {
 	for _, e := range trace.Events {
 		kinds = append(kinds, e.Kind)
 	}
-	if strings.Join(kinds, ",") != "session_start,input,output" || trace.Header.MalformedLines != 0 {
+	if strings.Join(kinds, ",") != "session_start,input,settings,context,output" || trace.Header.MalformedLines != 0 {
 		t.Fatalf("bookkeeping records became events: %v", kinds)
 	}
 }

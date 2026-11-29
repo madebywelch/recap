@@ -17,7 +17,8 @@ async function test(browser, url) {
   // The chart reserves these CSS pixels for lane labels and right padding.
   async function point(ms) {
     const box = await chart.boundingBox();
-    return {x: box.x + 76 + ms / header.duration_ms * (box.width - 88), y: box.y + 107};
+    const gutter = await chart.evaluate(el => el.classList.contains("with-context") ? 88 : 76);
+    return {x: box.x + gutter + ms / header.duration_ms * (box.width - gutter - 12), y: box.y + box.height - 6};
   }
   async function drag(from, to) {
     const a = await point(from), b = await point(to);
@@ -39,7 +40,7 @@ async function test(browser, url) {
     );
     assert.ok(lines >= 1 && lines <= maxLines, "hint takes " + lines + " lines");
   }
-  const all = events.map((_, i) => i);
+  const all = events.flatMap((event, i) => event.kind === "usage" ? [] : [i]);
   const shortcuts = page.locator("#shortcuts > summary");
   const shortcutList = page.locator("#chart-shortcuts");
   await checkRows(all);
@@ -156,10 +157,10 @@ async function test(browser, url) {
 
   const endOfChart = await point(header.duration_ms);
   await page.mouse.click(endOfChart.x, endOfChart.y);
-  // The demo ends with an output and a usage record at the same time.
+  // The folded usage does not add another stop for the keyboard cursor.
   await page.keyboard.press("ArrowRight");
   const last = page.locator("#events .event.current .row-button");
-  assert.equal(await last.getAttribute("data-index"), String(events.length - 1));
+  assert.equal(await last.getAttribute("data-index"), String(all.at(-1)));
   const lastTop = (await last.boundingBox()).y;
   const pinned = await page.locator("#pinned").boundingBox();
   assert.ok(Math.abs(lastTop - pinned.y - pinned.height) <= 2, "last event also aligns beneath the headers");
@@ -224,7 +225,7 @@ async function testFiles(browser, url) {
   });
   assert.ok(files.size >= 50 && events.filter(event => event.write).length >= 150, "the long fixture is long");
   const fileEvents = file => events.flatMap((event, i) => file.writes.includes(i) || file.calls.has(event.id) ? [i] : []);
-  const all = events.map((_, i) => i);
+  const all = events.flatMap((event, i) => event.kind === "usage" ? [] : [i]);
   const rowsShown = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(
     buttons => buttons.map(button => Number(button.dataset.index))
   );
@@ -282,7 +283,8 @@ async function testFiles(browser, url) {
   const chart = page.locator("#chart");
   async function point(ms) {
     const box = await chart.boundingBox();
-    return {x: box.x + 76 + ms / header.duration_ms * (box.width - 88), y: box.y + 107};
+    const gutter = await chart.evaluate(el => el.classList.contains("with-context") ? 88 : 76);
+    return {x: box.x + gutter + ms / header.duration_ms * (box.width - gutter - 12), y: box.y + box.height - 6};
   }
   const spread = [...files.values()].find(file => file.writes.length >= 3 &&
     events[file.writes.at(-1)].offset_ms - events[file.writes[0]].offset_ms > header.duration_ms / 2);
@@ -324,12 +326,11 @@ async function testFiles(browser, url) {
   await page.goto(url);
   const target = [...files.values()].find(file => file.writes.length === 1 && events[file.writes[0]].write.certainty === "recorded");
   const tick = row(target).locator("xpath=../div[contains(@class, 'file-strip')]/span[contains(@class, 'tick')]");
-  const box = await tick.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await tick.hover();
   const write = events[target.writes[0]];
   const elapsed = await page.locator(`#events .row-button[data-index="${target.writes[0]}"] .row-times .mono`).textContent();
   assert.match(await page.locator("#file-tip").textContent(), new RegExp("^Write 1 of 1 · \\+\\d+ −\\d+\\n" + elapsed.replace(".", "\\.") + " · \\d+:\\d\\d:\\d\\d [AP]M EDT$"));
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await tick.click();
   const current = page.locator("#events .event.current .row-button");
   assert.equal(await current.getAttribute("data-index"), String(target.writes[0]));
   assert.equal(await current.getAttribute("aria-expanded"), "true");
@@ -391,13 +392,76 @@ async function testFiles(browser, url) {
   await page.close();
 }
 
+async function testFidelity(browser, url) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.id === "chart") {
+        if (text === "Context size") window.contextLabels = [text];
+        if (text.startsWith("Peak ")) window.contextLabels.push(text);
+      }
+      return fillText.call(this, text, ...args);
+    };
+  });
+  await page.goto(url);
+  const key = page.locator("#key");
+  assert.equal(await key.getAttribute("open"), null);
+  assert.match(await page.locator("#run-settings").textContent(), /claude-example.*default.*topic\/export.*2\.10\.0/);
+  await key.locator("summary").click();
+  assert.equal(await key.getByText("Hollow ticks").isVisible(), true);
+  await key.locator("summary").click();
+  assert.equal(await page.locator(".row-button .stop-mark").textContent(), "Hit the output limit");
+  const usageRows = page.locator("#events .event:not([hidden]) .kind:text-is('Token usage')");
+  assert.equal(await usageRows.count(), 0);
+  const filter = page.locator("#kind-filter");
+  await filter.selectOption({label: "Token rows"});
+  assert.equal(await usageRows.count(), 2);
+  await filter.selectOption("");
+  assert.equal(await usageRows.count(), 0);
+  const output = page.getByRole("button", {name: /Read 75k tokens \(23k from cache\), wrote 637/});
+  await output.click();
+  assert.equal(await page.getByText("50,000 input tokens saved to cache", {exact: false}).isVisible(), true);
+  const context = page.getByRole("button", {name: /7 context additions: tool list change, 2 reminders/});
+  await context.click();
+  await page.getByText("Available tools: Read, Bash, Write. Removed: LegacyLookup.", {exact: true}).waitFor({state: "visible"});
+  await page.getByText("A new model-visible addition.", {exact: true}).waitFor({state: "visible"});
+
+  await page.locator("#chart").scrollIntoViewIfNeeded();
+  const canvas = await page.locator("#chart").boundingBox();
+  await page.waitForFunction(() => window.contextLabels?.includes("Peak 75.2k"));
+  const at = ms => canvas.x + 88 + ms / 21000 * (canvas.width - 100);
+  await page.mouse.move(at(14500), canvas.y + 83);
+  assert.match(await page.locator("#chart").getAttribute("title"), /Context size · 75,000 tokens.*0:14.5/);
+  await page.mouse.move(at(10000), canvas.y + 83);
+  await page.mouse.down();
+  await page.mouse.move(at(18000), canvas.y + 83, {steps: 6});
+  await page.mouse.up();
+  await page.waitForFunction(() => window.contextLabels?.includes("Peak 75k"));
+  await page.locator("#zoom-selection").click();
+  assert.match(await page.evaluate(() => location.hash), /^#range=/);
+  const file = page.locator("#files .file-pick").filter({hasText: "notes.md"});
+  await file.click();
+  assert.equal(await page.locator("#file-chip-name").textContent(), "notes.md");
+  await page.locator("#expand-diffs").click();
+  const diff = page.locator("#events .event:not([hidden]) .diff-view");
+  assert.equal(await diff.locator(".diff-line.add code").textContent(), "+fresh example");
+  assert.equal(await diff.locator(".diff-line.remove code").textContent(), "-old example");
+  assert.equal(await page.locator("#events .event:not([hidden]) .summary").filter({hasText: "1 more file changed than was recorded"}).count(), 1);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const started = Date.now();
-  const [url, longURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
+  const [url, longURL, fidelityURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
+    if (fidelityURL) await testFidelity(browser, fidelityURL);
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {
     await browser.close();

@@ -323,3 +323,21 @@ func TestTraceVerboseDiffColor(t *testing.T) {
 		}
 	}
 }
+
+func TestTraceCLIUsageRows(t *testing.T) {
+	for _, show := range []bool{false, true} {
+		args := []string{"testdata/trace-claude-fidelity.jsonl", "--format", "text", "--verbose"}
+		if show {
+			args = append(args, "--usage-rows")
+		}
+		var out, stderr bytes.Buffer
+		if err := runTrace(args, &out, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		text := out.String()
+		if strings.Contains(text, "  USAGE  ") != show || !strings.Contains(text, "Read 75k tokens (23k from cache), wrote 637") ||
+			!strings.Contains(text, "50000 input tokens saved to cache") {
+			t.Fatalf("unexpected token display with usage rows %v: %s", show, text)
+		}
+	}
+}

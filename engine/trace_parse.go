@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,15 +11,19 @@ import (
 )
 
 type claudeTraceMessage struct {
-	ID      string          `json:"id"`
-	Model   string          `json:"model"`
-	Content json.RawMessage `json:"content"`
-	Usage   struct {
-		Input      *int64 `json:"input_tokens"`
-		Output     *int64 `json:"output_tokens"`
-		Cached     *int64 `json:"cache_read_input_tokens"`
-		CacheWrite *int64 `json:"cache_creation_input_tokens"`
-		Reasoning  *int64 `json:"reasoning_tokens"`
+	ID         string          `json:"id"`
+	Model      string          `json:"model"`
+	StopReason string          `json:"stop_reason"`
+	Content    json.RawMessage `json:"content"`
+	Usage      struct {
+		Input         *int64 `json:"input_tokens"`
+		Output        *int64 `json:"output_tokens"`
+		Cached        *int64 `json:"cache_read_input_tokens"`
+		CacheWrite    *int64 `json:"cache_creation_input_tokens"`
+		Reasoning     *int64 `json:"reasoning_tokens"`
+		OutputDetails struct {
+			Thinking *int64 `json:"thinking_tokens"`
+		} `json:"output_tokens_details"`
 	} `json:"usage"`
 }
 
@@ -62,13 +67,30 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 		}
 		e.Injected = l.Meta || l.CompactSummary || (l.UserType != "" && l.UserType != "external")
 		e.Model = m.Model
+		e.Settings = b.claudeSettings(l, e, m.Model)
 		e.Kind = "input"
 		if l.Type == "assistant" {
 			e.Kind = "output"
+			e.ThinkingDurationMS, e.ToolInputStreamMS = l.ThinkingDurationMS, l.ToolInputStreamMS
+			e.StopReason = m.StopReason
+			e.requestRef = l.RequestRef
+			if e.requestRef == "" {
+				e.requestRef = l.RequestID
+			}
+			key := m.ID
+			if key == "" {
+				key = l.RequestID
+			}
+			if key != "" {
+				e.responseKey = e.Agent + "\x00" + key
+			} else {
+				e.responseKey = "\x00line:" + strconv.Itoa(e.order)
+			}
 		}
 		if l.CompactSummary {
 			e.Kind = "compaction"
 		}
+		before := len(b.entries)
 		if s, ok := traceString(m.Content); ok {
 			b.message(e, s)
 		} else {
@@ -95,6 +117,7 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 				event := e
 				event.Source.Part = "block:" + strconv.Itoa(i)
 				event.RecordType += "." + block.Type
+				b.recordNames[block.Type] = true
 				event.Injected = false
 				switch block.Type {
 				case "thinking", "redacted_thinking":
@@ -105,8 +128,13 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 					} else if block.Thinking != "" {
 						status = "text"
 					}
+					event.ToolInputStreamMS = nil
+					if block.Tokens == nil {
+						block.Tokens = m.Usage.OutputDetails.Thinking
+					}
 					b.thinking(event, status, block.Thinking, block.Tokens)
 				case "tool_use", "server_tool_use":
+					event.ThinkingDurationMS = nil
 					call := b.tool(event, block.ID, block.Name, block.Input)
 					b.writes[call] = claudeWrites(block.Name, block.Input)
 				case "tool_result":
@@ -117,6 +145,15 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 					output := block.Content
 					if len(output) == 0 {
 						output = l.ToolUseResult
+					}
+					if d := l.PermissionDecision; d != nil {
+						decision := TracePermissionDecision{Decision: d.Decision, Source: d.Source, ReasonType: d.ReasonType}
+						if decision != (TracePermissionDecision{}) {
+							event.PermissionDecision = &decision
+						}
+					}
+					if l.SourceToolUseID == "" || l.SourceToolUseID == block.ToolUseID {
+						event.bashEdits = claudeBashEdits(l.ToolUseResult)
 					}
 					b.result(event, block.ToolUseID, output, failed)
 					if counts := claudeWriteCounts(l.ToolUseResult); counts != nil && block.ToolUseID != "" {
@@ -130,15 +167,16 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 			flush()
 		}
 		if l.Type == "assistant" {
-			key := m.ID
-			if key == "" {
-				key = l.RequestID
-			}
-			if key != "" {
-				key = e.Agent + "\x00" + key
-			}
 			t := m.Usage
-			b.tokenEvent(e, key, TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning})
+			if t.Reasoning == nil {
+				t.Reasoning = t.OutputDetails.Thinking
+			}
+			usage := TraceTokens{Input: t.Input, Output: t.Output, Cached: t.Cached, CacheWrite: t.CacheWrite, Reasoning: t.Reasoning}
+			if before == len(b.entries) && (m.StopReason != "" || usage != (TraceTokens{}) || e.requestRef != "") {
+				e.Summary = "Model response · no content recorded"
+				b.emit(e)
+			}
+			b.tokenEvent(e, e.responseKey, usage)
 		}
 	case "system":
 		e.Kind = "other"
@@ -153,8 +191,27 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 	case "summary":
 		e.Kind, e.Text = "compaction", l.Summary
 		b.emit(e)
-	case "queue-operation", "progress", "file-history-snapshot", "custom-title",
-		"api-request", "api-request-blob", "api-request-shape", "attachment", "atis-latch", "last-prompt", "tools-used":
+	case "attachment":
+		e.Settings = b.claudeSettings(l, e, "")
+		b.claudeContext(l, e)
+	case "api-request":
+		b.claudeRequest(l, e)
+	case "queue-operation":
+		e.Kind = "queue"
+		e.Text = traceDisplay(l.Content, b.Header.Redacted)
+		switch l.Operation {
+		case "enqueue":
+			e.Summary = traceContextPreview("Message queued", traceFirstLine(e.Text))
+		case "dequeue":
+			e.Summary = traceContextPreview("Message taken from queue", traceFirstLine(e.Text))
+		case "remove", "pop":
+			e.Summary = "Message removed from queue"
+		default:
+			e.Summary = traceContextPreview("Message queue updated", traceWords(l.Operation))
+		}
+		b.emit(e)
+	case "progress", "file-history-snapshot", "custom-title",
+		"api-request-blob", "api-request-shape", "atis-latch", "last-prompt", "tools-used":
 		// Bookkeeping can repeat the same tool payload many times.
 	default:
 		e.Kind = "other"
@@ -163,13 +220,35 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 }
 
 type codexTracePayload struct {
+	codexTraceSettings
+	ThreadSettings codexTraceSettings `json:"thread_settings"`
+	Effort         string             `json:"effort"`
+	CLIVersion     string             `json:"cli_version"`
+	Git            struct {
+		Branch string `json:"branch"`
+	} `json:"git"`
+	TurnID     string `json:"turn_id"`
+	RootTurnID string `json:"root_turn_id"`
+	Metadata   struct {
+		TurnID string `json:"turn_id"`
+	} `json:"internal_chat_message_metadata_passthrough"`
+	TurnStartedAt      *int64          `json:"started_at"`
+	TurnCompletedAt    *int64          `json:"completed_at"`
+	TurnDurationMS     *int64          `json:"duration_ms"`
+	FirstTokenMS       *int64          `json:"time_to_first_token_ms"`
+	AbortReason        string          `json:"reason"`
+	TerminalError      json.RawMessage `json:"error"`
+	ModelContextWindow *int64          `json:"model_context_window"`
+	RateLimits         json.RawMessage `json:"rate_limits"`
+	Tools              []struct {
+		Name string `json:"name"`
+	} `json:"tools"`
 	Type             string          `json:"type"`
 	ID               string          `json:"id"`
 	SessionID        string          `json:"session_id"`
 	ThreadID         string          `json:"thread_id"`
 	AgentID          string          `json:"agent_id"`
 	ResponseID       string          `json:"response_id"`
-	Model            string          `json:"model"`
 	Cwd              string          `json:"cwd"`
 	Timestamp        string          `json:"timestamp"`
 	Role             string          `json:"role"`
@@ -207,8 +286,9 @@ type codexTracePayload struct {
 	ThreadUsage codexTraceTokens            `json:"thread_token_usage"`
 	Usage       codexTraceTokens            `json:"usage"`
 	Info        *struct {
-		Last  codexTraceTokens `json:"last_token_usage"`
-		Total codexTraceTokens `json:"total_token_usage"`
+		ModelContextWindow *int64           `json:"model_context_window"`
+		Last               codexTraceTokens `json:"last_token_usage"`
+		Total              codexTraceTokens `json:"total_token_usage"`
 	} `json:"info"`
 }
 
@@ -251,21 +331,30 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 	} else if thread != "" && b.rootThread != "" && thread != b.rootThread {
 		e.Agent = thread
 	}
+	e.TurnID, e.RootTurnID = p.TurnID, p.RootTurnID
+	if e.TurnID == "" {
+		e.TurnID = p.Metadata.TurnID
+	}
 	e.Model = b.model
 	if p.Model != "" {
 		e.Model = p.Model
 	}
 	if p.Type != "" {
+		b.recordNames[p.Type] = true
 		e.RecordType += "." + p.Type
 	}
 	if p.ID != "" {
 		e.Source.RecordID = redact(p.ID)
 	}
 	if p.ResponseID != "" {
+		e.responseID = p.ResponseID
 		e.Source.ItemID = redact(p.ResponseID)
 	}
 	if p.CallID != "" {
 		e.Source.ItemID = redact(p.CallID)
+	}
+	if p.Item.Type != "" {
+		b.recordNames[p.Item.Type] = true
 	}
 	if p.Item.ID != "" {
 		e.Source.ItemID = redact(p.Item.ID)
@@ -295,6 +384,10 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		if t := traceTime(p.Timestamp); t != nil {
 			e.Timestamp, e.anchor = t, *t
 		}
+		values := p.codexTraceSettings.normalized(p.Effort, b.Header.Redacted)
+		values.set("cli_version", p.CLIVersion)
+		values.set("git_branch", p.Git.Branch)
+		b.observeSettings(e, values)
 		e.Kind = "session_start"
 		b.hasSessionStart = true
 		b.emit(e)
@@ -304,6 +397,8 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 			b.message(e, s)
 		}
 	case "turn_context":
+		e.Settings = p.codexTraceSettings.normalized(p.Effort, b.Header.Redacted)
+		b.observeSettings(e, e.Settings)
 		if e.Agent == "main" {
 			if p.Model != "" {
 				b.model = p.Model
@@ -318,17 +413,17 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		e.Kind, e.Text = "compaction", p.Message
 		b.emit(e)
 	case "token_usage_record":
-		if p.ThreadUsage != (codexTraceTokens{}) && p.Usage != (codexTraceTokens{}) {
-			if b.responses[e.Agent] == nil {
-				b.responses[e.Agent] = make(map[string]bool)
-			}
-			b.responses[e.Agent][p.ThreadUsage.key()] = true
-		}
+		e.ModelContextWindow = b.capacities[e.Agent]
 		key := p.ResponseID
 		if key != "" {
 			key = e.Agent + "\x00response\x00" + key
 		}
-		b.tokenEvent(e, key, p.Usage.normalized())
+		if usage := b.tokenEvent(e, key, p.Usage.normalized()); usage != nil && p.ThreadUsage != (codexTraceTokens{}) {
+			if b.responses[e.Agent] == nil {
+				b.responses[e.Agent] = make(map[string]*traceEntry)
+			}
+			b.responses[e.Agent][p.ThreadUsage.key()] = usage
+		}
 	case "response_item":
 		b.codexItem(e, p)
 	case "event_msg":
@@ -376,7 +471,21 @@ func (b *traceBuilder) codexItem(e traceEntry, p codexTracePayload) {
 		}
 	case "function_call_output", "custom_tool_call_output":
 		b.result(e, p.CallID, p.Output, codexError(p, traceDisplay(p.Output, false)))
-	case "compaction":
+	case "additional_tools":
+		e.Kind, e.ContextLabel = "context", "tool list change"
+		e.Summary = "Available tools listed"
+		if len(p.Tools) != 0 {
+			e.Summary = fmt.Sprintf("Tools listed: %d", len(p.Tools))
+			var names []string
+			for _, tool := range p.Tools {
+				if tool.Name != "" {
+					names = append(names, tool.Name)
+				}
+			}
+			e.Text = strings.Join(names, "\n")
+		}
+		b.emit(e)
+	case "compaction", "context_compaction":
 		e.Kind = "compaction"
 		b.emit(e)
 	default:
@@ -388,13 +497,22 @@ func (b *traceBuilder) codexItem(e traceEntry, p codexTracePayload) {
 func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 	switch p.Type {
 	case "token_count":
+		b.codexQuota(e, p.RateLimits)
 		if p.Info != nil {
+			if p.Info.ModelContextWindow != nil {
+				b.capacities[e.Agent] = p.Info.ModelContextWindow
+			}
+			e.ModelContextWindow = b.capacities[e.Agent]
+			e.capacityRecorded = p.Info.ModelContextWindow != nil
 			key := ""
 			if p.Info.Total != (codexTraceTokens{}) {
 				e.usageKey = p.Info.Total.key()
 				key = e.Agent + "\x00total\x00" + e.usageKey
 			}
-			b.tokenEvent(e, key, p.Info.Last.normalized())
+			if b.tokenEvent(e, key, p.Info.Last.normalized()) == nil && p.Info.ModelContextWindow != nil {
+				e.Kind, e.Summary = "turn_context", "Model context capacity recorded"
+				b.emit(e)
+			}
 		}
 	case "item_completed":
 		b.codexRuntime(e, p)
@@ -421,9 +539,25 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 		case "task_complete", "turn_complete", "turn_aborted":
 			e.Kind = "turn_end"
 		}
-		b.emit(e)
+		if p.Type == "error" {
+			e.Kind = "notice"
+		}
+		if e.Kind == "turn_start" || e.Kind == "turn_end" {
+			b.codexTurn(e, p)
+		} else {
+			b.emit(e)
+		}
+	case "thread_settings_applied":
+		settings := p.ThreadSettings.normalized("", b.Header.Redacted)
+		if model, ok := settings["model"].(string); ok && e.Agent == "main" {
+			b.model = model
+		}
+		b.observeSettings(e, settings)
+		if len(settings) != 0 {
+			b.foldRecord(e.Source.Line)
+		}
 	// User/assistant display events mirror response_item in saved rollouts.
-	case "user_message", "agent_message", "agent_reasoning", "agent_reasoning_raw_content", "thread_settings_applied":
+	case "user_message", "agent_message", "agent_reasoning", "agent_reasoning_raw_content":
 	default:
 		e.Kind = "other"
 		b.emit(e)
