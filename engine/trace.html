@@ -227,7 +227,7 @@ summary { cursor: pointer; }
 <script id="trace-data" type="application/json"><!-- TRACE_DATA --></script>
 <script>
 "use strict";
-const {header, events, clock, diffs} = JSON.parse(document.getElementById("trace-data").textContent);
+const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels} = JSON.parse(document.getElementById("trace-data").textContent);
 const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
@@ -239,6 +239,7 @@ const lanes = ["input", "output", "thinking", "tool", "write"];
 const tokenText = tokens => Object.entries(tokenLabels)
   .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
 const number = n => Number(n).toLocaleString();
+const noun = (n, word) => n === 1 ? word : word + "s";
 const offset = ms => ms == null ? "—" : "+" + (ms / 1000).toFixed(3) + "s";
 
 function element(tag, className, text) {
@@ -246,6 +247,16 @@ function element(tag, className, text) {
   if (className) node.className = className;
   if (text != null) node.textContent = text;
   return node;
+}
+
+function displayPath(path) {
+  return Object.hasOwn(relativePaths, path) ? relativePaths[path] : path;
+}
+
+function pathLabel(className, path) {
+  const label = element("span", className, displayPath(path) || "Path unavailable");
+  if (path) label.title = path;
+  return label;
 }
 
 const clockFormat = byID("clock-format");
@@ -337,13 +348,15 @@ const startedDate = header.start ? element("span", "metric-note", dateFormat.for
 if (startedDate) startedDate.dataset.clockDate = header.start;
 fact("Started", timeNode(header.start), startedDate);
 fact("Duration", duration(header.duration_ms));
-fact("Turns", number(header.turns), number(Object.values(header.tool_calls).reduce((a, b) => a + b, 0)) + " tool calls");
-fact("Files written", number(header.files_written), header.possible_files ? "+" + number(header.possible_files) + " possible" : "");
+const toolCalls = Object.values(header.tool_calls).reduce((a, b) => a + b, 0);
+fact(noun(header.turns, "Turn"), number(header.turns), number(toolCalls) + " " + noun(toolCalls, "tool call"));
+fact(noun(header.files_written, "File") + " written", number(header.files_written), header.possible_files ?
+  "+" + number(header.possible_files) + " possible " + noun(header.possible_files, "file") : "");
 fact("Tokens recorded", header.tokens.total == null ? (header.tokens.output == null ? "Unavailable" : number(header.tokens.output)) : number(header.tokens.total),
   header.tokens.total == null && header.tokens.output != null ? "output tokens" : header.tokens.reasoning != null ? number(header.tokens.reasoning) + " reasoning" : "");
 byID("tools-detail").textContent = "Tools · " + (Object.entries(header.tool_calls).map(([name, n]) => name + " ×" + number(n)).join(" · ") || "None");
 byID("tokens-detail").textContent = "Tokens · " + (tokenText(header.tokens) || "Unavailable");
-byID("parse-detail").textContent = number(header.malformed_lines) + " malformed lines skipped";
+byID("parse-detail").textContent = number(header.malformed_lines) + " malformed " + noun(header.malformed_lines, "line") + " skipped";
 
 const list = byID("events");
 const search = byID("search");
@@ -373,11 +386,14 @@ function rowFor(e, i) {
   button.dataset.index = i;
   button.setAttribute("aria-expanded", "false");
   const tags = [e.agent !== "main" ? e.agent : "", e.injected ? "injected" : ""].filter(Boolean);
-  const summary = tags.length ? "[" + tags.join(", ") + "] " + e.summary : e.summary;
+  const label = eventLabels[e.id];
+  const summary = (tags.length ? "[" + tags.join(", ") + "] " : "") + (label?.summary ?? e.summary);
+  const summaryNode = element("span", "summary" + (e.call || e.write ? " mono" : ""), summary);
+  if (label) summaryNode.title = label.paths.join("\n");
   const times = element("span", "row-times");
   times.append(element("span", "mono", offset(e.offset_ms)), timeNode(e.timestamp));
   button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
-    element("span", "summary" + (e.call || e.write ? " mono" : ""), summary), element("span", "chevron"));
+    summaryNode, element("span", "chevron"));
   button.lastChild.setAttribute("aria-hidden", "true");
   row.append(button);
   return row;
@@ -406,6 +422,8 @@ function applyFilters() {
       if (!searchText.has(i)) {
         const {call, write, tokens, ...fields} = e;
         const values = [labels[e.kind], ...Object.values(fields)];
+        const label = eventLabels[e.id];
+        if (label) values.push(label.summary, label.paths.join("\n"));
         for (const nested of [call, write, tokens]) if (nested) values.push(...Object.values(nested));
         searchText.set(i, values.join("\n").toLowerCase());
       }
@@ -461,7 +479,7 @@ function disclosure(label, className, open, fill) {
 
 function diffLabel(diff, prefix) {
   const label = element("span", "", prefix);
-  label.append(element("span", "diff-path", diff.path || "Path unavailable"));
+  label.append(pathLabel("diff-path", diff.path));
   const counts = element("span", "diff-counts");
   if (diff.added != null) counts.append(element("span", "add", "+" + diff.added));
   if (diff.removed != null) counts.append(element("span", "remove", " −" + diff.removed));
@@ -476,7 +494,7 @@ function renderDiff(container, diff) {
 
   const view = element("div", "diff-view");
   view.tabIndex = 0;
-  view.setAttribute("aria-label", "Diff for " + (diff.path || "file"));
+  view.setAttribute("aria-label", "Diff for " + (displayPath(diff.path) || "file"));
   const lines = element("div", "diff-lines");
   const numbered = diff.lines.some(line => line.old != null || line.new != null);
   function appendLines(start, end) {
@@ -640,7 +658,7 @@ list.addEventListener("scroll", () => {
 const files = new Map();
 events.forEach((e, i) => {
   if (!e.write) return;
-  const path = e.write.path || "Path unavailable";
+  const path = e.write.path || "";
   if (!files.has(path)) files.set(path, []);
   files.get(path).push(i);
 });
@@ -648,7 +666,7 @@ byID("files-count").textContent = number(files.size);
 const filePanel = byID("files");
 if (files.size === 0) filePanel.append(element("p", "empty", "No file writes found."));
 for (const [path, indices] of files) {
-  filePanel.append(disclosure(element("span", "path", path), "file", false, file => {
+  filePanel.append(disclosure(pathLabel("path", path), "file", false, file => {
     for (const i of indices) {
       const e = events[i];
       const label = element("span", "", offset(e.offset_ms) + " · ");
@@ -784,7 +802,9 @@ function markAt(event) {
 function updateChartHover(index) {
   hovered = index;
   const e = events[index];
-  chart.title = e ? labels[e.kind] + " · " + offset(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + e.summary : "";
+  const label = e && eventLabels[e.id];
+  chart.title = e ? labels[e.kind] + " · " + offset(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + (label?.summary ?? e.summary) : "";
+  if (label && label.summary !== e.summary) chart.title += "\n" + label.paths.join("\n");
 }
 chart.addEventListener("pointerleave", () => updateChartHover(undefined));
 

@@ -446,3 +446,76 @@ func TestTraceDiffEvidence(t *testing.T) {
 		t.Fatalf("recorded deletion diff = %+v, want %+v", diff.Lines, want)
 	}
 }
+
+func TestTraceRelativePath(t *testing.T) {
+	for _, c := range []struct{ name, cwd, path, want string }{
+		{"inside", "/home/dev/field-notes", "/home/dev/field-notes/internal/list.go", "internal/list.go"},
+		{"outside", "/home/dev/field-notes", "/tmp/tests.log", "/tmp/tests.log"},
+		{"sibling", "/home/dev/field-notes", "/home/dev/field-notes-old/x.go", "/home/dev/field-notes-old/x.go"},
+		{"no cwd", "", "/home/dev/field-notes/x.go", "/home/dev/field-notes/x.go"},
+		{"no path", "/home/dev/field-notes", "", ""},
+		{"equal", "/home/dev/field-notes/", "/home/dev/field-notes", "."},
+		{"trailing slash", "/home/dev/field-notes/", "/home/dev/field-notes/internal/", "internal"},
+		{"relative", "/home/dev/field-notes", "./internal/list.go", "./internal/list.go"},
+		{"relative cwd", "field-notes", "/field-notes/x.go", "/field-notes/x.go"},
+		{"parent traversal", "/home/dev/field-notes", "/home/dev/field-notes/../x.go", "/home/dev/field-notes/../x.go"},
+		{"POSIX case", "/home/dev/field-notes", "/home/dev/Field-Notes/x.go", "/home/dev/Field-Notes/x.go"},
+		{"root", "/", "/home/dev/field-notes", "home/dev/field-notes"},
+		{"Windows drive", `C:\Dev\Notes\`, `c:\dev\notes\src\list.go`, `src\list.go`},
+		{"Windows forward slash", `C:\Dev\Notes`, "c:/dev/notes/src/list.go", "src/list.go"},
+		{"Windows sibling", `C:\Dev\Notes`, `C:\Dev\Notes-old\x.go`, `C:\Dev\Notes-old\x.go`},
+		{"Windows other drive", `C:\Dev\Notes`, `D:\Dev\Notes\x.go`, `D:\Dev\Notes\x.go`},
+		{"Windows share", `\\server\share\Notes`, `\\SERVER\share\Notes\src\x.go`, `src\x.go`},
+		{"Windows other share", `\\server\share`, `\\server\share-old\x.go`, `\\server\share-old\x.go`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := traceRelativePath(c.cwd, c.path); got != c.want {
+				t.Errorf("traceRelativePath(%q, %q) = %q, want %q", c.cwd, c.path, got, c.want)
+			}
+		})
+	}
+}
+
+func TestTraceDisplayToolPaths(t *testing.T) {
+	const cwd = "/home/dev/field-notes"
+	const file = cwd + "/src/main.go"
+	for _, c := range []struct{ name, input, summary string }{
+		{"Read", `{"file_path":"` + file + `"}`, "Read · src/main.go"},
+		{"Edit", `{"file_path":"` + file + `"}`, "Edit · src/main.go"},
+		{"Write", `{"file_path":"` + file + `"}`, "Write · src/main.go"},
+		{"read_file", `{"path":"` + file + `"}`, "read_file · src/main.go"},
+		{"apply_patch", "*** Begin Patch\n*** Update File: " + file + "\n@@\n-old\n+new\n*** End Patch", "apply_patch · *** Update File: src/main.go"},
+		{"apply_patch", `{"` + file + `":{"type":"update"}}`, "apply_patch · src/main.go"},
+		{"exec_command", `{"cmd":"cat ` + file + `","path":"` + file + `"}`, "exec_command · cat " + file},
+	} {
+		e := TraceEvent{Kind: "tool", Call: &TraceCall{Name: c.name, Input: c.input}}
+		e.Summary = traceSummary(e)
+		label := traceDisplayLabel(e, cwd)
+		if label.Summary != c.summary || (c.name != "exec_command" && !reflect.DeepEqual(label.Paths, []string{file})) {
+			t.Errorf("%s label = %+v, want summary %q", c.name, label, c.summary)
+		}
+		if got := traceDisplayLabel(e, "").Summary; got != e.Summary {
+			t.Errorf("label without cwd changed from %q to %q", e.Summary, got)
+		}
+	}
+}
+
+func TestTraceTextHeaderCounts(t *testing.T) {
+	for _, c := range []struct {
+		count int
+		want  string
+	}{
+		{0, "0 turns · 0 files written · 0 possible files · 0 malformed lines skipped"},
+		{1, "1 turn · 1 file written · 1 possible file · 1 malformed line skipped"},
+		{2, "2 turns · 2 files written · 2 possible files · 2 malformed lines skipped"},
+	} {
+		trace := Trace{Header: TraceHeader{Turns: c.count, FilesWritten: c.count, PossibleFiles: c.count, MalformedLines: c.count}}
+		var out bytes.Buffer
+		if err := WriteTraceText(&out, trace, false, false); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Split(out.String(), "\n")[2]; got != c.want {
+			t.Errorf("header = %q, want %q", got, c.want)
+		}
+	}
+}

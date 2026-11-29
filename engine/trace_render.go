@@ -23,11 +23,26 @@ func WriteTraceHTML(w io.Writer, trace Trace) error {
 
 // WriteHTML writes a timeline with the selected display clock.
 func (c TraceClock) WriteHTML(w io.Writer, trace Trace) error {
+	// Attach display labels without replacing transcript paths or summaries.
+	paths := make(map[string]string)
+	labels := make(map[string]traceEventLabel)
+	for _, e := range trace.Events {
+		if e.Write != nil {
+			if short := traceRelativePath(trace.Header.Cwd, e.Write.Path); short != e.Write.Path {
+				paths[e.Write.Path] = short
+			}
+		}
+		if label := traceDisplayLabel(e, trace.Header.Cwd); len(label.Paths) != 0 {
+			labels[e.ID] = label
+		}
+	}
 	data, err := json.Marshal(struct {
 		Trace
-		Clock traceClockData       `json:"clock"`
-		Diffs map[string]traceDiff `json:"diffs"`
-	}{trace, c.withDefaults().pageClock(trace), traceDiffs(trace)})
+		Clock  traceClockData             `json:"clock"`
+		Diffs  map[string]traceDiff       `json:"diffs"`
+		Paths  map[string]string          `json:"paths"`
+		Labels map[string]traceEventLabel `json:"event_labels"`
+	}{trace, c.withDefaults().pageClock(trace), traceDiffs(trace), paths, labels})
 	if err != nil {
 		return err
 	}
@@ -40,6 +55,36 @@ func (c TraceClock) WriteHTML(w io.Writer, trace Trace) error {
 }
 
 func traceSummary(e TraceEvent) string {
+	return traceSummaryWithPaths(e, nil)
+}
+
+type traceEventLabel struct {
+	Summary string   `json:"summary"`
+	Paths   []string `json:"paths"`
+}
+
+func traceDisplayLabel(e TraceEvent, cwd string) traceEventLabel {
+	label := traceEventLabel{Summary: e.Summary}
+	if e.Call == nil && e.Write == nil {
+		return label
+	}
+	if e.Call != nil && (e.Call.Name == "Bash" || codexShellTool(e.Call.Name)) {
+		return label
+	}
+	changed := false
+	summary := traceSummaryWithPaths(e, func(file string) string {
+		label.Paths = append(label.Paths, file)
+		short := traceRelativePath(cwd, file)
+		changed = changed || short != file
+		return short
+	})
+	if changed {
+		label.Summary = summary
+	}
+	return label
+}
+
+func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	switch e.Kind {
 	case "session_start":
 		return "Session started"
@@ -75,7 +120,7 @@ func traceSummary(e TraceEvent) string {
 		}
 	case "tool":
 		call := e.Call
-		key := traceToolKey(call.Input)
+		key := traceToolKey(call, showPath)
 		s := call.Name
 		if key != "" {
 			s += " · " + key
@@ -92,9 +137,15 @@ func traceSummary(e TraceEvent) string {
 		s := w.Path
 		if s == "" {
 			s = "Path unavailable"
+		} else if showPath != nil {
+			s = showPath(s)
 		}
 		if w.FromPath != "" {
-			s = w.FromPath + " → " + s
+			from := w.FromPath
+			if showPath != nil {
+				from = showPath(from)
+			}
+			s = from + " → " + s
 		}
 		for _, side := range []struct {
 			sign string
@@ -118,10 +169,16 @@ func traceSummary(e TraceEvent) string {
 	return e.RecordType
 }
 
-func traceToolKey(input string) string {
+func traceToolKey(call *TraceCall, showPath func(string) string) string {
+	input := call.Input
 	var args map[string]json.RawMessage
 	if json.Unmarshal([]byte(input), &args) == nil {
 		for _, key := range []string{"command", "cmd", "file_path", "notebook_path", "path", "pattern", "query", "url", "description"} {
+			if showPath != nil && (key == "file_path" || key == "notebook_path" || key == "path") {
+				if file, ok := traceString(args[key]); ok && file != "" {
+					return traceFirstLine(showPath(file))
+				}
+			}
 			if s := traceCommand(args[key]); s != "" {
 				return traceFirstLine(s)
 			}
@@ -132,6 +189,11 @@ func traceToolKey(input string) string {
 				keys = append(keys, key)
 			}
 			sort.Strings(keys)
+			if showPath != nil && call.Name == "apply_patch" {
+				for i, file := range keys {
+					keys[i] = showPath(file)
+				}
+			}
 			return strings.Join(keys, ", ")
 		}
 	}
@@ -142,6 +204,14 @@ func traceToolKey(input string) string {
 	}
 	if strings.HasPrefix(input, "*** Begin Patch\n") {
 		input = strings.TrimPrefix(input, "*** Begin Patch\n")
+	}
+	if showPath != nil && call.Name == "apply_patch" {
+		line, _, _ := strings.Cut(input, "\n")
+		for _, prefix := range []string{"*** Add File: ", "*** Update File: ", "*** Delete File: "} {
+			if file, ok := strings.CutPrefix(line, prefix); ok && file != "" {
+				return traceFirstLine(prefix + showPath(file))
+			}
+		}
 	}
 	return traceFirstLine(input)
 }
@@ -235,7 +305,9 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 	}
 	fmt.Fprintf(out, "recap trace · %s · %s\n", prompt, traceTerminal(models))
 	fmt.Fprintf(out, "%s · %s · %s\n", traceTerminal(start), traceDuration(h.DurationMS), traceTerminal(cwd))
-	fmt.Fprintf(out, "%d turns · %d files written · %d possible files · %d malformed lines skipped\n", h.Turns, h.FilesWritten, h.PossibleFiles, h.MalformedLines)
+	fmt.Fprintf(out, "%d %s · %d %s written · %d possible %s · %d malformed %s skipped\n",
+		h.Turns, traceNoun(h.Turns, "turn"), h.FilesWritten, traceNoun(h.FilesWritten, "file"),
+		h.PossibleFiles, traceNoun(h.PossibleFiles, "file"), h.MalformedLines, traceNoun(h.MalformedLines, "line"))
 	names := make([]string, 0, len(h.ToolCalls))
 	for name := range h.ToolCalls {
 		names = append(names, name)
@@ -271,7 +343,8 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 		if verbose {
 			when = traceTerminal(clock.wallTime(e.Timestamp, false)) + "  "
 		}
-		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, traceTerminalSummary(tags+e.Summary))
+		summary := traceDisplayLabel(e, h.Cwd).Summary
+		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, traceTerminalSummary(tags+summary))
 		if verbose {
 			if e.Text != "" {
 				traceTextBody(out, "", e.Text)
@@ -297,6 +370,13 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 		}
 	}
 	return out.Flush()
+}
+
+func traceNoun(count int, noun string) string {
+	if count == 1 {
+		return noun
+	}
+	return noun + "s"
 }
 
 func traceTextBody(w io.Writer, label, text string) {

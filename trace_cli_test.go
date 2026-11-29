@@ -29,6 +29,76 @@ func TestTraceCLIJSONGolden(t *testing.T) {
 	}
 }
 
+func TestTraceCLIPaths(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
+	const transcript = "testdata/trace-demo.jsonl"
+	const cwd = "/home/dev/field-notes"
+	const short = "internal/store/list.go"
+	const full = cwd + "/" + short
+	const outside = "/tmp/field-notes-tests.log"
+	var out, stderr bytes.Buffer
+	if err := runTrace([]string{transcript, "--format", "json"}, &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	var trace engine.Trace
+	if err := json.Unmarshal(out.Bytes(), &trace); err != nil {
+		t.Fatal(err)
+	}
+	var edit, write engine.TraceEvent
+	for _, e := range trace.Events {
+		if e.Call != nil && e.Call.Name == "Edit" && strings.Contains(e.Call.Input, full) {
+			edit = e
+		}
+		if e.Write != nil && e.Write.Path == full {
+			write = e
+		}
+	}
+	if trace.Header.Cwd != cwd || !strings.Contains(edit.Summary, full) || !strings.Contains(write.Summary, full) {
+		t.Fatal("JSON did not retain the full paths")
+	}
+
+	out.Reset()
+	if err := runTrace([]string{transcript, "--format", "text"}, &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); strings.Contains(got, full) || !strings.Contains(got, "Edit · "+short) ||
+		!strings.Contains(got, short+" +1 −1 · recorded") || !strings.Contains(got, outside+" · possible") {
+		t.Fatal("text did not display paths relative to the working directory")
+	}
+
+	out.Reset()
+	target := filepath.Join(t.TempDir(), "trace.html")
+	if err := runTrace([]string{transcript, "--out", target}, &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	page, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, data, _ := strings.Cut(string(page), `<script id="trace-data" type="application/json">`)
+	data, _, _ = strings.Cut(data, "</script>")
+	var embedded struct {
+		Paths  map[string]string
+		Labels map[string]struct {
+			Summary string
+			Paths   []string
+		} `json:"event_labels"`
+	}
+	if err := json.Unmarshal([]byte(data), &embedded); err != nil {
+		t.Fatal(err)
+	}
+	if embedded.Paths[full] != short || embedded.Paths[outside] != "" {
+		t.Fatalf("unexpected path labels: %v", embedded.Paths)
+	}
+	for _, e := range []engine.TraceEvent{edit, write} {
+		label := embedded.Labels[e.ID]
+		if !strings.Contains(label.Summary, short) || strings.Contains(label.Summary, full) ||
+			len(label.Paths) != 1 || label.Paths[0] != full {
+			t.Errorf("unexpected HTML label for %s: %+v", e.ID, label)
+		}
+	}
+}
+
 func TestTraceCLITextAndHTML(t *testing.T) {
 	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
 	path := "testdata/trace-codex.jsonl"
