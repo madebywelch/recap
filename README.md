@@ -59,6 +59,22 @@ Scroll the page to explore the events. The timeline and filters stay at the top.
 - Use **+**, **−**, **Zoom to selection**, or **Reset** to change the view. Ctrl or Cmd plus wheel zooms around the pointer. Pan a zoomed timeline with Shift+drag, Shift+wheel, or horizontal trackpad scrolling. Vertical scrolling still moves the page.
 - With the chart focused, use Left or Right Arrow to step between events, Shift+Left or Shift+Right to extend a range from the cursor, and Enter to zoom to that range.
 
+### Annotate a session
+
+Add notes to an event, a moment, or a time range. Recap saves them separately and never changes the session file. Find event IDs with `recap trace session.jsonl --format json`.
+
+```sh
+recap note add session.jsonl --event e12 --tag review "Check this tool result"
+recap note add session.jsonl --at 1:53.5 "The approach changes here"
+recap note add session.jsonl --range 113s-2:05 "Review this interval"
+recap note list session.jsonl
+recap note edit session.jsonl NOTE_ID "Updated note"
+recap note rm session.jsonl NOTE_ID
+recap trace session.jsonl --serve
+```
+
+`--serve` prints a private loopback URL for the trace and its notes API. Notes show in terminal and JSON traces. [Storage, command options, and the served API](docs/trace-notes.md)
+
 ## What the transcript can show
 
 - **Codex thinking.** Codex can save encrypted reasoning, a readable summary, or readable reasoning text. For an encrypted-only block, the trace shows when it happened if there is a timestamp. Reasoning token counts appear when the transcript reports them. Full text is unavailable for encrypted blocks.
@@ -86,7 +102,7 @@ We want to add checks that evaluate a session and a shared timeline for several 
 
 ## Privacy
 
-`recap trace` makes no network calls and calls no model. It reads the local transcript and produces the requested output locally.
+`recap trace` reads the transcript locally and calls no model. Static exports use no network. `--serve` listens only on `127.0.0.1`.
 
 The daily brief sends selected, redacted excerpts to your chosen inference CLI (`claude`, `codex`, or `pi`), which uses its normal API under your account. The Markdown archive stays on disk. Use `recap --raw` to inspect the selected excerpts locally without inference.
 

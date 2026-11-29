@@ -1,0 +1,55 @@
+  "notes": [
+    {
+      "id": "note-event",
+      "anchor": {
+        "kind": "event",
+        "offset_ms": 300,
+        "source": {
+          "line": 5,
+          "part": "block:0",
+          "fingerprint": "7804f9a15af872a7d9616fc23537a704"
+        },
+        "event_kind": "input"
+      },
+      "text": "Follow this input",
+      "tags": [
+        "review"
+      ],
+      "author": "Robert",
+      "created_at": "2026-03-01T10:00:00Z",
+      "updated_at": "2026-03-01T10:00:00Z",
+      "event_id": "e5",
+      "offset_ms": 300
+    },
+    {
+      "id": "note-moment",
+      "anchor": {
+        "kind": "moment",
+        "offset_ms": 150
+      },
+      "text": "A moment before the question",
+      "author": "Robert",
+      "created_at": "2026-03-01T10:00:00Z",
+      "updated_at": "2026-03-01T10:00:00Z",
+      "offset_ms": 150
+    },
+    {
+      "id": "note-orphan",
+      "anchor": {
+        "kind": "event",
+        "offset_ms": 900,
+        "source": {
+          "line": 160,
+          "part": "block:0",
+          "fingerprint": "7804f9a15af872a7d9616fc23537a705"
+        },
+        "event_kind": "input"
+      },
+      "text": "A missing event",
+      "author": "Robert",
+      "created_at": "2026-03-01T10:00:00Z",
+      "updated_at": "2026-03-01T10:00:00Z",
+      "orphaned": true,
+      "offset_ms": 900
+    }
+  ]

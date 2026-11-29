@@ -1,6 +1,6 @@
 # Trace JSON schema, version 1
 
-`recap trace <session.jsonl> --format json` writes one JSON object to stdout. Its top-level fields are `schema` (the integer `1`), `header`, and `events` (an array). The same object backs the HTML timeline.
+`recap trace <session.jsonl> --format json` writes one JSON object to stdout. Its top-level fields are `schema` (the integer `1`), `header`, and `events` (an array). When present, session annotations appear in a top-level `notes` array. The trace object also backs the HTML timeline.
 
 Field names are stable within this schema version. Readers should tolerate additional fields and event kinds.
 
@@ -24,6 +24,8 @@ Display clock and time zone settings affect HTML and text only. JSON stays at sc
 ## Events
 
 Events are sorted by timestamp, then transcript order. Events with missing timestamps stay anchored to the preceding timestamped record for ordering. Each event has an `id` unique within the export, a `kind`, UTC `timestamp`, `offset_ms` from the start, an `agent`, the source `record_type`, and a one-line `summary`. Missing times are `null`. IDs such as `e12` identify events within one export. The agent is `main`, a recorded agent or thread ID, or `sidechain` when Claude Code marks a sidechain without an identifiable agent.
+
+Each event also has a `source` object. Its `line` is the one-based physical JSONL line. Its `part` identifies the event within that line, such as `block:0` for the first content block or `usage` for usage from the same record. A derived write uses the source of its tool call. Optional `record_id` and `item_id` carry native identifiers such as a Claude Code record UUID or a Codex call ID, with secret patterns masked. The `fingerprint` is the first 128 bits of SHA-256 of the original line text with surrounding whitespace removed, in hex. An inferred session start has `line: 0` and `part: "inferred_start"`.
 
 | Kind | Additional fields |
 | --- | --- |
@@ -50,3 +52,7 @@ Events are sorted by timestamp, then transcript order. Events with missing times
 `tokens` can contain `input`, `output`, `cached`, `cache_write`, `reasoning`, and `total`. Absent counts are omitted, and a reported zero is retained. The values follow the source's accounting rules. For example, cached input can be included in the provider's input count. Adding the fields together is not a way to calculate a total.
 
 Claude Code records usage on assistant messages. Repeated usage on blocks with the same message ID is counted once. Readable or redacted thinking blocks can be present, while ordinary Claude Code usage has no separate reasoning-token count. Codex can save readable reasoning, a summary, an encrypted block, or an empty block. Codex model-usage records can report reasoning tokens even when the thinking text is unavailable. Per-response usage takes precedence over mirrored `token_count` records, and repeated cumulative snapshots are counted once.
+
+## Notes
+
+Each note includes its saved anchor and a top-level `offset_ms` for display. A resolved event note has an `event_id` from this export and uses the event's current offset. An unresolved event note has `orphaned: true` and uses its saved offset. Moment and period notes use the saved offset. The notes array is omitted from JSON exports with no notes. [Notes fields and anchor rules](trace-notes.md)

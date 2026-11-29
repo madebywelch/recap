@@ -3,6 +3,8 @@ package engine
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,9 +17,11 @@ import (
 
 // Trace is the versioned timeline of one transcript. See docs/trace-json.md.
 type Trace struct {
-	Schema int          `json:"schema"`
-	Header TraceHeader  `json:"header"`
-	Events []TraceEvent `json:"events"`
+	Schema    int                 `json:"schema"`
+	Header    TraceHeader         `json:"header"`
+	Events    []TraceEvent        `json:"events"`
+	Notes     []ResolvedTraceNote `json:"notes,omitempty"`
+	sessionID string
 }
 
 type TraceHeader struct {
@@ -38,6 +42,7 @@ type TraceHeader struct {
 
 type TraceEvent struct {
 	ID         string       `json:"id"`
+	Source     TraceSource  `json:"source"`
 	Kind       string       `json:"kind"`
 	Timestamp  *time.Time   `json:"timestamp"`
 	OffsetMS   *int64       `json:"offset_ms"`
@@ -51,6 +56,20 @@ type TraceEvent struct {
 	Tokens     *TraceTokens `json:"tokens,omitempty"`
 	Call       *TraceCall   `json:"call,omitempty"`
 	Write      *TraceWrite  `json:"write,omitempty"`
+}
+
+// TraceSource identifies a part of the original record independently of export order.
+type TraceSource struct {
+	Line        int    `json:"line"`
+	Part        string `json:"part"`
+	RecordID    string `json:"record_id,omitempty"`
+	ItemID      string `json:"item_id,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+func traceFingerprint(data []byte) string {
+	hash := sha256.Sum256(data)
+	return hex.EncodeToString(hash[:16])
 }
 
 type TraceTokens struct {
@@ -91,6 +110,7 @@ type traceEntry struct {
 	TraceEvent
 	order      int
 	anchor     time.Time
+	cwd        string
 	sourceCall *traceEntry
 	usageKey   string
 }
@@ -115,6 +135,7 @@ type traceBuilder struct {
 	writes           map[*traceEntry][]TraceWrite
 	usage            map[string]*traceEntry
 	model            string
+	cwd              string
 	rootThread       string
 	agentByRecord    map[string]string
 	completions      map[string]traceCompletion
@@ -158,6 +179,7 @@ func (b *traceBuilder) tokenEvent(event traceEntry, key string, tokens TraceToke
 		return
 	}
 	event.Kind, event.Tokens = "usage", &tokens
+	event.Source.Part = "usage"
 	if key != "" {
 		if earlier := b.usage[key]; earlier != nil {
 			earlier.Tokens = &tokens
@@ -202,21 +224,24 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 	var pending []traceLine
 	for order := 1; ; order++ {
 		raw, err := reader.ReadBytes('\n')
-		if len(bytes.TrimSpace(raw)) != 0 {
+		if raw = bytes.TrimSpace(raw); len(raw) != 0 {
 			var line traceLine
 			if json.Unmarshal(raw, &line) != nil || line.Type == "" {
 				b.Header.MalformedLines++
-			} else if b.Header.Tool != "" {
-				b.parseLine(line, order)
 			} else {
-				line.order = order
-				pending = append(pending, line)
-				b.Header.Tool = line.source()
+				line.fingerprint = traceFingerprint(raw)
 				if b.Header.Tool != "" {
-					for _, saved := range pending {
-						b.parseLine(saved, saved.order)
+					b.parseLine(line, order)
+				} else {
+					line.order = order
+					pending = append(pending, line)
+					b.Header.Tool = line.source()
+					if b.Header.Tool != "" {
+						for _, saved := range pending {
+							b.parseLine(saved, saved.order)
+						}
+						pending = nil
 					}
-					pending = nil
 				}
 			}
 		}
@@ -235,6 +260,7 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 
 type traceLine struct {
 	order          int
+	fingerprint    string
 	Type           string          `json:"type"`
 	Timestamp      string          `json:"timestamp"`
 	Payload        json.RawMessage `json:"payload"`
@@ -281,8 +307,9 @@ func (b *traceBuilder) parseLine(line traceLine, order int) {
 		b.last = *t
 	}
 	event := traceEntry{
-		TraceEvent: TraceEvent{Timestamp: t, RecordType: line.Type, Agent: "main"},
-		order:      order, anchor: b.last,
+		TraceEvent: TraceEvent{Timestamp: t, RecordType: line.Type, Agent: "main",
+			Source: TraceSource{Line: order, Part: "record", RecordID: redact(line.UUID), Fingerprint: line.fingerprint}},
+		order: order, anchor: b.last,
 	}
 	if b.Header.Tool == "claude" {
 		b.claude(line, event)
@@ -300,6 +327,7 @@ func (b *traceBuilder) finish() Trace {
 		}
 		b.emit(traceEntry{TraceEvent: TraceEvent{
 			Kind: "session_start", Timestamp: start, RecordType: "inferred", Agent: "main",
+			Source: TraceSource{Part: "inferred_start"},
 		}, anchor: b.start})
 	}
 	entries := b.entries[:0]
@@ -358,6 +386,7 @@ func (b *traceBuilder) finish() Trace {
 		b.Events = append(b.Events, e.TraceEvent)
 	}
 	b.Header.FilesWritten, b.Header.PossibleFiles = len(files), len(possible)
+	b.sessionID = b.Header.SessionID
 	if b.Header.Redacted {
 		b.Header.Cwd, b.Header.SessionID = redact(b.Header.Cwd), redact(b.Header.SessionID)
 	}
@@ -429,6 +458,7 @@ func (b *traceBuilder) pairTools() {
 		if complete && completion.result.event.Timestamp != nil {
 			when = &completion.result.event
 		}
+		writePositions := make(map[string]int)
 		for _, write := range writes {
 			if write.Certainty == "recorded" && call.Error != nil && *call.Error {
 				continue
@@ -437,8 +467,13 @@ func (b *traceBuilder) pairTools() {
 				completion.lineCounts(&write)
 			}
 			write.CallID, write.Tool = call.ID, call.Name
+			source := event.Source
+			path := strings.TrimPrefix(traceRelativePath(event.cwd, write.Path), "./")
+			position := writePositions[path]
+			writePositions[path]++
+			source.Part += fmt.Sprintf("/write:%s:%d", traceFingerprint([]byte(path)), position)
 			b.emit(traceEntry{TraceEvent: TraceEvent{
-				Kind: "write", Timestamp: when.Timestamp, Agent: event.Agent,
+				Kind: "write", Source: source, Timestamp: when.Timestamp, Agent: event.Agent,
 				RecordType: event.RecordType, Write: &write,
 			}, order: when.order, anchor: when.anchor, sourceCall: event})
 		}

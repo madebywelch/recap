@@ -20,6 +20,9 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	tool := flags.String("tool", "", "source with --latest: claude or codex (default both)")
 	format := flags.String("format", "html", "output format: html, text or json")
 	out := flags.String("out", "", "HTML output path (default <session>.trace.html)")
+	notes := flags.String("notes", "", "session notes file (overrides RECAP_NOTES_DIR)")
+	serve := flags.Bool("serve", false, "serve the HTML trace on 127.0.0.1 with a notes API")
+	port := flags.Int("port", 0, "listen port with --serve (default a free port)")
 	noRedact := flags.Bool("no-redact", false, "retain transcript secrets")
 	verbose := flags.Bool("verbose", false, "include event times and full event bodies in text output")
 	zone := flags.String("tz", "America/New_York", "time zone: IANA name, utc or local (overrides RECAP_TZ)")
@@ -50,6 +53,15 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 
 	chosen := make(map[string]bool)
 	flags.Visit(func(f *flag.Flag) { chosen[f.Name] = true })
+	if *serve && (*format != "html" || chosen["out"]) {
+		return fmt.Errorf("--serve requires HTML output and cannot be combined with --out")
+	}
+	if chosen["port"] && !*serve {
+		return fmt.Errorf("--port requires --serve")
+	}
+	if *port < 0 || *port > 65535 {
+		return fmt.Errorf("--port must be between 0 and 65535")
+	}
 	if value, ok := os.LookupEnv("RECAP_TZ"); ok && !chosen["tz"] {
 		*zone = value
 	}
@@ -61,36 +73,33 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 
-	var path string
-	if *latest {
-		var err error
-		path, err = engine.LatestTracePath(*tool)
-		if err != nil {
-			return err
-		}
-	} else {
-		path = paths[0]
-	}
-	f, err := os.Open(path)
+	f, trace, err := openTraceSession(paths, *latest, *tool, *noRedact)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	trace, err := engine.ParseTrace(f, *noRedact)
+	store, err := engine.NewTraceNotesStore(f.Name(), trace, *notes)
 	if err != nil {
 		return err
 	}
+	doc, err := store.Read()
+	if err != nil {
+		return err
+	}
+	if *serve {
+		return serveTrace(stdout, *port, display, trace, store)
+	}
+	trace.Notes = trace.ResolveNotes(doc.Notes)
 	switch *format {
 	case "json":
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		return enc.Encode(trace)
 	case "text":
-		file, terminal := stdout.(*os.File)
-		return display.WriteText(stdout, trace, *verbose, traceTextColor(terminal && traceIsTerminal(file)))
+		return display.WriteText(stdout, trace, *verbose, traceWriterColor(stdout))
 	}
 	if *out == "" {
-		base := filepath.Base(path)
+		base := filepath.Base(f.Name())
 		*out = strings.TrimSuffix(base, filepath.Ext(base)) + ".trace.html"
 	}
 	if err := writeTraceFile(*out, f, trace, display); err != nil {
@@ -100,9 +109,37 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	return err
 }
 
+func openTraceSession(paths []string, latest bool, tool string, noRedact bool) (*os.File, engine.Trace, error) {
+	var path string
+	if latest {
+		var err error
+		path, err = engine.LatestTracePath(tool)
+		if err != nil {
+			return nil, engine.Trace{}, err
+		}
+	} else {
+		path = paths[0]
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, engine.Trace{}, err
+	}
+	trace, err := engine.ParseTrace(f, noRedact)
+	if err != nil {
+		f.Close()
+		return nil, engine.Trace{}, err
+	}
+	return f, trace, nil
+}
+
 func traceTextColor(terminal bool) bool {
 	_, noColor := os.LookupEnv("NO_COLOR")
 	return terminal && !noColor
+}
+
+func traceWriterColor(w io.Writer) bool {
+	file, terminal := w.(*os.File)
+	return traceTextColor(terminal && traceIsTerminal(file))
 }
 
 // The standard flag parser stops at the first positional argument. Keep the

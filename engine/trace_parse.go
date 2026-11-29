@@ -75,24 +75,25 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 			var rawBlocks []json.RawMessage
 			_ = json.Unmarshal(m.Content, &rawBlocks)
 			// Keep consecutive text blocks of the same message together.
-			var parts []string
+			var parts []traceMessagePart
 			flush := func() {
 				if len(parts) != 0 {
 					b.messageParts(e, parts)
 					parts = nil
 				}
 			}
-			for _, raw := range rawBlocks {
+			for i, raw := range rawBlocks {
 				var block traceBlock
 				if json.Unmarshal(raw, &block) != nil {
 					continue
 				}
 				if block.Type == "text" {
-					parts = append(parts, block.Text)
+					parts = append(parts, traceMessagePart{i, block.Text})
 					continue
 				}
 				flush()
 				event := e
+				event.Source.Part = "block:" + strconv.Itoa(i)
 				event.RecordType += "." + block.Type
 				event.Injected = false
 				switch block.Type {
@@ -256,6 +257,22 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 	if p.Type != "" {
 		e.RecordType += "." + p.Type
 	}
+	if p.ID != "" {
+		e.Source.RecordID = redact(p.ID)
+	}
+	if p.ResponseID != "" {
+		e.Source.ItemID = redact(p.ResponseID)
+	}
+	if p.CallID != "" {
+		e.Source.ItemID = redact(p.CallID)
+	}
+	if p.Item.ID != "" {
+		e.Source.ItemID = redact(p.Item.ID)
+	}
+	if p.Cwd != "" && (l.Type == "session_meta" || (l.Type == "turn_context" && e.Agent == "main")) {
+		b.cwd = p.Cwd
+	}
+	e.cwd = b.cwd
 	switch l.Type {
 	case "session_meta":
 		if b.Header.SessionID == "" {
@@ -282,6 +299,7 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		b.emit(e)
 		if s := traceDisplay(p.Instruction, b.Header.Redacted); s != "" {
 			e.Kind, e.Injected, e.RecordType = "input", true, "session_meta.base_instructions"
+			e.Source.Part = "base_instructions"
 			b.message(e, s)
 		}
 	case "turn_context":
@@ -470,19 +488,35 @@ func (b *traceBuilder) message(e traceEntry, s string) {
 	b.emit(e)
 }
 
-func (b *traceBuilder) messageParts(e traceEntry, parts []string) {
+type traceMessagePart struct {
+	index int
+	text  string
+}
+
+func (b *traceBuilder) messageParts(e traceEntry, parts []traceMessagePart) {
+	if len(parts) == 0 {
+		return
+	}
+	text := make([]string, len(parts))
+	for i, part := range parts {
+		text[i] = part.text
+	}
+	emit := func(start, end int) {
+		e.Source.Part = "block:" + strconv.Itoa(parts[start].index)
+		b.message(e, strings.Join(text[start:end], "\n"))
+	}
 	if e.Kind != "input" || e.Injected {
-		b.message(e, strings.Join(parts, "\n"))
+		emit(0, len(parts))
 		return
 	}
 	start := 0
 	for i := 1; i < len(parts); i++ {
-		if traceInjected(parts[i]) != traceInjected(parts[start]) {
-			b.message(e, strings.Join(parts[start:i], "\n"))
+		if traceInjected(text[i]) != traceInjected(text[start]) {
+			emit(start, i)
 			start = i
 		}
 	}
-	b.message(e, strings.Join(parts[start:], "\n"))
+	emit(start, len(parts))
 }
 
 func traceInjected(s string) bool {
@@ -505,12 +539,18 @@ func (b *traceBuilder) thinking(e traceEntry, status, s string, tokens *int64) {
 
 func (b *traceBuilder) tool(e traceEntry, id, name string, input json.RawMessage) *traceEntry {
 	e.Kind = "tool"
+	if e.Source.ItemID == "" && e.RecordType != "event_msg.item_completed" {
+		e.Source.ItemID = redact(id)
+	}
 	e.Call = &TraceCall{ID: id, Name: name, Input: traceDisplay(input, b.Header.Redacted)}
 	return b.emit(e)
 }
 
 func (b *traceBuilder) result(e traceEntry, id string, output json.RawMessage, failed *bool) {
 	b.observe(e.Timestamp)
+	if e.Source.ItemID == "" && e.RecordType != "event_msg.item_completed" {
+		e.Source.ItemID = redact(id)
+	}
 	b.results = append(b.results, traceResult{
 		event: e, id: id, output: traceResultDisplay(output, b.Header.Redacted), failed: failed,
 	})
@@ -571,21 +611,21 @@ func codexReasoningText(raw json.RawMessage) string {
 	return codexBlockText(blocks)
 }
 
-func traceBlockParts(raw json.RawMessage, redacted bool) []string {
+func traceBlockParts(raw json.RawMessage, redacted bool) []traceMessagePart {
 	if s, ok := traceString(raw); ok {
-		return []string{s}
+		return []traceMessagePart{{0, s}}
 	}
 	var blocks []json.RawMessage
 	if json.Unmarshal(raw, &blocks) != nil {
-		return []string{traceDisplay(raw, redacted)}
+		return []traceMessagePart{{0, traceDisplay(raw, redacted)}}
 	}
-	var parts []string
-	for _, item := range blocks {
+	var parts []traceMessagePart
+	for i, item := range blocks {
 		var b traceBlock
 		if json.Unmarshal(item, &b) == nil && b.Text != "" {
-			parts = append(parts, b.Text)
+			parts = append(parts, traceMessagePart{i, b.Text})
 		} else {
-			parts = append(parts, traceDisplay(item, redacted))
+			parts = append(parts, traceMessagePart{i, traceDisplay(item, redacted)})
 		}
 	}
 	return parts
