@@ -79,8 +79,8 @@ func TestCollectGemini(t *testing.T) {
 
 func TestGeminiReplaysHistoryChanges(t *testing.T) {
 	log := strings.Join([]string{
-		`{"sessionId":"session","projectHash":"hash"}`,
-		`{"id":"u1","type":"user","content":"Why is the old message here?"}`,
+		`{"sessionId":"session","projectHash":"hash","messages":[{"id":"u1","type":"user","content":"Why is the old message here?"}]}`,
+		"",
 		`{"id":"m1","type":"gemini","content":"original"}`,
 		`{"id":"u2","type":"user","content":"Why was this discarded?"}`,
 		`{"$rewindTo":"u2"}`,
@@ -89,13 +89,16 @@ func TestGeminiReplaysHistoryChanges(t *testing.T) {
 		`{"id":"warning","type":"warning","content":"New warning"}`,
 		`{"$patch":{"updates":[{"id":"m1","content":"updated","toolCalls":[{"id":"read","result":"new"}]}],"removeIds":["remove"],"orderIds":["m1","u1"]}}`,
 	}, "\n")
-	meta, line, blank, rest := probeGemini(strings.NewReader(log))
-	s, err := readGeminiSession(meta, line, blank, rest)
+	header, rest := probeGemini(strings.NewReader(log))
+	s, err := readGeminiSession(header, rest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(s.ids, []string{"warning", "m1", "u1"}) || s.messages["u2"] != nil || s.messages["remove"] != nil {
 		t.Fatalf("history order = %v, messages = %+v", s.ids, s.messages)
+	}
+	if s.blank != 1 || len(s.records) != 8 {
+		t.Errorf("checkpoint log accounting: %d blanks, %d typed records", s.blank, len(s.records))
 	}
 	m := s.messages["m1"]
 	if geminiText(m.Content) != "updated" || geminiText(m.ToolCalls[0].Result) != "new" {

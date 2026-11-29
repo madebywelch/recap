@@ -284,16 +284,16 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 		writes: make(map[*traceEntry][]TraceWrite), usage: make(map[string]*traceEntry),
 		agentByRecord: make(map[string]string), responses: make(map[string]map[string]*traceEntry), completions: make(map[string]traceCompletion),
 	}
-	meta, line, blank, rest := probeGemini(r)
-	if line != 0 {
-		session, err := readGeminiSession(meta, line, blank, rest)
+	header, rest := probeGemini(r)
+	if header.firstLine != 0 {
+		session, err := readGeminiSession(header, rest)
 		if err != nil {
 			return Trace{}, err
 		}
 		if file, ok := r.(*os.File); ok {
 			b.Header.Cwd = geminiProjectDir(file.Name())
 		}
-		b.gemini(session, meta)
+		b.gemini(session, header.geminiMetadata)
 		return b.finish(), nil
 	}
 	reader := bufio.NewReader(rest)

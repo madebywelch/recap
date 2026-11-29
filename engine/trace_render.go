@@ -635,6 +635,10 @@ func traceTextBody(w io.Writer, label, text string) {
 		fmt.Fprintf(w, "%23s\n", traceTerminal(label))
 	}
 	for _, line := range strings.Split(text, "\n") {
+		if line == "" {
+			fmt.Fprintln(w)
+			continue
+		}
 		fmt.Fprintf(w, "                        %s\n", traceTerminal(line))
 	}
 }

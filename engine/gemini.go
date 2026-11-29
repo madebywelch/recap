@@ -55,7 +55,6 @@ type geminiCall struct {
 	Timestamp     string          `json:"timestamp"`
 	Result        json.RawMessage `json:"result"`
 	ResultDisplay json.RawMessage `json:"resultDisplay"`
-	AgentID       string          `json:"agentId"`
 	started       string
 }
 
@@ -86,40 +85,68 @@ type geminiSession struct {
 	blank, malformed int
 }
 
+type geminiHeader struct {
+	geminiMetadata
+	firstLine, lastLine int
+}
+
 // probeGemini reads the first JSON value as a document. On a miss it returns
 // the untouched stream, including malformed or blank leading JSONL records.
-func probeGemini(r io.Reader) (geminiMetadata, int, int, io.Reader) {
+func probeGemini(r io.Reader) (geminiHeader, io.Reader) {
 	var read bytes.Buffer
 	d := json.NewDecoder(io.TeeReader(r, &read))
 	var raw json.RawMessage
 	var meta geminiMetadata
 	if d.Decode(&raw) == nil && json.Unmarshal(raw, &meta) == nil && meta.SessionID != "" && meta.ProjectHash != "" {
 		leading := read.Bytes()[:int(d.InputOffset())-len(raw)]
-		blank := bytes.Count(leading, []byte{'\n'})
-		return meta, blank + 1, blank, io.MultiReader(d.Buffered(), r)
+		first := bytes.Count(leading, []byte{'\n'}) + 1
+		last := first + bytes.Count(raw, []byte{'\n'})
+		return geminiHeader{meta, first, last}, io.MultiReader(d.Buffered(), r)
 	}
-	return geminiMetadata{}, 0, 0, io.MultiReader(bytes.NewReader(read.Bytes()), r)
+	return geminiHeader{}, io.MultiReader(bytes.NewReader(read.Bytes()), r)
 }
 
-func readGeminiSession(meta geminiMetadata, line, blank int, rest io.Reader) (*geminiSession, error) {
-	s := &geminiSession{geminiMetadata: meta, messages: make(map[string]*geminiMessage), records: make(map[int]geminiRecord), headerLine: line, blank: blank}
-	s.records[line] = geminiRecord{kind: "session"}
-	if meta.Messages != nil {
-		// A legacy document has one logical record per message, independent of indentation.
-		for _, raw := range meta.Messages {
-			line++
-			s.addMessage(raw, line, true)
-		}
-		s.Messages = nil
-		return s, nil
+func readGeminiSession(header geminiHeader, rest io.Reader) (*geminiSession, error) {
+	s := &geminiSession{
+		geminiMetadata: header.geminiMetadata, messages: make(map[string]*geminiMessage),
+		records: make(map[int]geminiRecord), headerLine: header.firstLine, blank: header.firstLine - 1,
 	}
-
+	s.Messages = nil
 	reader := bufio.NewReader(rest)
 	// The probe stopped just after the header object. Consume its end of line.
 	tail, err := reader.ReadBytes('\n')
 	if len(bytes.TrimSpace(tail)) != 0 {
-		s.malformed++
+		return nil, fmt.Errorf("invalid Gemini CLI session header")
 	}
+	line := header.lastLine
+	if header.Messages != nil {
+		// Legacy JSON uses a single object. Some JSONL logs start with a
+		// metadata record containing messages and append later records to it.
+		var next []byte
+		for err == nil {
+			line++
+			next, err = reader.ReadBytes('\n')
+			if len(bytes.TrimSpace(next)) != 0 {
+				break
+			}
+		}
+		if err == io.EOF && len(bytes.TrimSpace(next)) == 0 {
+			s.headerLine, s.blank = 1, 0
+			s.records[1] = geminiRecord{kind: "session"}
+			for i, raw := range header.Messages {
+				s.addMessage(raw, i+2, true)
+			}
+			return s, nil
+		}
+		s.blank += line - header.lastLine - 1
+		for _, raw := range header.Messages {
+			s.addMessage(raw, s.headerLine, false)
+		}
+		if len(bytes.TrimSpace(next)) != 0 {
+			s.readRecord(next, line)
+		}
+	}
+	s.records[s.headerLine] = geminiRecord{kind: "session"}
 	for err == nil {
 		line++
 		var raw []byte
@@ -291,7 +318,6 @@ type geminiPart struct {
 	Thought          bool   `json:"thought"`
 	FunctionResponse *struct {
 		ID       string          `json:"id"`
-		Name     string          `json:"name"`
 		Response json.RawMessage `json:"response"`
 	} `json:"functionResponse"`
 	InlineData *struct {
@@ -360,11 +386,11 @@ func parseGeminiFile(path string) ([]Pair, error) {
 		return nil, err
 	}
 	defer f.Close()
-	meta, line, blank, rest := probeGemini(f)
-	if line == 0 {
+	header, rest := probeGemini(f)
+	if header.firstLine == 0 {
 		return nil, fmt.Errorf("unrecognized Gemini CLI transcript")
 	}
-	s, err := readGeminiSession(meta, line, blank, rest)
+	s, err := readGeminiSession(header, rest)
 	if err != nil {
 		return nil, err
 	}

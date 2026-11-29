@@ -31,7 +31,11 @@ func piRoot() string {
 
 func expandHome(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {
-		return filepath.Join(os.Getenv("HOME"), p[1:])
+		home := os.Getenv("HOME")
+		if home == "" {
+			home, _ = os.UserHomeDir()
+		}
+		return filepath.Join(home, p[1:])
 	}
 	return p
 }

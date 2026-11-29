@@ -99,7 +99,7 @@ Assistant-side signals only fire when `userScore > 0`, so a candidate with a non
 
 ## Stable candidate ids
 
-Scanning the same window twice yields identical ids, so consumers can upsert by id instead of duplicating rows: the first 16 hex characters of SHA-256 over `tool|session|ts-unix-nano|dedupKey(user)` — the tool, the reported session ID, the user message's Unix-nano timestamp, and the normalized user text used for deduplication (lowercased, marker-stripped, whitespace-collapsed, first 200 runes). Duplicate prompts replayed by forked worktrees or resumed sessions are deduplicated before scoring, so ids are unique within a result.
+Scanning the same window twice yields identical ids, so consumers can upsert by id. The ID is the first 16 hex characters of SHA-256 over `tool|session|ts-unix-nano|dedupKey(user)`. Its inputs are the tool, the reported session ID, the user message's Unix-nano timestamp, and the text used for deduplication (lowercased, marker-stripped, whitespace-collapsed, first 200 runes). Duplicate prompts replayed by forked worktrees or resumed sessions are deduplicated before scoring, so ids are unique within a result.
 
 ## stderr phase events (generation runs)
 
@@ -110,7 +110,7 @@ During a generation run (`recap --days N` without `--raw`), the engine additiona
 {"event":"inference_start","cli":"claude","timeout_s":240}
 ```
 
-`scan_done` reports the scan counts; `inference_start` fires just before the inference CLI is launched; `cli` is `claude`, `codex`, `pi`, `gemini`, or a custom path. Treat the events as optional — an older engine emits none, and they never appear on stdout or inside the JSON envelope. `--raw` runs emit no events; the envelope already carries the counts.
+`scan_done` reports the scan counts. `inference_start` fires just before launching `claude`, `codex`, `pi`, `gemini`, or a custom path as identified by `cli`. The events are optional and appear only on stderr. `--raw` carries the counts in the envelope.
 
 ## Generation output and source linkage
 
