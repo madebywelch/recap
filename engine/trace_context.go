@@ -15,6 +15,9 @@ type claudeAttachment struct {
 	Filename     string          `json:"filename"`
 	Content      string          `json:"content"`
 	Text         string          `json:"text"`
+	Snippet      string          `json:"snippet"`
+	Date         string          `json:"date"`
+	Names        []string        `json:"names"`
 	Snapshot     json.RawMessage `json:"snapshot"`
 	SkillCount   *int            `json:"skillCount"`
 	Changes      []struct {
@@ -39,6 +42,7 @@ func (b *traceBuilder) claudeContext(l traceLine, e traceEntry) {
 			}
 		}
 		e.Text = strings.Join(parts, "\n\n")
+		e.ContextRendered = e.Text != ""
 	}
 	var fallback string
 	e.ContextLabel, e.Summary, fallback = a.describe(b.Header.Redacted)
@@ -53,11 +57,16 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 	if text == "" {
 		text = a.Text
 	}
+	if text == "" {
+		text = a.Snippet
+	}
 	preview := traceFirstLine(text)
 	switch {
 	case a.AddedNames != nil || a.RemovedNames != nil:
 		return "tool list change", fmt.Sprintf("Tool list changed: %d added, %d removed", len(a.AddedNames), len(a.RemovedNames)),
 			strings.TrimSpace("Added: " + strings.Join(a.AddedNames, ", ") + "\nRemoved: " + strings.Join(a.RemovedNames, ", "))
+	case len(a.Names) != 0 && strings.Contains(a.Type, "tool"):
+		return "tool list change", fmt.Sprintf("Tools listed: %d", len(a.Names)), strings.Join(a.Names, "\n")
 	case a.Filename != "":
 		return "file attachment", "File attached: " + path.Base(strings.ReplaceAll(a.Filename, "\\", "/")), strings.TrimSpace(a.Filename + "\n\n" + text)
 	case a.SkillCount != nil:
@@ -69,7 +78,7 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 		for _, change := range a.Changes {
 			changes = append(changes, strings.TrimSpace(change.Field+" "+change.From))
 		}
-		return "environment change", fmt.Sprintf("Environment changed: %d %s", len(changes), traceNoun(len(changes), "field")), strings.Join(changes, "\n")
+		return "context change", fmt.Sprintf("Context changed: %d %s", len(changes), traceNoun(len(changes), "field")), strings.Join(changes, "\n")
 	case strings.Contains(a.Type, "reminder") || (a.Type == "" && preview != ""):
 		return "reminder", traceContextPreview("Reminder", preview), text
 	}
@@ -81,6 +90,9 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 	case "diagnostics":
 		return "diagnostic report", traceContextPreview("Diagnostics", preview), text
 	case "date_change":
+		if a.Date != "" {
+			return "date change", traceContextPreview("Date changed", a.Date), a.Date
+		}
 		return "date change", traceContextPreview("Date changed", preview), text
 	case "queued_command":
 		return "queued message", traceContextPreview("Queued message delivered", preview), text

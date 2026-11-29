@@ -407,6 +407,13 @@ async function testFidelity(browser, url) {
     };
   });
   await page.goto(url);
+  const key = page.locator("#key");
+  assert.equal(await key.getAttribute("open"), null);
+  assert.match(await page.locator("#run-settings").textContent(), /claude-example.*default.*topic\/export.*2\.10\.0/);
+  await key.locator("summary").click();
+  assert.equal(await key.getByText("Hollow ticks").isVisible(), true);
+  await key.locator("summary").click();
+  assert.equal(await page.locator(".row-button .stop-mark").textContent(), "Hit the output limit");
   const usageRows = page.locator("#events .event:not([hidden]) .kind:text-is('Token usage')");
   assert.equal(await usageRows.count(), 0);
   const filter = page.locator("#kind-filter");

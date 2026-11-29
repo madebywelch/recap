@@ -101,6 +101,13 @@ func traceDisplayLabel(e TraceEvent, cwd string) traceEventLabel {
 
 func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	switch e.Kind {
+	case "settings":
+		if e.Summary != "" {
+			return e.Summary
+		}
+		return "Settings changed"
+	case "quota":
+		return "Quota snapshot recorded"
 	case "context", "queue":
 		return traceFirstLine(e.Summary)
 	case "other":
@@ -108,6 +115,9 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	case "session_start":
 		return "Session started"
 	case "turn_context":
+		if e.Summary != "" {
+			return e.Summary
+		}
 		if e.Model != "" {
 			return "Model · " + e.Model
 		}
@@ -115,8 +125,8 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	case "turn_start":
 		return "Turn started"
 	case "turn_end":
-		if e.RecordType == "event_msg.turn_aborted" {
-			return "Turn interrupted"
+		if e.StopLabel != "" {
+			return e.StopLabel
 		}
 		return "Turn ended"
 	case "compaction":
@@ -191,6 +201,9 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	}
 	if e.Text != "" {
 		return traceFirstLine(e.Text)
+	}
+	if e.Summary != "" {
+		return traceFirstLine(e.Summary)
 	}
 	return traceKindSummary(e.Kind)
 }
@@ -299,10 +312,26 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 	if !b.Header.Redacted {
 		return
 	}
-	for _, part := range []*string{&e.Agent, &e.RecordType, &e.Model, &e.Text, &e.Summary} {
+	for _, part := range []*string{&e.Agent, &e.RecordType, &e.Model, &e.Text, &e.Summary, &e.StopReason, &e.StopLabel, &e.TurnID, &e.RootTurnID} {
 		*part = redact(*part)
 	}
+	for k, v := range e.Settings {
+		if value, ok := v.(string); ok {
+			e.Settings[k] = redact(value)
+		}
+	}
+	if e.Turn != nil {
+		e.Turn.AbortReason = redact(e.Turn.AbortReason)
+	}
+	redactPermission := func(p *TracePermissionDecision) {
+		if p != nil {
+			p.Decision, p.Source, p.ReasonType = redact(p.Decision), redact(p.Source), redact(p.ReasonType)
+		}
+	}
+	redactPermission(e.PermissionDecision)
 	if c := e.Call; c != nil {
+		redactPermission(c.PermissionDecision)
+		c.PermissionMode = redact(c.PermissionMode)
 		for _, part := range []*string{&c.ID, &c.Name, &c.Input, c.Output} {
 			if part != nil {
 				*part = redact(*part)
@@ -319,7 +348,7 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 var traceLabels = map[string]string{
 	"input": "IN", "output": "OUT", "thinking": "THINK", "tool": "TOOL", "tool_result": "RESULT",
 	"write": "WRITE", "usage": "USAGE", "session_start": "START", "compaction": "COMPACT",
-	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "RECORD", "notice": "NOTICE", "context": "ADDED", "queue": "QUEUE",
+	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "RECORD", "notice": "NOTICE", "context": "ADDED", "queue": "QUEUE", "settings": "SETUP", "quota": "QUOTA",
 }
 var traceColors = map[string]string{
 	"input": "34", "output": "32", "thinking": "35", "tool": "36", "write": "33",
@@ -357,6 +386,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 	fmt.Fprintf(out, "%d %s · %d %s written · %d possible %s · %d malformed %s skipped\n",
 		h.Turns, traceNoun(h.Turns, "turn"), h.FilesWritten, traceNoun(h.FilesWritten, "file"),
 		h.PossibleFiles, traceNoun(h.PossibleFiles, "file"), h.MalformedLines, traceNoun(h.MalformedLines, "line"))
+	if settings := traceSettingsText(h.RunSettings, true); settings != "" {
+		fmt.Fprintf(out, "Run settings · %s\n", traceTerminal(settings))
+	}
 	shown, folded, omitted := 0, 0, 0
 	for _, count := range h.Records {
 		shown += count.Shown
@@ -434,8 +466,20 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 				summary += " · " + line
 			}
 		}
+		if e.StopLabel != "" && e.Kind != "turn_end" {
+			summary += " · " + traceTerminal(e.StopLabel)
+		}
+		if e.Kind == "settings" {
+			summary += " · " + traceTerminal(strings.ReplaceAll(traceSettingsText(e.Settings, false), "\n", " · "))
+		}
+		if e.ModelContextWindow != nil && e.Usage != nil {
+			if size := e.Usage.contextSize(h.Tool); size != nil && *e.ModelContextWindow > 0 {
+				summary += fmt.Sprintf(" · %.1f%% full", float64(*size)*100/float64(*e.ModelContextWindow))
+			}
+		}
 		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, summary)
 		if verbose {
+			writeTraceEventFacts(out, clock, e)
 			if e.Kind == "other" {
 				traceTextBody(out, "Record type", e.RecordType)
 			}
@@ -580,4 +624,48 @@ func limitTraceRunes(text string, max int) string {
 		n++
 	}
 	return text
+}
+
+func writeTraceEventFacts(out io.Writer, clock TraceClock, e TraceEvent) {
+	field := func(label, text string) {
+		if text != "" {
+			traceTextBody(out, label, text)
+		}
+	}
+	ms := func(label string, n *int64) {
+		if n != nil {
+			field(label, traceDuration(n))
+		}
+	}
+	if len(e.Settings) != 0 {
+		field("Settings", traceSettingsText(e.Settings, false))
+	}
+	field("Turn ID", e.TurnID)
+	field("Root turn ID", e.RootTurnID)
+	if t := e.Turn; t != nil {
+		if t.StartedAt != nil {
+			field("Stored turn start", clock.wallTime(t.StartedAt, true))
+		}
+		if t.CompletedAt != nil {
+			field("Stored turn end", clock.wallTime(t.CompletedAt, true))
+		}
+		ms("Stored turn duration", t.DurationMS)
+		ms("First token after turn start", t.FirstTokenMS)
+		field("Turn abort reason", traceWords(t.AbortReason))
+		field("Terminal error", traceDisplay(t.TerminalError, false))
+	}
+	if e.ModelContextWindow != nil {
+		field("Model capacity", fmt.Sprintf("%d tokens", *e.ModelContextWindow))
+	}
+	field("Quota snapshot", traceDisplay(e.Quota, false))
+	field("Permission decision", tracePermissionText(e.PermissionDecision))
+	ms("Thinking duration", e.ThinkingDurationMS)
+	ms("Tool input stream", e.ToolInputStreamMS)
+	if c := e.Call; c != nil {
+		field("Permission decision", tracePermissionText(c.PermissionDecision))
+		field("Permission mode at result", c.PermissionMode)
+		if c.Sandboxed != nil {
+			field("Sandboxed", traceValue(*c.Sandboxed))
+		}
+	}
 }

@@ -54,6 +54,7 @@ func (b *traceBuilder) attachUsage() {
 			}
 			if response != nil && response.Usage == nil {
 				response.Usage = e.Tokens
+				response.ModelContextWindow = e.ModelContextWindow
 				e.response = response
 			}
 			continue

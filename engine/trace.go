@@ -39,6 +39,7 @@ type TraceHeader struct {
 	MalformedLines int                         `json:"malformed_lines"`
 	Redacted       bool                        `json:"redacted"`
 	Records        map[string]TraceRecordCount `json:"records"`
+	RunSettings    TraceSettings               `json:"run_settings,omitempty"`
 	BlankLines     int                         `json:"blank_lines,omitempty"`
 }
 
@@ -56,26 +57,37 @@ type traceRecord struct {
 }
 
 type TraceEvent struct {
-	ID                 string       `json:"id"`
-	Source             TraceSource  `json:"source"`
-	Kind               string       `json:"kind"`
-	Timestamp          *time.Time   `json:"timestamp"`
-	OffsetMS           *int64       `json:"offset_ms"`
-	Agent              string       `json:"agent"`
-	RecordType         string       `json:"record_type"`
-	Summary            string       `json:"summary"`
-	Text               string       `json:"text,omitempty"`
-	Group              string       `json:"group,omitempty"`
-	ContextLabel       string       `json:"context_label,omitempty"`
-	Injected           bool         `json:"injected,omitempty"`
-	Model              string       `json:"model,omitempty"`
-	Thinking           string       `json:"thinking,omitempty"`
-	Usage              *TraceTokens `json:"usage,omitempty"`
-	ResponseEvent      string       `json:"response_event,omitempty"`
-	ThinkingDurationMS *int64       `json:"thinking_duration_ms,omitempty"`
-	Tokens             *TraceTokens `json:"tokens,omitempty"`
-	Call               *TraceCall   `json:"call,omitempty"`
-	Write              *TraceWrite  `json:"write,omitempty"`
+	ID                 string                   `json:"id"`
+	Source             TraceSource              `json:"source"`
+	Kind               string                   `json:"kind"`
+	Timestamp          *time.Time               `json:"timestamp"`
+	OffsetMS           *int64                   `json:"offset_ms"`
+	Agent              string                   `json:"agent"`
+	RecordType         string                   `json:"record_type"`
+	Summary            string                   `json:"summary"`
+	Text               string                   `json:"text,omitempty"`
+	Group              string                   `json:"group,omitempty"`
+	ContextRendered    bool                     `json:"context_rendered,omitempty"`
+	ContextLabel       string                   `json:"context_label,omitempty"`
+	Injected           bool                     `json:"injected,omitempty"`
+	Model              string                   `json:"model,omitempty"`
+	Thinking           string                   `json:"thinking,omitempty"`
+	Usage              *TraceTokens             `json:"usage,omitempty"`
+	ResponseEvent      string                   `json:"response_event,omitempty"`
+	Settings           TraceSettings            `json:"settings,omitempty"`
+	StopReason         string                   `json:"stop_reason,omitempty"`
+	StopLabel          string                   `json:"stop_label,omitempty"`
+	TurnID             string                   `json:"turn_id,omitempty"`
+	RootTurnID         string                   `json:"root_turn_id,omitempty"`
+	Turn               *TraceTurn               `json:"turn,omitempty"`
+	ModelContextWindow *int64                   `json:"model_context_window,omitempty"`
+	Quota              json.RawMessage          `json:"quota,omitempty"`
+	PermissionDecision *TracePermissionDecision `json:"permission_decision,omitempty"`
+	ToolInputStreamMS  *int64                   `json:"tool_input_stream_ms,omitempty"`
+	ThinkingDurationMS *int64                   `json:"thinking_duration_ms,omitempty"`
+	Tokens             *TraceTokens             `json:"tokens,omitempty"`
+	Call               *TraceCall               `json:"call,omitempty"`
+	Write              *TraceWrite              `json:"write,omitempty"`
 }
 
 // TraceSource identifies a part of the original record independently of export order.
@@ -102,13 +114,16 @@ type TraceTokens struct {
 }
 
 type TraceCall struct {
-	ID         string     `json:"id,omitempty"`
-	Name       string     `json:"name"`
-	Input      string     `json:"input"`
-	Output     *string    `json:"output,omitempty"`
-	Error      *bool      `json:"error"`
-	ResultAt   *time.Time `json:"result_at,omitempty"`
-	DurationMS *int64     `json:"duration_ms,omitempty"`
+	ID                 string                   `json:"id,omitempty"`
+	Name               string                   `json:"name"`
+	Input              string                   `json:"input"`
+	Output             *string                  `json:"output,omitempty"`
+	Error              *bool                    `json:"error"`
+	ResultAt           *time.Time               `json:"result_at,omitempty"`
+	DurationMS         *int64                   `json:"duration_ms,omitempty"`
+	PermissionDecision *TracePermissionDecision `json:"permission_decision,omitempty"`
+	Sandboxed          *bool                    `json:"sandboxed,omitempty"`
+	PermissionMode     string                   `json:"permission_mode,omitempty"`
 }
 
 type TraceWrite struct {
@@ -128,14 +143,16 @@ type TraceWrite struct {
 
 type traceEntry struct {
 	TraceEvent
-	order       int
-	anchor      time.Time
-	cwd         string
-	sourceCall  *traceEntry
-	usageKey    string
-	responseKey string
-	responseID  string
-	response    *traceEntry
+	order            int
+	anchor           time.Time
+	cwd              string
+	sourceCall       *traceEntry
+	usageKey         string
+	responseKey      string
+	responseID       string
+	requestRef       string
+	capacityRecorded bool
+	response         *traceEntry
 }
 
 type traceCompletion struct {
@@ -164,7 +181,12 @@ type traceBuilder struct {
 	completions      map[string]traceCompletion
 	start, end, last time.Time
 	hasSessionStart  bool
-	responses        map[string]map[string]bool
+	responses        map[string]map[string]*traceEntry
+	settings         map[string]TraceSettings
+	requests         []*traceRequest
+	requestsByID     map[string]*traceRequest
+	capacities       map[string]*int64
+	quota            map[string]json.RawMessage
 	records          map[int]traceRecord
 	recordNames      map[string]bool
 }
@@ -199,22 +221,28 @@ func (b *traceBuilder) emit(event traceEntry) *traceEntry {
 	return &event
 }
 
-func (b *traceBuilder) tokenEvent(event traceEntry, key string, tokens TraceTokens) {
+func (b *traceBuilder) tokenEvent(event traceEntry, key string, tokens TraceTokens) *traceEntry {
 	if tokens == (TraceTokens{}) {
-		return
+		return nil
 	}
 	event.Kind, event.Tokens = "usage", &tokens
+	event.Settings, event.StopReason = nil, ""
+	event.ThinkingDurationMS, event.ToolInputStreamMS = nil, nil
 	event.Source.Part = "usage"
 	if key != "" {
 		if earlier := b.usage[key]; earlier != nil {
 			earlier.Tokens = &tokens
 			b.foldRecord(event.Source.Line)
-			return
+			if event.capacityRecorded || earlier.ModelContextWindow == nil {
+				earlier.ModelContextWindow = event.ModelContextWindow
+				earlier.capacityRecorded = event.capacityRecorded
+			}
+			return earlier
 		}
 		b.usage[key] = b.emit(event)
-		return
+		return b.usage[key]
 	}
-	b.emit(event)
+	return b.emit(event)
 }
 
 func (t *TraceTokens) add(other TraceTokens) {
@@ -242,10 +270,13 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 	b := traceBuilder{
 		Trace: Trace{Schema: 1, Header: TraceHeader{
 			Redacted: !noRedact, Models: []string{}, ToolCalls: make(map[string]int), Records: make(map[string]TraceRecordCount),
+			RunSettings: TraceSettings{},
 		}, Events: []TraceEvent{}},
 		records: make(map[int]traceRecord), recordNames: make(map[string]bool),
+		settings: make(map[string]TraceSettings), requestsByID: make(map[string]*traceRequest),
+		capacities: make(map[string]*int64), quota: make(map[string]json.RawMessage),
 		writes: make(map[*traceEntry][]TraceWrite), usage: make(map[string]*traceEntry),
-		agentByRecord: make(map[string]string), responses: make(map[string]map[string]bool), completions: make(map[string]traceCompletion),
+		agentByRecord: make(map[string]string), responses: make(map[string]map[string]*traceEntry), completions: make(map[string]traceCompletion),
 	}
 	reader := bufio.NewReader(r)
 	var pending []traceLine
@@ -311,8 +342,27 @@ type traceLine struct {
 	ToolUseResult      json.RawMessage `json:"toolUseResult"`
 	Summary            string          `json:"summary"`
 	ThinkingDurationMS *int64          `json:"thinkingDurationMs"`
-	Attachment         json.RawMessage `json:"attachment"`
-	Rendered           []struct {
+	ToolInputStreamMS  *int64          `json:"toolInputStreamMs"`
+	ID                 string          `json:"id"`
+	GitBranch          string          `json:"gitBranch"`
+	Version            string          `json:"version"`
+	Effort             string          `json:"effort"`
+	PerTurnEffort      string          `json:"perTurnEffort"`
+	RequestedModel     string          `json:"requestedModel"`
+	PermissionMode     string          `json:"permissionMode"`
+	Sandboxed          *bool           `json:"sandboxed"`
+	PermissionDecision *struct {
+		Decision   string `json:"decision"`
+		Source     string `json:"source"`
+		ReasonType string `json:"reasonType"`
+	} `json:"permissionDecision"`
+	RequestRef string                `json:"requestRef"`
+	Params     claudeRequestSettings `json:"params"`
+	Thread     struct {
+		Type string `json:"type"`
+	} `json:"thread"`
+	Attachment json.RawMessage `json:"attachment"`
+	Rendered   []struct {
 		Content string `json:"content"`
 	} `json:"rendered"`
 	Operation string `json:"operation"`
@@ -368,6 +418,9 @@ func (b *traceBuilder) foldRecord(line int) {
 
 func (b *traceBuilder) finish() Trace {
 	b.pairTools()
+	if b.Header.Tool == "claude" {
+		b.attachClaudeResponses()
+	}
 	if !b.hasSessionStart {
 		var start *time.Time
 		if !b.start.IsZero() {
@@ -380,10 +433,14 @@ func (b *traceBuilder) finish() Trace {
 	}
 	entries := b.entries[:0]
 	for _, event := range b.entries {
-		if event.RecordType != "event_msg.token_count" || !b.responses[event.Agent][event.usageKey] {
+		response := b.responses[event.Agent][event.usageKey]
+		if event.Kind != "usage" || event.RecordType != "event_msg.token_count" || response == nil {
 			entries = append(entries, event)
 		} else {
 			b.foldRecord(event.Source.Line)
+			if event.capacityRecorded || response.ModelContextWindow == nil {
+				response.ModelContextWindow = event.ModelContextWindow
+			}
 		}
 	}
 	b.entries = entries
@@ -413,6 +470,13 @@ func (b *traceBuilder) finish() Trace {
 		}
 		if e.sourceCall != nil {
 			e.Write.CallEvent = e.sourceCall.ID
+		}
+		if e.Kind == "session_start" {
+			e.Settings = b.Header.RunSettings
+		}
+		e.StopLabel = traceStopLabel(e.StopReason)
+		if e.Kind == "turn_end" {
+			e.StopLabel = traceTurnLabel(e.TraceEvent)
 		}
 		b.redactEvent(&e.TraceEvent)
 		if e.Model != "" && !models[e.Model] {
@@ -491,6 +555,13 @@ func (b *traceBuilder) pairTools() {
 	pair := func(event *traceEntry, result traceResult) {
 		call := event.Call
 		call.Output, call.Error, call.ResultAt = &result.output, result.failed, result.event.Timestamp
+		call.PermissionDecision = result.event.PermissionDecision
+		if settings := result.event.Settings; settings != nil {
+			if sandboxed, ok := settings["sandboxed"].(bool); ok {
+				call.Sandboxed = traceBool(sandboxed)
+			}
+			call.PermissionMode, _ = settings["permission_mode"].(string)
+		}
 		if event.Timestamp != nil && call.ResultAt != nil && !call.ResultAt.Before(*event.Timestamp) {
 			call.DurationMS = traceNumber(call.ResultAt.Sub(*event.Timestamp).Milliseconds())
 		}

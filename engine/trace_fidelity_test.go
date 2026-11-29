@@ -138,3 +138,64 @@ func TestResponseUsageIsCountedOnce(t *testing.T) {
 		t.Fatal("Codex's cached tokens are already part of input")
 	}
 }
+
+func TestClaudeResponseAndToolSettings(t *testing.T) {
+	trace := readTraceFixture(t, "claude-fidelity", false)
+	if trace.Header.RunSettings["cli_version"] != "2.10.0" || trace.Header.RunSettings["permission_mode"] != "default" ||
+		trace.Header.RunSettings["model"] != "claude-example" || trace.Header.RunSettings["git_branch"] != "topic/export" {
+		t.Fatalf("wrong initial settings: %v", trace.Header.RunSettings)
+	}
+	output := traceEventsOf(trace, "output")
+	first, last := output[0], output[1]
+	if first.StopLabel != "Called a tool" || first.Settings["requested_model"] != "claude-alias" || first.Settings["per_turn_effort"] != "medium" ||
+		first.Settings["request_effort"] != "high" || first.Settings["max_tokens"] != int64(4096) || first.Settings["context_management_edits"] != true {
+		t.Fatalf("split response or request facts lost: %+v", first)
+	}
+	if last.StopReason != "max_tokens" || last.StopLabel != "Hit the output limit" || last.Settings["context_management_edits"] != false ||
+		last.Settings["git_branch"] != "topic/review" || last.Settings["cli_version"] != "2.10.1" {
+		t.Fatalf("terminal Claude facts lost: %+v", last)
+	}
+	if _, ok := last.Settings["requested_model"]; ok {
+		t.Fatal("invented a requested model")
+	}
+	call := traceEventsOf(trace, "tool")[0]
+	requireTraceNumber(t, call.ToolInputStreamMS, 450)
+	if call.Call.PermissionDecision == nil || call.Call.PermissionDecision.Source != "user" || call.Call.PermissionDecision.Decision != "allow" ||
+		call.Call.Sandboxed == nil || !*call.Call.Sandboxed {
+		t.Fatalf("permission decision or sandbox setting lost: %+v", call.Call)
+	}
+	if count := trace.Header.Records["api-request"]; count.Folded != 1 || count.Shown != 1 {
+		t.Fatalf("unexpected API request accounting: %+v", count)
+	}
+}
+
+func TestCodexTurnFacts(t *testing.T) {
+	trace := readTraceFixture(t, "codex", false)
+	start := traceEventsOf(trace, "turn_start")[0]
+	end := traceEventsOf(trace, "turn_end")
+	if start.TurnID != "turn-a" || start.RootTurnID != "turn-a" || start.Turn.StartedAt.Format("15:04:05") != "09:42:01" ||
+		end[0].Turn.CompletedAt.Format("15:04:05") != "09:42:20" {
+		t.Fatal("stored turn ids or times missing")
+	}
+	requireTraceNumber(t, start.ModelContextWindow, 128000)
+	requireTraceNumber(t, end[0].Turn.DurationMS, 19100)
+	requireTraceNumber(t, end[0].Turn.FirstTokenMS, 900)
+	requireTraceNumber(t, traceEventsOf(trace, "usage")[1].ModelContextWindow, 180000)
+	if end[1].Turn.AbortReason != "budget_limited" || end[1].StopLabel != "Turn ended with an error" ||
+		!bytes.Contains(end[1].Turn.TerminalError, []byte("Example turn budget")) || end[1].Turn.FirstTokenMS != nil {
+		t.Fatalf("terminal facts missing or fabricated: %+v", end[1])
+	}
+	quota := traceEventsOf(trace, "quota")
+	if len(quota) != 1 || !bytes.Contains(quota[0].Quota, []byte(`"used_percent":42.5`)) {
+		t.Fatalf("quota snapshot missing: %+v", quota)
+	}
+	if trace.Header.RunSettings["git_branch"] != "topic/export" || trace.Header.RunSettings["cli_version"] != "0.98.0" ||
+		trace.Header.RunSettings["effort"] != "high" || traceValue(trace.Header.RunSettings["approval_policy"]) != "on-request" ||
+		!strings.Contains(traceValue(trace.Header.RunSettings["sandbox_policy"]), "workspace-write") {
+		t.Fatalf("wrong Codex settings: %v", trace.Header.RunSettings)
+	}
+	changes := traceEventsOf(trace, "settings")
+	if len(changes) != 1 || changes[0].Settings["effort"] != "low" || traceValue(changes[0].Settings["approval_policy"]) != "never" {
+		t.Fatalf("missing Codex settings changes: %+v", changes)
+	}
+}

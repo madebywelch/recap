@@ -416,7 +416,7 @@ func TestClaudeTraceContextAndBookkeeping(t *testing.T) {
 	for _, e := range trace.Events {
 		kinds = append(kinds, e.Kind)
 	}
-	if strings.Join(kinds, ",") != "session_start,input,context,output" || trace.Header.MalformedLines != 0 {
+	if strings.Join(kinds, ",") != "session_start,input,settings,context,output" || trace.Header.MalformedLines != 0 {
 		t.Fatalf("bookkeeping records became events: %v", kinds)
 	}
 }
