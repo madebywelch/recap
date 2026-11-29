@@ -100,20 +100,6 @@ List-price estimates apply even to sessions covered by a subscription. Use `--pr
 - **File tools.** Claude Code file tools and Codex patches appear as **recorded** writes. A recorded failure suppresses the write. If the outcome or changed text is missing, the trace may have only the call or path as evidence.
 - **Shell commands.** Claude Code Bash results can include recorded file changes and diffs. For shell commands without recorded edits, the trace labels a redirect or another recognized write command as a **possible** write based on its arguments. It can miss writes inside scripts or commands it does not recognize. It does not check the filesystem to confirm the write.
 
-## Daily brief
-
-Run `recap` without a subcommand to turn the past day's Claude Code, Codex, and Pi sessions into a brief about concepts you asked about or passed over. The brief uses an installed inference CLI and saves a dated Markdown copy by default.
-
-```sh
-recap
-recap --days 3
-recap --raw
-```
-
-The desktop app presents the brief as cards with source exchanges, a signal explorer, and spaced review. [Daily brief guide](docs/daily-brief.md) · [Desktop app setup](desktop/README.md)
-
-![The recap desktop app showing a Daily Brief with a concept's explanation and rule of thumb open](docs/images/daily-brief.png)
-
 ## Where this is going
 
 We want to add checks that evaluate a session and a shared timeline for several sessions from a group of agents. Both are directions for future work.
@@ -122,13 +108,11 @@ We want to add checks that evaluate a session and a shared timeline for several 
 
 `recap trace` reads the transcript locally and calls no model. Static exports use no network. `--serve` listens only on `127.0.0.1`.
 
-The daily brief sends selected, redacted excerpts to your chosen inference CLI (`claude`, `codex`, or `pi`), which uses its normal API under your account. The Markdown archive stays on disk. Use `recap --raw` to inspect the selected excerpts locally without inference.
-
-Recap replaces common secrets with `[REDACTED]` by default. The patterns cover Stripe, OpenAI, and Anthropic-style keys, GitHub, Slack, AWS, and Google tokens, JWTs, bearer headers, `key: <value>` forms, private key blocks, and long hex strings. Other sensitive text may still appear in the output. Review an exported trace or brief before sharing it. [Redaction patterns](engine/redact.go)
+Recap replaces common secrets with `[REDACTED]` by default. The patterns cover Stripe, OpenAI, and Anthropic-style keys, GitHub, Slack, AWS, and Google tokens, JWTs, bearer headers, `key: <value>` forms, private key blocks, and long hex strings. Other sensitive text may still appear in the output. Review an exported trace before sharing it. [Redaction patterns](engine/redact.go)
 
 ## Limitations
 
-Trace supports Claude Code and Codex. The daily brief also supports Pi. Transcript formats can change with the source CLIs, and the trace depends on what they saved. Recap skips malformed lines, and missing timestamps or unmatched results can leave gaps in the timeline. [Daily brief limitations](docs/daily-brief.md#limitations)
+Trace supports Claude Code and Codex. Transcript formats can change with the source CLIs, and the trace depends on what they saved. Recap skips malformed lines, and missing timestamps or unmatched results can leave gaps in the timeline.
 
 ## License
 
