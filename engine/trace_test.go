@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func readTraceFixture(t *testing.T, source string, noRedact bool) Trace {
@@ -268,6 +269,24 @@ func TestTraceShellWrites(t *testing.T) {
 				t.Fatalf("paths = %v, want %v", got, c.paths)
 			}
 		})
+	}
+}
+
+func TestTraceHTMLClockRangeAcrossDaylightSaving(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := TraceClock{location: loc, hour12: true}
+	start := time.Date(2026, 3, 8, 6, 30, 0, 0, time.UTC)
+	trace := Trace{Header: TraceHeader{Start: &start, DurationMS: traceNumber(time.Hour.Milliseconds())}}
+	got := clock.pageClock(trace).Transitions
+	want := []traceZoneTransition{
+		{start.UnixMilli(), traceZoneAt{-5 * 3600, "EST"}},
+		{start.Add(30 * time.Minute).UnixMilli(), traceZoneAt{-4 * 3600, "EDT"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("range clock transitions = %+v, want %+v", got, want)
 	}
 }
 

@@ -64,16 +64,36 @@ type traceZoneAt struct {
 	Zone   string `json:"zone"`
 }
 
+type traceZoneTransition struct {
+	UnixMS int64 `json:"unix_ms"`
+	traceZoneAt
+}
+
 type traceClockData struct {
-	Zone     string                 `json:"zone"`
-	Hour12   bool                   `json:"hour12"`
-	Instants map[string]traceZoneAt `json:"instants,omitempty"`
+	Zone        string                 `json:"zone"`
+	Hour12      bool                   `json:"hour12"`
+	Instants    map[string]traceZoneAt `json:"instants,omitempty"`
+	Transitions []traceZoneTransition  `json:"transitions,omitempty"`
 }
 
 func (c TraceClock) pageClock(trace Trace) traceClockData {
 	data := traceClockData{Zone: c.zone, Hour12: c.hour12}
 	if c.location == time.UTC {
 		return data
+	}
+	// Range edges can fall between events, including across a clock change.
+	if trace.Header.Start != nil && trace.Header.DurationMS != nil {
+		start := trace.Header.Start.In(c.location)
+		end := start.Add(time.Duration(*trace.Header.DurationMS) * time.Millisecond)
+		for at := start; !at.After(end); {
+			zone, offset := at.Zone()
+			data.Transitions = append(data.Transitions, traceZoneTransition{at.UnixMilli(), traceZoneAt{offset, zone}})
+			_, next := at.ZoneBounds()
+			if !next.After(at) {
+				break
+			}
+			at = next
+		}
 	}
 	// Keep the recorded abbreviation even where Intl uses a GMT offset.
 	// The offset also supports local zones with no IANA name.

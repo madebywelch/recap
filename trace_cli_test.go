@@ -13,19 +13,26 @@ import (
 	"github.com/madebywelch/recap/engine"
 )
 
-func TestTraceCLIJSONGolden(t *testing.T) {
+func TestTraceCLIGolden(t *testing.T) {
 	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
-	var out, stderr bytes.Buffer
-	err := runTrace([]string{"testdata/trace-codex.jsonl", "--format", "json"}, &out, &stderr)
-	if err != nil || stderr.Len() != 0 {
-		t.Fatalf("trace: %v, stderr: %s", err, stderr.String())
-	}
-	want, err := os.ReadFile("testdata/trace-v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(want, out.Bytes()) {
-		t.Fatal("trace JSON differs from testdata/trace-v1.json")
+	for _, tt := range []struct{ format, path string }{
+		{"json", "testdata/trace-v1.json"},
+		{"text", "testdata/trace-text.txt"},
+	} {
+		t.Run(tt.format, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			err := runTrace([]string{"testdata/trace-codex.jsonl", "--format", tt.format}, &out, &stderr)
+			if err != nil || stderr.Len() != 0 {
+				t.Fatalf("trace: %v, stderr: %s", err, stderr.String())
+			}
+			want, err := os.ReadFile(tt.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(want, out.Bytes()) {
+				t.Fatalf("trace %s differs from %s", tt.format, tt.path)
+			}
+		})
 	}
 }
 
@@ -124,6 +131,14 @@ func TestTraceCLITextAndHTML(t *testing.T) {
 	html, err := os.ReadFile(target)
 	if err != nil || !bytes.Contains(html, []byte(`id="trace-data"`)) || out.String() != target+"\n" {
 		t.Fatalf("HTML missing from specified output: %v", err)
+	}
+	for _, control := range []string{
+		`id="pinned"`, `id="chart" tabindex="0"`, `id="zoom-selection"`, `id="clear-range"`,
+		`id="range-times"`, `id="range-summary"`, `id="files-toggle"`, `id="events"`,
+	} {
+		if !bytes.Contains(html, []byte(control)) {
+			t.Errorf("HTML trace is missing %s", control)
+		}
 	}
 	if err := runTrace([]string{path, "--out", path}, &out, &stderr); err == nil {
 		t.Fatal("CLI allowed overwriting input")

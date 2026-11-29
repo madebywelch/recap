@@ -2,7 +2,7 @@
 
 Investigate what your coding agent did and when. `recap trace` turns a Claude Code or Codex session into a timeline of messages, thinking, tool calls, and file changes recorded or inferred from the transcript.
 
-![Claude Code session trace showing all five timeline rows and an expanded file edit](docs/images/trace.png)
+![Claude Code session trace with a selected time range, a summary, and filtered events](docs/images/trace.png)
 
 ## Why
 
@@ -40,15 +40,24 @@ recap trace testdata/trace-demo.jsonl
 
 ### Output formats
 
-- **HTML** is the default. Open the self-contained page in a browser to zoom the overview, search events, or browse changes in the Files panel. Use `--out` to choose the output path.
+- **HTML** is the default. Open the self-contained page in a browser to select a time range, search events, or browse changes in the Files panel. Use `--out` to choose the output path.
 - **Terminal** with `--format text` prints the timeline to stdout. It uses color on a terminal unless `NO_COLOR` is set. Add `--verbose` for wall-clock times, full event details, and diffs. For a paged view, run `recap trace --latest --format text | less`.
 - **JSON** with `--format json` prints the trace for use by other tools. [Trace JSON schema](docs/trace-json.md)
 
-![Dark trace with a failed test's command and result, the next thinking event, and a diff open in the Files panel](docs/images/trace-detail-dark.png)
+![Dark trace with a failed test expanded beneath the pinned timeline and a diff open in Files](docs/images/trace-detail-dark.png)
 
 ![Opening lines of the terminal trace showing session totals and colored event labels](docs/images/trace-terminal.png)
 
 HTML and text default to a 12-hour US Eastern clock (EST in winter, EDT in summer). Set `--tz` to an IANA time zone such as `America/New_York`, or use `utc` or `local`. Set `--clock` to `12` or `24`. These flags override `RECAP_TZ` and `RECAP_CLOCK`. In HTML, the controls also let you switch to UTC or the browser's time zone. Use `--no-redact` to turn off secret redaction.
+
+### Exploring the HTML trace
+
+Scroll the page to explore the events. The timeline and filters stay at the top. On narrower screens, use the **Files** button to open the file list.
+
+- Drag across the timeline to filter the events to a time range. Drag an edge to resize it or the middle to move it. A horizontal swipe selects on touch screens. A vertical swipe scrolls the page.
+- Click a time to jump to the nearest event that matches the filters. Clicking outside the range clears it first. Use **Clear range**, Escape, or a double-click on the chart to clear the range. The file URL keeps the range in its fragment so the same selection opens on reload.
+- Use **+**, **−**, **Zoom to selection**, or **Reset** to change the view. Ctrl or Cmd plus wheel zooms around the pointer. Pan a zoomed timeline with Shift+drag, Shift+wheel, or horizontal trackpad scrolling. Vertical scrolling still moves the page.
+- With the chart focused, use Left or Right Arrow to step between events, Shift+Left or Shift+Right to extend a range from the cursor, and Enter to zoom to that range.
 
 ## What the transcript can show
 

@@ -19,35 +19,24 @@ trace=("$work/recap" trace "$demo" --tz America/New_York --clock 12)
 
 browser open about:blank
 browser set media light
-browser set viewport 1080 1145 2
-browser open "file://$work/trace.html"
-browser eval --stdin <<'JS'
-{
-  const data = JSON.parse(document.querySelector("#trace-data").textContent).events;
-  const list = document.querySelector("#events");
-  const rows = list.querySelectorAll(".event");
-  rows[data.findIndex(e => e.write?.path.endsWith("/store/list.go"))].firstChild.click();
-  const input = data.findIndex(e => e.kind === "input" && e.text.startsWith("Please keep"));
-  list.scrollTop = rows[input].offsetTop;
-}
-JS
-browser wait --fn 'document.querySelector("#events .diff-line.add") !== null'
+browser set viewport 1440 900 2
+browser open "file://$work/trace.html#range=107000-245000"
+browser wait --fn '!document.querySelector("#range-meta").hidden'
 browser screenshot "$work/trace.png"
 
 browser set media dark
-browser set viewport 1160 1385 2
 browser open "file://$work/trace.html"
 browser eval --stdin <<'JS'
 {
   const data = JSON.parse(document.querySelector("#trace-data").textContent).events;
-  const list = document.querySelector("#events");
-  const rows = list.querySelectorAll(".event");
+  const rows = document.querySelectorAll("#events .event");
   const test = data.findIndex(e => e.call?.error && e.call.input.includes("go test ./internal/api"));
   rows[test].firstChild.click();
   rows[test].querySelectorAll(".event-detail > summary").forEach(summary => summary.click());
   const thinking = data.findIndex((e, i) => i > test && e.kind === "thinking");
   rows[thinking].firstChild.click();
-  list.scrollTop = rows[test].offsetTop;
+  const rowTop = rows[test].getBoundingClientRect().top + window.scrollY;
+  window.scrollTo(0, rowTop - document.querySelector("#pinned").offsetHeight);
   const file = [...document.querySelectorAll("#files .path")].find(e => e.title.endsWith("/store/list.go"));
   file.closest("summary").click();
 }
@@ -55,7 +44,7 @@ JS
 browser wait --fn 'document.querySelector("#files .file-write") !== null'
 browser click '#files .file-write > summary'
 browser wait --fn 'document.querySelector("#files .diff-line.add") !== null'
-browser screenshot '.workspace' "$work/trace-detail-dark.png"
+browser screenshot "$work/trace-detail-dark.png"
 
 # Capture stdout on a PTY so recap emits its real ANSI colors.
 (
