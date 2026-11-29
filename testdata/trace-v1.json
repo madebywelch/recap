@@ -32,6 +32,11 @@
   "events": [
     {
       "id": "e1",
+      "source": {
+        "line": 1,
+        "part": "record",
+        "fingerprint": "c5277cfedd1ddf26137bdb5747e818af"
+      },
       "kind": "other",
       "timestamp": "2026-02-11T09:42:00Z",
       "offset_ms": 0,
@@ -41,6 +46,12 @@
     },
     {
       "id": "e2",
+      "source": {
+        "line": 2,
+        "part": "record",
+        "record_id": "codex-demo",
+        "fingerprint": "8290f9f32823c6355019fed5186a2e31"
+      },
       "kind": "session_start",
       "timestamp": "2026-02-11T09:42:00Z",
       "offset_ms": 0,
@@ -50,6 +61,11 @@
     },
     {
       "id": "e3",
+      "source": {
+        "line": 3,
+        "part": "record",
+        "fingerprint": "d98abbcdb8e949853f797bd00242c9ed"
+      },
       "kind": "turn_context",
       "timestamp": "2026-02-11T09:42:00.1Z",
       "offset_ms": 100,
@@ -60,6 +76,11 @@
     },
     {
       "id": "e4",
+      "source": {
+        "line": 4,
+        "part": "block:0",
+        "fingerprint": "85c29d57eca13a4fecaea6e9b2bc7ab0"
+      },
       "kind": "input",
       "timestamp": "2026-02-11T09:42:00.2Z",
       "offset_ms": 200,
@@ -72,6 +93,11 @@
     },
     {
       "id": "e5",
+      "source": {
+        "line": 5,
+        "part": "block:0",
+        "fingerprint": "7804f9a15af872a7d9616fc23537a704"
+      },
       "kind": "input",
       "timestamp": "2026-02-11T09:42:00.3Z",
       "offset_ms": 300,
@@ -84,6 +110,11 @@
     },
     {
       "id": "e6",
+      "source": {
+        "line": 6,
+        "part": "block:0",
+        "fingerprint": "623bfa6f4dbdf348102958afd387e732"
+      },
       "kind": "input",
       "timestamp": "2026-02-11T09:42:01Z",
       "offset_ms": 1000,
@@ -95,6 +126,11 @@
     },
     {
       "id": "e7",
+      "source": {
+        "line": 8,
+        "part": "record",
+        "fingerprint": "0722df915fcc458fd4b6f54a63720449"
+      },
       "kind": "thinking",
       "timestamp": "2026-02-11T09:42:02Z",
       "offset_ms": 2000,
@@ -107,6 +143,11 @@
     },
     {
       "id": "e8",
+      "source": {
+        "line": 9,
+        "part": "record",
+        "fingerprint": "6f714aef6bb18c160190bf0eab133e93"
+      },
       "kind": "thinking",
       "timestamp": "2026-02-11T09:42:03Z",
       "offset_ms": 3000,
@@ -119,6 +160,11 @@
     },
     {
       "id": "e9",
+      "source": {
+        "line": 10,
+        "part": "record",
+        "fingerprint": "38db946c2d1874647b832f995259b718"
+      },
       "kind": "thinking",
       "timestamp": "2026-02-11T09:42:04Z",
       "offset_ms": 4000,
@@ -133,6 +179,11 @@
     },
     {
       "id": "e10",
+      "source": {
+        "line": 11,
+        "part": "record",
+        "fingerprint": "7ae6a9577a4906cb7eeeaa48364b3ca6"
+      },
       "kind": "thinking",
       "timestamp": "2026-02-11T09:42:05Z",
       "offset_ms": 5000,
@@ -144,6 +195,12 @@
     },
     {
       "id": "e11",
+      "source": {
+        "line": 12,
+        "part": "record",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
       "kind": "tool",
       "timestamp": "2026-02-11T09:42:06Z",
       "offset_ms": 6000,
@@ -163,6 +220,12 @@
     },
     {
       "id": "e12",
+      "source": {
+        "line": 12,
+        "part": "record/write:161661effd4cc6314810500fafe877bf:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:07.25Z",
       "offset_ms": 7250,
@@ -184,6 +247,12 @@
     },
     {
       "id": "e13",
+      "source": {
+        "line": 12,
+        "part": "record/write:b335630551682c19a781afebcf4d07bf:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:07.25Z",
       "offset_ms": 7250,
@@ -204,6 +273,12 @@
     },
     {
       "id": "e14",
+      "source": {
+        "line": 12,
+        "part": "record/write:e39538e7f27a7bf579cd9b85a103c0f0:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:07.25Z",
       "offset_ms": 7250,
@@ -225,6 +300,12 @@
     },
     {
       "id": "e15",
+      "source": {
+        "line": 12,
+        "part": "record/write:211ebf5209cb20da63a31108f48ae5f3:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:07.25Z",
       "offset_ms": 7250,
@@ -245,6 +326,12 @@
     },
     {
       "id": "e16",
+      "source": {
+        "line": 15,
+        "part": "record",
+        "item_id": "shell-1",
+        "fingerprint": "a314ce4dd50f32e887f58b8a979fd047"
+      },
       "kind": "tool",
       "timestamp": "2026-02-11T09:42:08Z",
       "offset_ms": 8000,
@@ -264,6 +351,12 @@
     },
     {
       "id": "e17",
+      "source": {
+        "line": 17,
+        "part": "record",
+        "item_id": "shell-2",
+        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
+      },
       "kind": "tool",
       "timestamp": "2026-02-11T09:42:09Z",
       "offset_ms": 9000,
@@ -283,6 +376,12 @@
     },
     {
       "id": "e18",
+      "source": {
+        "line": 17,
+        "part": "record/write:d172f195b28a2b1047336ec62ad41606:0",
+        "item_id": "shell-2",
+        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:10Z",
       "offset_ms": 10000,
@@ -303,6 +402,12 @@
     },
     {
       "id": "e19",
+      "source": {
+        "line": 17,
+        "part": "record/write:bc2b6be32b4567ff8e78ee59e8bfc753:0",
+        "item_id": "shell-2",
+        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:10Z",
       "offset_ms": 10000,
@@ -323,6 +428,12 @@
     },
     {
       "id": "e20",
+      "source": {
+        "line": 19,
+        "part": "record",
+        "item_id": "wrapper",
+        "fingerprint": "e9e312424cbb1abc8858552cbbb8f489"
+      },
       "kind": "tool",
       "timestamp": "2026-02-11T09:42:12Z",
       "offset_ms": 12000,
@@ -342,6 +453,12 @@
     },
     {
       "id": "e21",
+      "source": {
+        "line": 20,
+        "part": "record",
+        "item_id": "item-1",
+        "fingerprint": "66854bed42dd6447e939ef6413169b73"
+      },
       "kind": "tool",
       "timestamp": "2026-02-11T09:42:12.4Z",
       "offset_ms": 12400,
@@ -361,6 +478,12 @@
     },
     {
       "id": "e22",
+      "source": {
+        "line": 20,
+        "part": "record/write:f2e72315fcbff688cd39315592d8e653:0",
+        "item_id": "item-1",
+        "fingerprint": "66854bed42dd6447e939ef6413169b73"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:12.8Z",
       "offset_ms": 12800,
@@ -381,6 +504,11 @@
     },
     {
       "id": "e23",
+      "source": {
+        "line": 22,
+        "part": "usage",
+        "fingerprint": "47a8f350a104f9954797e14f5153635f"
+      },
       "kind": "usage",
       "timestamp": "2026-02-11T09:42:14Z",
       "offset_ms": 14000,
@@ -399,6 +527,12 @@
     },
     {
       "id": "e24",
+      "source": {
+        "line": 23,
+        "part": "usage",
+        "item_id": "response-1",
+        "fingerprint": "05066894d8a52090fc02f5c54de160af"
+      },
       "kind": "usage",
       "timestamp": "2026-02-11T09:42:16Z",
       "offset_ms": 16000,
@@ -417,6 +551,12 @@
     },
     {
       "id": "e25",
+      "source": {
+        "line": 26,
+        "part": "record",
+        "item_id": "native-patch",
+        "fingerprint": "2b4fb80663dc9c628f2a451adcd3b55d"
+      },
       "kind": "tool",
       "timestamp": "2026-02-11T09:42:17Z",
       "offset_ms": 17000,
@@ -436,6 +576,12 @@
     },
     {
       "id": "e26",
+      "source": {
+        "line": 26,
+        "part": "record/write:e7cb632359a2be17c1008b50f9ec8569:0",
+        "item_id": "native-patch",
+        "fingerprint": "2b4fb80663dc9c628f2a451adcd3b55d"
+      },
       "kind": "write",
       "timestamp": "2026-02-11T09:42:17.4Z",
       "offset_ms": 17400,
@@ -456,6 +602,11 @@
     },
     {
       "id": "e27",
+      "source": {
+        "line": 28,
+        "part": "block:0",
+        "fingerprint": "80104cfb6b36551016b3163b3561a85e"
+      },
       "kind": "output",
       "timestamp": "2026-02-11T09:42:18Z",
       "offset_ms": 18000,
@@ -467,6 +618,11 @@
     },
     {
       "id": "e28",
+      "source": {
+        "line": 27,
+        "part": "record",
+        "fingerprint": "638fb1b4164236981a04ce6e59c68bbf"
+      },
       "kind": "compaction",
       "timestamp": "2026-02-11T09:42:19Z",
       "offset_ms": 19000,
@@ -478,6 +634,11 @@
     },
     {
       "id": "e29",
+      "source": {
+        "line": 29,
+        "part": "block:0",
+        "fingerprint": "26f03ae14fb5af439e8f63c9f0ddacc5"
+      },
       "kind": "output",
       "timestamp": "2026-02-11T09:42:20Z",
       "offset_ms": 20000,
@@ -489,6 +650,11 @@
     },
     {
       "id": "e30",
+      "source": {
+        "line": 30,
+        "part": "record",
+        "fingerprint": "6d495e9922389ce308720d93cbbb4c59"
+      },
       "kind": "other",
       "timestamp": "2026-02-11T09:42:21Z",
       "offset_ms": 21000,
