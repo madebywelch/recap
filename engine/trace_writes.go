@@ -254,6 +254,10 @@ func shellWrites(command string) []TraceWrite {
 	seen := map[string]bool{}
 	add := func(target, operation string) {
 		target = strings.Trim(target, "'\"")
+		if strings.HasSuffix(target, ")") && !strings.Contains(target, "(") {
+			// The redirect closes a subshell or substitution: (cmd >file).
+			target = strings.TrimRight(target, ")")
+		}
 		if strings.HasPrefix(target, "-") || target == "" || target == "/dev/null" {
 			return
 		}
@@ -315,9 +319,50 @@ func shellWrites(command string) []TraceWrite {
 			}
 		}
 	}
+	// Heredoc bodies are input text, not commands; skip them.
+	var bodies [][2]int
+	bodyEnd := 0
+	inBody := func(at int) bool {
+		for _, body := range bodies {
+			if at >= body[0] && at < body[1] {
+				return true
+			}
+		}
+		return false
+	}
 	for i := 0; i < len(tokens); i++ {
 		span := tokens[i]
+		if inBody(span[0]) {
+			continue
+		}
 		word := command[span[0]:span[1]]
+		if word == "<<" && i+1 < len(tokens) {
+			delimiter, end := "", tokens[i+1][0]
+			for j := i + 1; j < len(tokens) && tokens[j][0] == end && !strings.ContainsAny(command[tokens[j][0]:tokens[j][1]], "|;<>&\n"); j++ {
+				delimiter += command[tokens[j][0]:tokens[j][1]]
+				end = tokens[j][1]
+			}
+			dash := strings.HasPrefix(delimiter, "-")
+			delimiter = strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(strings.TrimPrefix(delimiter, "-"))
+			if newline := strings.IndexByte(command[end:], '\n'); delimiter != "" && newline >= 0 {
+				start := max(end+newline+1, bodyEnd)
+				stop := len(command)
+				for at := start; at < len(command); {
+					line, _, _ := strings.Cut(command[at:], "\n")
+					next := min(at+len(line)+1, len(command))
+					if dash {
+						line = strings.TrimLeft(line, "\t")
+					}
+					if line == delimiter {
+						stop = next
+						break
+					}
+					at = next
+				}
+				bodies = append(bodies, [2]int{start, stop})
+				bodyEnd = stop
+			}
+		}
 		switch word {
 		case "|", "||", "&&", "&", ";", "\n":
 			flush()
