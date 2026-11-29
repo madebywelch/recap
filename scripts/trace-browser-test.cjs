@@ -13,6 +13,12 @@ async function test(browser, url) {
   await page.goto(url);
   const {events, header} = JSON.parse(await page.locator("#trace-data").textContent());
   const chart = page.locator("#chart");
+  // The first animation frame sets the scale used to translate pointer coordinates.
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("#chart");
+    return canvas.width === Math.round(canvas.clientWidth * devicePixelRatio) &&
+      canvas.height === Math.round(canvas.clientHeight * devicePixelRatio);
+  });
   const addressRange = () => page.evaluate(() => location.hash);
   // The chart reserves these CSS pixels for lane labels and right padding.
   async function point(ms) {
@@ -462,9 +468,15 @@ async function testGemini(browser, url) {
   assert.match(await page.locator("#tool-name").textContent(), /^Gemini CLI/);
   const shell = page.getByRole("button", {name: /run_shell_command.*error.*Read 1.2k tokens \(320 from cache\)/});
   await shell.waitFor({state: "visible"});
-  await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).click();
-  await page.locator("#expand-diffs").click();
+  await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).press("Enter");
+  await page.locator("#file-chip-name").waitFor({state: "visible"});
+  const writes = page.getByRole("button", {name: /Disk write .*recorded/});
+  assert.equal(await writes.count(), 2);
   const diffs = page.locator("#events .event:not([hidden]) .diff-view");
+  await writes.first().press("Enter");
+  await diffs.first().waitFor({state: "visible"});
+  await writes.last().press("Enter");
+  await diffs.last().locator(".diff-line.remove code").waitFor({state: "visible"});
   assert.equal(await diffs.count(), 2);
   assert.equal(await diffs.first().locator(".diff-line.add code").textContent(), "+Run the smoke test.");
   assert.equal(await diffs.last().locator(".diff-line.remove code").textContent(), "-Run the smoke test.");
