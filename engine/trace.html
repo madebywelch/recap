@@ -338,6 +338,21 @@ summary { cursor: pointer; }
   .with-cost .row-copy { display: block; }
   .row-cost { display: block; }
 }
+#chart.with-cost { height: calc(114px + var(--cost-lane-height)); }
+#chart.with-context.with-cost { height: calc(116px + var(--cost-lane-height)); }
+.cost-key { display: flex; flex-wrap: wrap; gap: 5px 13px; color: var(--muted); }
+.cost-key i { display: inline-block; width: 8px; height: 8px; border-radius: 1px; margin-right: 4px; background: var(--swatch); }
+.cost-key .running i { vertical-align: middle; width: 12px; height: 0; border-bottom: 1px dashed var(--ink); }
+#file-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#file-chip.with-cost { max-width: min(355px, 100%); }
+@media (min-width: 1000px) {
+  .pinned:has(#chart.with-cost) { padding-top: 4px; }
+  .pinned-main:has(#chart.with-cost) .chart-actions button { min-height: 26px; }
+  .pinned-main:has(#chart.with-cost) .shortcuts > summary { padding-block: 2px; }
+  .pinned-main:has(#chart.with-cost) .events-head { padding-block: 2px; }
+  .pinned-main:has(#chart.with-cost) .filters { padding-bottom: 3px; }
+  .pinned-main:has(#chart.with-cost) .column-head { height: 24px; }
+}
 </style>
 </head>
 <body>
@@ -460,7 +475,10 @@ summary { cursor: pointer; }
 <script>
 "use strict";
 // Trace cost
-const costParts = [["input", "Fresh input"], ["cache_read", "Cache read"], ["cache_write", "Cache write"], ["output", "Output"]];
+const costParts = [
+  ["input", "Fresh input", "input"], ["cache_read", "Cache read", "tool"],
+  ["cache_write", "Cache write", "write"], ["output", "Output", "output"]
+];
 
 function money(value) {
   const digits = value > 0 ? Math.max(2, 1 - Math.floor(Math.log10(value))) : 2;
@@ -527,6 +545,10 @@ function renderCostHeader() {
     resetFilters();
   });
   writesOnly.after(order);
+  const fileCost = element("span");
+  fileCost.id = "file-cost";
+  fileCost.hidden = true;
+  byID("file-chip-clear").before(fileCost);
 }
 
 function compareCost(a, b) {
@@ -535,6 +557,130 @@ function compareCost(a, b) {
 
 function appendRowCost(copy, e) {
   if (e.cost) copy.append(element("span", "row-cost", money(e.cost.total)));
+}
+
+function costResponseForWrite(e) {
+  const call = events[eventIndex.get(e.write?.call_event)];
+  return call && (call.response_event ?? call.id);
+}
+
+function updateFileCost() {
+  const node = byID("file-cost");
+  if (!node) return;
+  const ids = new Set(selectedFile?.writes.filter(i => inRange(events[i], range)).map(i => costResponseForWrite(events[i])));
+  const costs = [...ids].map(id => events[eventIndex.get(id)]?.cost).filter(Boolean);
+  node.hidden = !costs.length;
+  byID("file-chip").classList.toggle("with-cost", !node.hidden);
+  if (!node.hidden) {
+    node.textContent = "· " + money(costs.reduce((sum, cost) => sum + cost.total, 0));
+    node.title = "Cost of " + number(costs.length) + " " + noun(costs.length, "response") + " linked to writes" +
+      (range ? " in the selected period" : " to this file");
+  }
+}
+
+function costInRange(bounds) {
+  if (!header.cost?.responses_priced) return "";
+  const total = header.cost.total;
+  const amount = costSamples.reduce((sum, sample) => sum +
+    (sample.at >= bounds[0] && sample.at <= bounds[1] ? sample.cost.total : 0), 0);
+  return money(amount) + " of " + money(total) + (total ? ", " + Math.round(amount / total * 100) + "%" : "");
+}
+
+const costLaneHeight = 20;
+function costTimelineSamples() {
+  let running = 0;
+  return events.flatMap((e, index) => e.cost && e.offset_ms != null ? [{index, at: e.offset_ms, cost: e.cost}] : [])
+    .sort((a, b) => a.at - b.at)
+    .map(sample => ({...sample, running: running += sample.cost.total}));
+}
+
+function configureCostLane() {
+  chart.classList.toggle("with-cost", hasCostLane);
+  if (!hasCostLane) return;
+  chart.style.setProperty("--cost-lane-height", costLaneHeight + "px");
+  chart.setAttribute("aria-label", "Event timeline with Cost lane");
+  const key = element("p", "cost-key");
+  key.append(element("strong", "", "Cost"));
+  for (const [, label, color] of [...costParts, ["", "Running total", "ink"]]) {
+    const item = element("span", label === "Running total" ? "running" : "");
+    const swatch = element("i");
+    swatch.style.setProperty("--swatch", "var(--" + color + ")");
+    item.append(swatch, label);
+    key.append(item);
+  }
+  byID("key").append(key);
+}
+
+function drawCosts(color, bounds) {
+  const top = costTop + 1, bottom = costTop + costLaneHeight - 2;
+  const end = left + span;
+  const height = bottom - top;
+  pen.fillStyle = color("soft");
+  pen.fillRect(margin, top, plotWidth, height);
+  if (bounds && bounds[1] >= left && bounds[0] <= end) {
+    const a = xFor(Math.max(left, bounds[0])), b = xFor(Math.min(end, bounds[1]));
+    pen.fillStyle = color("accent");
+    pen.globalAlpha = 0.14;
+    pen.fillRect(a, top, b - a, height);
+    pen.globalAlpha = 1;
+  }
+  pen.fillStyle = color("muted");
+  pen.fillText("Cost", 3, top + height / 2);
+  const fileResponses = selectedFile && new Set(selectedFile.writes.map(i => costResponseForWrite(events[i])));
+  pen.save();
+  pen.beginPath();
+  pen.rect(margin, top, plotWidth, height);
+  pen.clip();
+  let first = costSamples.findIndex(sample => sample.at >= left);
+  if (first < 0) first = costSamples.length;
+  let i = first;
+  for (; i < costSamples.length && costSamples[i].at <= end; i++) {
+    const {at, cost, index} = costSamples[i];
+    let y = bottom;
+    const bar = Math.max(1, cost.total / maxResponseCost * (height - 3));
+    const x = clamp(xFor(at) - 2, margin, width - right - 4);
+    pen.globalAlpha = (!bounds || at >= bounds[0] && at <= bounds[1]) &&
+      (!fileResponses || fileResponses.has(events[index].id)) ? 1 : 0.22;
+    for (const [key, , partColor] of costParts) {
+      const partHeight = cost.total ? bar * cost[key] / cost.total : 0;
+      pen.fillStyle = color(partColor);
+      pen.fillRect(x, y - partHeight, 4, partHeight);
+      y -= partHeight;
+    }
+  }
+  const plotY = running => bottom - 1 - running * (height - 3) / (header.cost.total || 1);
+  let y = plotY(costSamples[first - 1]?.running ?? 0);
+  pen.globalAlpha = 1;
+  pen.strokeStyle = color("ink");
+  pen.setLineDash([3, 2]);
+  pen.beginPath();
+  pen.moveTo(margin, y);
+  for (let j = first; j < i; j++) {
+    const {at, running} = costSamples[j];
+    const x = xFor(at);
+    pen.lineTo(x, y);
+    y = plotY(running);
+    pen.lineTo(x, y);
+  }
+  pen.lineTo(width - right, y);
+  pen.stroke();
+  pen.restore();
+}
+
+function costSampleAt(event) {
+  const y = event.clientY - chart.getBoundingClientRect().top;
+  const x = chartX(event);
+  if (!hasCostLane || y < costTop || y > chartBottom || x < margin || x > width - right) return;
+  const time = timeAt(x);
+  let closest, distance = span * 10 / plotWidth;
+  for (const sample of costSamples) {
+    const gap = Math.abs(sample.at - time);
+    if (sample.at >= left && sample.at <= left + span && gap <= distance) {
+      closest = sample;
+      distance = gap;
+    }
+  }
+  return closest;
 }
 
 function appendCostDetails(e, field) {
@@ -909,6 +1055,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   setCursor(visible.includes(preferred) ? preferred : visible[0] ?? -1, false);
   if (resetScroll && pinned.getBoundingClientRect().top <= 0) scrollToEvent(visible[0]);
   updateFiles();
+  updateFileCost();
   requestDraw();
 }
 
@@ -1517,7 +1664,12 @@ const hasContextSize = contextSamples.length !== 0;
 chart.classList.toggle("with-context", hasContextSize);
 const margin = hasContextSize ? 88 : 76, right = 12, yStart = hasContextSize ? 10 : 12, rowHeight = hasContextSize ? 14 : 17;
 const contextY = yStart + lanes.length * rowHeight + 2;
-const chartBottom = hasContextSize ? contextY + 15 : yStart + (lanes.length - 1) * rowHeight + 12;
+const costTop = hasContextSize ? contextY + 15 : yStart + (lanes.length - 1) * rowHeight + 12;
+const costSamples = costTimelineSamples();
+const hasCostLane = costSamples.length !== 0;
+const maxResponseCost = costSamples.reduce((max, sample) => Math.max(max, sample.cost.total), 0) || 1;
+const chartBottom = costTop + (hasCostLane ? costLaneHeight : 0);
+configureCostLane();
 cursorLine.style.height = chartBottom + "px";
 let left = 0, span = domain, width = 0, plotWidth = 1;
 let marks = lanes.map(() => []);
@@ -1610,6 +1762,8 @@ function updateRangeSummary() {
   const tokenField = ["total", "output", "input", "reasoning", "cached", "cache_write"].find(field => tokens[field] != null);
   if (tokenField) parts.push(tally(tokens[tokenField], tokenLabels[tokenField] + " token"));
   else if (hasReasoning) parts.push(tally(reasoning, "reasoning token"));
+  const cost = costInRange(range);
+  if (cost) parts.push(cost);
   byID("range-summary").textContent = parts.join(" · ");
 }
 
@@ -1724,7 +1878,7 @@ function drawChart() {
     const b = pixel(xFor(Math.min(left + span, bounds[1])));
     pen.fillStyle = color("accent");
     pen.globalAlpha = 0.14;
-    pen.fillRect(a, 2, b - a, bottom - 2);
+    pen.fillRect(a, 2, b - a, hasCostLane ? costTop - 2 : bottom - 2);
     pen.globalAlpha = 1;
   }
   const laneColors = lanes.map(color);
@@ -1756,6 +1910,7 @@ function drawChart() {
   }
   pen.globalAlpha = 1;
   if (hasContextSize) drawContextSize(color, bounds);
+  if (hasCostLane) drawCosts(color, bounds);
   if (bounds) {
     pen.fillStyle = color("accent");
     for (const edge of bounds) {
@@ -1877,6 +2032,11 @@ function nearestEvent(indices, at) {
 function updateChartHover(index, sample) {
   hovered = index;
   hoveredContext = sample;
+  if (sample?.cost) {
+    chart.title = "Cost · " + money(sample.cost.total) + " · " + elapsed(sample.at) +
+      "\n" + costDetails(sample.cost) + "\nRunning total " + money(sample.running);
+    return;
+  }
   if (sample) {
     const e = events[sample.index];
     const pct = capacityPercent(sample.size, sample.capacity);
@@ -1957,7 +2117,7 @@ chart.addEventListener("pointermove", event => {
   if (drag?.pointer === event.pointerId) updateDrag(event);
   if (drag) return;
   updatePointer(dragMode(event));
-  const sample = contextSampleAt(event);
+  const sample = costSampleAt(event) ?? contextSampleAt(event);
   const index = sample?.index ?? markAt(event);
   if (index !== hovered || sample !== hoveredContext) updateChartHover(index, sample);
 });
@@ -1975,7 +2135,7 @@ chart.addEventListener("pointerup", event => {
     const at = timeAt(chartX(event));
     const hadRange = Boolean(range);
     if (range && (at < range[0] || at > range[1])) setRange(null, cursor, false);
-    const mark = contextSampleAt(event)?.index ?? markAt(event, 0);
+    const mark = (costSampleAt(event) ?? contextSampleAt(event))?.index ?? markAt(event, 0);
     const i = visible.includes(mark) ? mark : nearestEvent(visible, at);
     if (i == null) return;
     setCursor(i, false);

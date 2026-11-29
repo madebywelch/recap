@@ -63,6 +63,11 @@ async function test(browser, url) {
   assert.match(summary, /tool calls.*1 file written.*output tokens/);
   assert.doesNotMatch(summary, /\bevents?\b/);
   assert.match(await page.locator("#range-times").textContent(), /AM EDT/);
+  assert.match(summary, /\$[\d.]+ of \$[\d.]+, \d+%/);
+  const expectedRangeCost = events.filter(e => e.cost && e.offset_ms >= start && e.offset_ms <= end)
+    .reduce((sum, e) => sum + e.cost.total, 0);
+  assert.ok(expectedRangeCost > 0 && expectedRangeCost < header.cost.total);
+  assert.ok(summary.endsWith(", " + Math.round(expectedRangeCost / header.cost.total * 100) + "%"));
 
   const firstRowTop = async () => (await page.locator("#events .event:not([hidden])").first().boundingBox()).y;
   const rowTopBeforeShortcuts = await firstRowTop();
@@ -253,6 +258,7 @@ async function testFiles(browser, url) {
   await checkRows(fileEvents(busiest));
   assert.equal(await row(busiest).getAttribute("aria-pressed"), "true");
   assert.equal(await chip.isVisible(), true);
+  assert.match(await page.locator("#file-cost").textContent(), /^· \$[\d.]+$/);
   assert.equal(await page.locator("#file-chip-name").textContent(), shown(busiest.path));
   assert.equal(await hash(), "#" + fileHash(busiest));
 
@@ -454,14 +460,64 @@ async function testFidelity(browser, url) {
   await page.close();
 }
 
+async function testCost(browser, url, unknownURL) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(url);
+  const {header, events} = JSON.parse(await page.locator("#trace-data").textContent());
+  const chart = page.locator("#chart");
+  assert.match(await chart.getAttribute("aria-label"), /Cost lane/);
+  const biggest = events.reduce((best, e, index) => e.cost?.total > (events[best]?.cost?.total ?? -1) ? index : best, -1);
+  const at = events[biggest].offset_ms;
+  assert.ok(at > 0 && at < header.duration_ms);
+  const box = await chart.boundingBox();
+  const gutter = await chart.evaluate(el => el.classList.contains("with-context") ? 88 : 76);
+  const x = ms => box.x + gutter + ms / header.duration_ms * (box.width - gutter - 12);
+  const laneY = box.y + box.height - 25;
+  // The real canvas has a colored stack above the baseline at the priciest response.
+  const pixel = await chart.evaluate((el, {x, y}) => [...el.getContext("2d").getImageData(
+    Math.round(x * devicePixelRatio), Math.round(y * devicePixelRatio), 1, 1
+  ).data], {x: x(at) - box.x, y: laneY - box.y});
+  assert.ok(pixel[3] > 0 && Math.max(...pixel.slice(0, 3)) - Math.min(...pixel.slice(0, 3)) > 35, pixel.join(","));
+  await page.mouse.move(x(at), laneY);
+  assert.match(await chart.getAttribute("title"), /Cost.*\$.*\nFresh input.*\nCache read.*\nCache write.*\nOutput.*\nRunning total/s);
+  await page.mouse.move(x(at * 0.8), laneY);
+  await page.mouse.down();
+  await page.mouse.move(x(at + (header.duration_ms - at) / 4), laneY, {steps: 8});
+  await page.mouse.up();
+  assert.match(await page.locator("#range-summary").textContent(), /\$[\d.]+ of \$[\d.]+/);
+  const [from, to] = (await page.evaluate(() => location.hash)).slice("#range=".length).split("-").map(Number);
+  await page.locator("#zoom-selection").click();
+  const zoomedX = box.x + gutter + (at - from) / (to - from) * (box.width - gutter - 12);
+  await page.mouse.move(zoomedX, laneY);
+  assert.match(await chart.getAttribute("title"), /Running total/);
+  await page.locator("#clear-range").click();
+  await page.locator("#cost-order").click();
+  const first = page.locator("#events .event:not([hidden]) .row-button").first();
+  assert.equal(await first.getAttribute("data-index"), String(biggest));
+  await first.click();
+  assert.match(await first.locator("xpath=..").textContent(), /Cost breakdown.*Fresh input.*Cache read.*Cache write.*Output/s);
+
+  if (unknownURL) {
+    await page.goto(unknownURL);
+    assert.match(await page.locator("#cost-status").textContent(), /no price for codex-example/);
+    assert.equal(await page.locator("#cost-order, #chart.with-cost, .row-cost").count(), 0);
+    assert.doesNotMatch(await page.locator("#facts").textContent(), /Estimated cost|\$/);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const started = Date.now();
-  const [url, longURL, fidelityURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
+  const [url, longURL, fidelityURL, unknownURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
     if (fidelityURL) await testFidelity(browser, fidelityURL);
+    await testCost(browser, longURL ?? url, unknownURL);
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {
     await browser.close();
