@@ -5,10 +5,11 @@
   "tools": [
     "claude",
     "codex",
-    "pi"
+    "pi",
+    "gemini"
   ],
-  "sessions": 8,
-  "pairs": 20,
+  "sessions": 9,
+  "pairs": 22,
   "candidates": [
     {
       "id": "20a4768e4f88e03b",
@@ -537,6 +538,50 @@
       "signal_strings": [
         "wh-question:+3",
         "assistant-code:+1"
+      ]
+    },
+    {
+      "id": "9306a796c531dc91",
+      "tool": "gemini",
+      "sessionId": "8cb5d780-8a2b-4637-8cef-4b781d761591",
+      "cwd": "/workspace/field-guide",
+      "ts": "2026-11-02T14:00:36Z",
+      "userMessage": "How does the smoke test differ from a full test suite?",
+      "assistantExcerpt": "A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too.",
+      "score": 3,
+      "userScore": 3,
+      "assistantBonus": 0,
+      "signals": [
+        {
+          "name": "wh-question",
+          "weight": 3,
+          "side": "user"
+        }
+      ],
+      "signal_strings": [
+        "wh-question:+3"
+      ]
+    },
+    {
+      "id": "6cdf446aa84f1191",
+      "tool": "gemini",
+      "sessionId": "8cb5d780-8a2b-4637-8cef-4b781d761591",
+      "cwd": "/workspace/field-guide",
+      "ts": "2026-11-02T14:00:01Z",
+      "userMessage": "Why should we check the deployment checklist first? Please update it and read it back.",
+      "assistantExcerpt": "The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat.",
+      "score": 3,
+      "userScore": 3,
+      "assistantBonus": 0,
+      "signals": [
+        {
+          "name": "wh-question",
+          "weight": 3,
+          "side": "user"
+        }
+      ],
+      "signal_strings": [
+        "wh-question:+3"
       ]
     },
     {

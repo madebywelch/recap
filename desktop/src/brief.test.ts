@@ -14,6 +14,7 @@ describe("parseEntries", () => {
       "APNs and PDP contexts",
       "Container CA bundles",
       "React StrictMode's double mount",
+      "Smoke tests and full test suites",
     ]);
   });
 

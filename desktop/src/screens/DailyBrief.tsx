@@ -299,7 +299,7 @@ export default function DailyBrief({ store, onNavigate }: { store: StoreState | 
         <div className="sheet gen-sheet">
           <div className="kicker">Daily brief · {new Date().toLocaleDateString([], { weekday: "long" })}</div>
           <h1 className="display">{noCli ? "Choose a tool to write your brief." : "Today's brief isn't written yet."}</h1>
-          <p className="dek">{noCli ? "Install Claude Code, Codex or Pi, or choose a custom tool in Settings." : "Your sessions are ready to turn into a brief. Writing it may take a few minutes."}</p>
+          <p className="dek">{noCli ? "Install Claude Code, Codex, Pi, or Gemini CLI, or choose a custom tool in Settings." : "Your sessions are ready to turn into a brief. Writing it may take a few minutes."}</p>
           <Facts since={store.since} tools={store.tools.join("+")} sessions={store.sessions} />
           {noCli ? (
             <button className="button primary" onClick={() => onNavigate("settings")}>Open Settings</button>

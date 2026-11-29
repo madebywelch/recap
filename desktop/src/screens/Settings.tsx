@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { toolLabel, type SourcesResult } from "../fixtures";
+import { TOOLS, toolLabel, type SourcesResult } from "../fixtures";
 import {
   detectInference,
   detectSources,
@@ -12,7 +12,7 @@ import Harnesses from "./Harnesses";
 
 /**
  * Settings per docs/desktop-app-spec.md §Inference: the inference CLI
- * (auto / claude / codex / pi / a custom path), the generation timeout,
+ * (automatic, a supported tool, or a custom path), the generation timeout,
  * the augmented PATH the sidecar is spawned with, and what this machine
  * has per harness — transcripts and CLI — so "no CLI installed" is never
  * a surprise mid-generation.
@@ -98,9 +98,7 @@ export default function SettingsScreen({ onSaved }: { onSaved: (settings: Settin
               }
             >
               <option value="auto">Automatic — first available tool</option>
-              <option value="claude">Claude Code</option>
-              <option value="codex">Codex</option>
-              <option value="pi">Pi</option>
+              {TOOLS.map((tool) => <option key={tool} value={tool}>{toolLabel(tool)}</option>)}
               <option value="custom">Custom tool</option>
             </select>
             {settings.inference_cli === "custom" && (

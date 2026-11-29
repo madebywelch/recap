@@ -27,7 +27,7 @@ export interface Signal {
  * most doubles one. signal_strings is the compact "name:+N" form the CLI
  * has always printed; consumers of signals can ignore it. */
 /** The session sources the engine reads (engine.Tools), in scan order. */
-export const TOOLS = ["claude", "codex", "pi"] as const;
+export const TOOLS = ["claude", "codex", "pi", "gemini"] as const;
 export type Tool = (typeof TOOLS)[number];
 
 /** Display names for the harnesses behind each tool id. */
@@ -35,6 +35,7 @@ export const TOOL_LABELS: Record<Tool, string> = {
   claude: "Claude Code",
   codex: "Codex",
   pi: "Pi",
+  gemini: "Gemini CLI",
 };
 
 export function toolLabel(name: string): string {

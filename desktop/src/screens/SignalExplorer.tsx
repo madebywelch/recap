@@ -344,7 +344,7 @@ export default function SignalExplorer({
           ))}
           {store.candidates.length === 0 ? (
             <p className="quiet-note xempty">
-              The last scan found no learning moments in this window. New Claude Code, Codex and Pi sessions show up here after
+              The last scan found no learning moments in this window. New Claude Code, Codex, Pi, and Gemini CLI sessions show up here after
               the next scan.
             </p>
           ) : (

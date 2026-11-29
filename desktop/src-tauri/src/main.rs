@@ -36,7 +36,7 @@ const SCAN_ARGS: [&str; 9] = [
 // --- settings ---------------------------------------------------------------
 
 /// The user's generation preferences (docs/desktop-app-spec.md §Inference).
-/// `inference_cli` is "auto" | "claude" | "codex" | "pi" | "custom"; when it is
+/// `inference_cli` is "auto", a built-in CLI name, or "custom". When it is
 /// "custom", `custom_cli_path` holds the executable passed through to the
 /// engine as `--inference` (the engine runs it claude-style, `-p`).
 /// `onboarded` is the first-run flag: the welcome sheet shows until the
@@ -109,11 +109,9 @@ fn get_settings(app: tauri::AppHandle) -> Settings {
 
 #[tauri::command]
 fn set_settings(app: tauri::AppHandle, settings: Settings) -> Result<(), String> {
-    if !matches!(
-        settings.inference_cli.as_str(),
-        "auto" | "claude" | "codex" | "pi" | "custom"
-    ) {
-        return Err("inference_cli must be auto, claude, codex, pi or custom".into());
+    let cli = settings.inference_cli.as_str();
+    if !matches!(cli, "auto" | "custom") && !INFERENCE_CLIS.contains(&cli) {
+        return Err("inference_cli must be auto, claude, codex, pi, gemini or custom".into());
     }
     if settings.inference_cli == "custom" && settings.custom_cli_path.trim().is_empty() {
         return Err("a custom CLI needs a path".into());
@@ -128,7 +126,7 @@ fn set_settings(app: tauri::AppHandle, settings: Settings) -> Result<(), String>
 
 /// The inference CLIs the engine knows, in the order "auto" tries them
 /// (inferenceCLIs in inference.go).
-const INFERENCE_CLIS: [&str; 3] = ["claude", "codex", "pi"];
+const INFERENCE_CLIS: [&str; 4] = ["claude", "codex", "pi", "gemini"];
 
 /// GUI-launched apps inherit a minimal PATH (docs/desktop-app-spec.md
 /// §Inference), so the app owns the PATH it spawns the sidecar with. Three
@@ -136,7 +134,7 @@ const INFERENCE_CLIS: [&str; 3] = ["claude", "codex", "pi"];
 ///
 /// 1. the user's login-shell PATH, resolved once per launch — the PATH
 ///    their terminal has, in their order, so the app finds the same
-///    `claude`, `codex` or `pi` that `which` does, and the `node` an
+///    `claude`, `codex`, `pi`, or `gemini` that `which` does, and the `node` an
 ///    npm-installed CLI's shebang needs;
 /// 2. the common install locations, in case the shell can't be asked (or
 ///    sets PATH only for interactive use somewhere it can't see): the
@@ -933,6 +931,7 @@ mod tests {
         for (name, body) in [
             ("codex", "#!/bin/sh\necho\necho 'codex-cli 0.98.0'\n"),
             ("pi", "#!/bin/sh\nexit 127\n"),
+            ("gemini", "#!/bin/sh\necho '0.71.1'\n"),
         ] {
             let p = dir.join(name);
             std::fs::write(&p, body).unwrap();
@@ -950,6 +949,12 @@ mod tests {
 
         let claude = probe_cli("claude", &path);
         assert!(claude.path.is_none() && !claude.runs);
+
+        let gemini = probe_cli(INFERENCE_CLIS[3], &path);
+        assert_eq!(gemini.name, "gemini");
+        assert_eq!(gemini.path.as_deref(), dir.join("gemini").to_str());
+        assert_eq!(gemini.version.as_deref(), Some("0.71.1"));
+        assert!(gemini.runs);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

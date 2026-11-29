@@ -11,16 +11,16 @@ import {
 } from "./fixtures";
 
 it("labels known tools and preserves unknown names", () => {
-  expect(["claude", "codex", "pi", "custom", "constructor"].map(toolLabel)).toEqual(["Claude Code", "Codex", "Pi", "custom", "constructor"]);
+  expect(["claude", "codex", "pi", "gemini", "custom", "constructor"].map(toolLabel)).toEqual(["Claude Code", "Codex", "Pi", "Gemini CLI", "custom", "constructor"]);
 });
 
 describe("validateScanResult", () => {
   it("accepts the committed engine fixture", () => {
     const scan = validateScanResult(realSource);
     expect(scan.engineVersion).toBe("1.1.0");
-    expect(scan.candidates).toHaveLength(15);
-    expect(scan.sessions).toBe(8);
-    expect(scan.tools).toEqual(["claude", "codex", "pi"]);
+    expect(scan.candidates).toHaveLength(17);
+    expect(scan.sessions).toBe(9);
+    expect(scan.tools).toEqual(["claude", "codex", "pi", "gemini"]);
   });
 
   it("rejects the deliberately corrupted fixture", () => {
@@ -66,11 +66,11 @@ describe("validateScanResult", () => {
     expect(() => validateScanResult(noList)).toThrow(EnvelopeError);
   });
 
-  it("accepts every engine tool, Pi included, and rejects unknown ones", () => {
+  it("accepts every engine tool and rejects unknown ones", () => {
     const scan = validateScanResult(realSource);
     expect(new Set(scan.candidates.map((c) => c.tool))).toEqual(new Set(TOOLS));
-    const unknown = { ...scan, candidates: [{ ...scan.candidates[0], tool: "gemini" }] };
-    expect(() => validateScanResult(unknown)).toThrow(/candidate.tool must be one of claude, codex, pi/);
+    const unknown = { ...scan, candidates: [{ ...scan.candidates[0], tool: "unknown" }] };
+    expect(() => validateScanResult(unknown)).toThrow(/candidate.tool must be one of claude, codex, pi, gemini/);
   });
 });
 
@@ -82,12 +82,13 @@ describe("validateSourcesResult", () => {
       { tool: "claude", root: "/Users/r/.claude/projects", found: true, sessions: 412, recentSessions: 3 },
       { tool: "codex", root: "/Users/r/.codex/sessions", found: true, sessions: 57, recentSessions: 1 },
       { tool: "pi", root: "/Users/r/.pi/agent/sessions", found: false, sessions: 0, recentSessions: 0 },
+      { tool: "gemini", root: "/Users/r/.gemini/tmp", found: true, sessions: 5, recentSessions: 2 },
     ],
   };
 
   it("accepts the recap --sources envelope", () => {
     const res = validateSourcesResult(sources);
-    expect(res.sources.map((s) => s.tool)).toEqual(["claude", "codex", "pi"]);
+    expect(res.sources.map((s) => s.tool)).toEqual(["claude", "codex", "pi", "gemini"]);
     expect(res.sources[0].recentSessions).toBe(3);
   });
 

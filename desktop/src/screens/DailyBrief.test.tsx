@@ -40,7 +40,7 @@ it("offers one clear path to Settings when no writing tool is available", () => 
   const navigate = vi.fn();
   render(<DailyBrief store={store} onNavigate={navigate} />);
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  expect(screen.getByText(/Install Claude Code, Codex or Pi/)).toBeTruthy();
+  expect(screen.getByText(/Install Claude Code, Codex, Pi, or Gemini CLI/)).toBeTruthy();
   expect(screen.getByText(/From 1 session with Claude Code/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Open Settings" }));
   expect(navigate).toHaveBeenCalledWith("settings");

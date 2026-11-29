@@ -58,3 +58,14 @@ it("preserves the setting when first-run onboarding is dismissed", async () => {
   expect(persisted).toMatchObject({ inference_cli: "claude", timeout_sec: 360, show_engine_details: true });
   expect(screen.getByRole("button", { name: /Signal Explorer/ })).toBeTruthy();
 });
+
+it("saves Gemini CLI as the writing tool", async () => {
+  persisted = { inference_cli: "auto", custom_cli_path: "", timeout_sec: 300, onboarded: true, show_engine_details: false };
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: /Settings/ }));
+  const select = await screen.findByLabelText("Writing tool");
+  expect(screen.getByRole("option", { name: "Gemini CLI" })).toBeTruthy();
+  fireEvent.change(select, { target: { value: "gemini" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(persisted.inference_cli).toBe("gemini"));
+});

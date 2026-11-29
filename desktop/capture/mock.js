@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { candidates as scanCandidates, scan } from '../src/fixtures';
+import { candidates as scanCandidates, scan, TOOLS } from '../src/fixtures';
 import { parseEntries } from '../src/brief';
 import raw from '../fixtures/daily-brief.md?raw';
 
@@ -22,15 +22,18 @@ export const getSettings = async () => {
   return { ...settings, onboarded: scenario !== 'first-run' };
 };
 export const setSettings = async next => { settings = { ...next }; };
-export const detectInference = async () => ({ cli: 'claude', path: '/usr/local/bin/claude', considered: ['claude', 'codex', 'pi'], login_shell: true, path_dirs: ['/usr/local/bin', '/usr/bin', '/bin'], clis: ['claude', 'codex', 'pi'].map(name => ({ name, path: `/usr/local/bin/${name}`, version: '1.0.0', runs: scenario !== 'settings-tool-error' || name !== 'claude' })) });
+export const detectInference = async () => {
+  const cli = settings.inference_cli === 'auto' ? TOOLS[0] : settings.inference_cli;
+  return { cli, path: `/usr/local/bin/${cli}`, considered: TOOLS, login_shell: true, path_dirs: ['/usr/local/bin', '/usr/bin', '/bin'], clis: TOOLS.map(name => ({ name, path: `/usr/local/bin/${name}`, version: '1.0.0', runs: scenario !== 'settings-tool-error' || name !== 'claude' })) };
+};
 export const detectSources = async () => {
   if (scenario === 'settings-sources-error') throw new Error('Internal diagnostic');
-  return { sources: ['claude', 'codex', 'pi'].map(tool => ({ tool, found: true, root: `/Users/example/.${tool}/sessions`, sessions: 24, recentSessions: 4 })) };
+  return { sources: TOOLS.map(tool => ({ tool, found: true, root: tool === "gemini" ? "/Users/example/.gemini/tmp" : `/Users/example/.${tool}/sessions`, sessions: 24, recentSessions: 4 })) };
 };
 
 export function useBrief() {
   const status = scenario === 'brief-no-cli' ? 'cta' : scenario === 'brief-load-error' ? 'error' : scenario.startsWith('brief-') ? scenario.slice(6) : 'ready';
-  return { status, view: { entries, date: '2026-11-03', since: scan.since, tools: 'claude + codex + pi', sessions: scan.sessions, pairs: scan.pairs, candidateCount: candidates.length, inferenceCli: 'claude', generatedAt: '07:04', candidatesById: new Map(candidates.map(c => [c.id, c])) }, error: { kind: 'failed', title: 'The brief could not be written.', detail: 'The inference command stopped before it returned a response.' }, loadError: scenario === 'brief-load-error', phase: null, elapsed: 12, detection: scenario === 'brief-no-cli' ? { cli: null } : null, generate: noop, cancel: noop, dismissError: noop };
+  return { status, view: { entries, date: '2026-11-03', since: scan.since, tools: scan.tools.join(' + '), sessions: scan.sessions, pairs: scan.pairs, candidateCount: candidates.length, inferenceCli: 'claude', generatedAt: '07:04', candidatesById: new Map(candidates.map(c => [c.id, c])) }, error: { kind: 'failed', title: 'The brief could not be written.', detail: 'The inference command stopped before it returned a response.' }, loadError: scenario === 'brief-load-error', phase: null, elapsed: 12, detection: scenario === 'brief-no-cli' ? { cli: null } : null, generate: noop, cancel: noop, dismissError: noop };
 }
 export function useLibrary() {
   const [selected, setSelected] = useState(scenario === 'reader' ? concepts[0] : null);

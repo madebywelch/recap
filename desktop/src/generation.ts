@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { validateSourcesResult } from "./fixtures";
+import { validateSourcesResult, type Tool } from "./fixtures";
 
 /**
  * The generation flow's client: the settings the shell persists, the CLI
@@ -20,7 +20,7 @@ export interface PhaseEvent {
 }
 
 export interface Settings {
-  inference_cli: "auto" | "claude" | "codex" | "pi" | "custom";
+  inference_cli: "auto" | Tool | "custom";
   custom_cli_path: string;
   timeout_sec: number;
   /** First-run flag: the welcome sheet shows until dismissed. */
@@ -95,7 +95,7 @@ export function classifyGenerationError(message: string): GenerationError {
   if (/no inference CLI found/i.test(message)) {
     return {
       kind: "no-cli",
-      title: "Generation needs the `claude`, `codex` or `pi` CLI. Scanning and the Signal Explorer still work.",
+      title: "Generation needs the `claude`, `codex`, `pi`, or `gemini` CLI. Scanning and the Signal Explorer still work.",
       detail: message,
     };
   }

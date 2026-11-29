@@ -1,6 +1,6 @@
 # Recap 2026-11-03 07:04
 
-_window: since 2026-11-02 | tools: claude+codex+pi | sessions: 8 | pairs: 20 | candidates: 15 | inference: claude_
+_window: since 2026-11-02 | tools: claude+codex+pi+gemini | sessions: 9 | pairs: 22 | candidates: 17 | inference: claude_
 
 **SQLite locking modes and WAL.** `database is locked` with a single process almost always means there are more connections than you think, not that SQLite is broken. In the default rollback-journal mode a write takes an exclusive lock over the whole database file for the duration of the commit, so even a read opened at the wrong moment collides with it. The classic culprit is a migration runner: its own connection, a `BEGIN` that never reached `COMMIT`, and the application's connection queuing behind it until the driver gives up. Switching to write-ahead logging with `PRAGMA journal_mode=WAL` lets readers work from a snapshot while the single writer appends to the `-wal` file, and `busy_timeout` makes collisions wait instead of fail. Rule of thumb: "database is locked" with one process means a connection you forgot about — hunt for the second handle or the unfinished transaction before blaming SQLite.
 sources: 20a4768e4f88e03b,79d43f08c948ebd4
@@ -19,3 +19,6 @@ sources: 7a151d1d638db7e6,cfca0f6d7fb25614
 
 **React StrictMode's double mount.** In development, StrictMode mounts, unmounts, and remounts every component once, and runs `useEffect` twice — on purpose. Effects whose cleanup is missing produce real bugs, and the double cycle makes them impossible to miss: the effect runs, its cleanup runs, it runs again, and anything that only works when it runs exactly once (an un-cancelled fetch, a never-torn-down subscription) now visibly misbehaves. Production builds skip the cycle entirely; the same component mounts once. The fix isn't removing `<React.StrictMode>` but writing the effect honestly: return a cleanup that cancels in-flight work, and make the effect idempotent. Rule of thumb: an effect that only works when it runs exactly once is a bug wearing a workaround.
 sources: b3c65116826557a1,9c997fb14992ff3e
+
+**Smoke tests and full test suites.** A smoke test checks part of the system quickly enough to use before every deployment. It can verify that the application starts and that one critical workflow works. Broader tests check edge cases, error handling, and interactions that the smoke test skips. Rule of thumb: choose a smoke test that would catch a broken deployment in a few minutes.
+sources: 9306a796c531dc91,6cdf446aa84f1191

@@ -31,7 +31,7 @@ export interface StoreState {
    *  write-the-brief decision. */
   sessions: number;
   pairs: number;
-  /** The tools the launch scan read, in scan order ("claude", "codex", "pi"). */
+  /** The tools the launch scan read, in scan order. */
   tools: string[];
   /** Candidates the launch scan kept for this window. */
   windowCandidates: number;

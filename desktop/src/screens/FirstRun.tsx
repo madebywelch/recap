@@ -50,7 +50,7 @@ export default function FirstRun({
           <div className="first-run-fact">
             <div className="label">What it reads</div>
             <p>
-              Your Claude Code, Codex and Pi conversation transcripts on this machine,
+              Your Claude Code, Codex, Pi, and Gemini CLI conversation transcripts on this machine,
               plus your past morning-recap archives.
             </p>
           </div>
@@ -92,7 +92,7 @@ export default function FirstRun({
             ) : detection ? (
               <p>
                 No writing tool found yet. You can still read, use your library and
-                review. To write a brief, install Claude Code, Codex or Pi, or set a
+                review. To write a brief, install Claude Code, Codex, Pi, or Gemini CLI, or set a
                 custom tool path in Settings.
               </p>
             ) : <p>Couldn't check for a tool to write briefs. Check Settings to choose one.</p>}

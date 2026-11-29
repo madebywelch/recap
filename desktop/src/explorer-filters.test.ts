@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import scanSource from "../fixtures/engine-scan.json";
-import { validateScanResult, type Candidate } from "./fixtures";
+import { TOOLS, validateScanResult, type Candidate } from "./fixtures";
 import {
   DEFAULT_MIN_SCORE,
   allSignalNames,
@@ -46,9 +46,9 @@ const capped: Candidate = {
 };
 
 describe("applyFilters", () => {
-  it("filters by each tool, Pi included, and the tools partition the scan", () => {
-    const byTool = (["claude", "codex", "pi"] as const).map((tool) => applyFilters(scan.candidates, { ...base, tool }));
-    for (const [i, tool] of (["claude", "codex", "pi"] as const).entries()) {
+  it("filters by each tool, and the tools partition the scan", () => {
+    const byTool = TOOLS.map((tool) => applyFilters(scan.candidates, { ...base, tool }));
+    for (const [i, tool] of TOOLS.entries()) {
       expect(byTool[i].length).toBeGreaterThan(0);
       expect(byTool[i].every((c) => c.tool === tool)).toBe(true);
     }
