@@ -4,6 +4,8 @@
 
 Field names are stable within this schema version. Readers should tolerate additional fields and event kinds.
 
+Display clock and time zone settings affect HTML and text only. JSON stays at schema version 1 with UTC RFC 3339 timestamps.
+
 ## Header
 
 | Field | Meaning |

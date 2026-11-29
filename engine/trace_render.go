@@ -18,7 +18,16 @@ var traceHTML string
 // WriteTraceHTML writes a self-contained timeline. json.Marshal escapes '<',
 // '>' and '&', so transcript text cannot close the data script element.
 func WriteTraceHTML(w io.Writer, trace Trace) error {
-	data, err := json.Marshal(trace)
+	return (TraceClock{}).WriteHTML(w, trace)
+}
+
+// WriteHTML writes a timeline with the selected display clock.
+func (c TraceClock) WriteHTML(w io.Writer, trace Trace) error {
+	data, err := json.Marshal(struct {
+		Trace
+		Clock traceClockData       `json:"clock"`
+		Diffs map[string]traceDiff `json:"diffs"`
+	}{trace, c.withDefaults().pageClock(trace), traceDiffs(trace)})
 	if err != nil {
 		return err
 	}
@@ -187,7 +196,7 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 		}
 	}
 	if w := e.Write; w != nil {
-		for _, part := range []*string{&w.Path, &w.FromPath, &w.CallID, &w.Tool, &w.Operation, &w.Content, &w.Diff} {
+		for _, part := range []*string{&w.Path, &w.FromPath, &w.CallID, &w.Tool, &w.Operation, &w.Content, &w.Diff, &w.original} {
 			*part = redact(*part)
 		}
 	}
@@ -203,16 +212,19 @@ var traceColors = map[string]string{
 }
 
 func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
+	return (TraceClock{}).WriteText(w, trace, verbose, color)
+}
+
+// WriteText writes the timeline with the selected display clock.
+func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool) error {
+	clock = clock.withDefaults()
 	out := bufio.NewWriter(w)
 	h := trace.Header
 	prompt := "Codex"
 	if h.Tool == "claude" {
 		prompt = "Claude Code"
 	}
-	start := "unavailable"
-	if h.Start != nil {
-		start = h.Start.Format(time.RFC3339Nano)
-	}
+	start := clock.wallTime(h.Start, true)
 	models := strings.Join(h.Models, ", ")
 	if models == "" {
 		models = "unavailable"
@@ -222,7 +234,7 @@ func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
 		cwd = "unavailable"
 	}
 	fmt.Fprintf(out, "recap trace · %s · %s\n", prompt, traceTerminal(models))
-	fmt.Fprintf(out, "%s · %s · %s\n", start, traceDuration(h.DurationMS), traceTerminal(cwd))
+	fmt.Fprintf(out, "%s · %s · %s\n", traceTerminal(start), traceDuration(h.DurationMS), traceTerminal(cwd))
 	fmt.Fprintf(out, "%d turns · %d files written · %d possible files · %d malformed lines skipped\n", h.Turns, h.FilesWritten, h.PossibleFiles, h.MalformedLines)
 	names := make([]string, 0, len(h.ToolCalls))
 	for name := range h.ToolCalls {
@@ -255,7 +267,11 @@ func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
 		if e.Agent != "main" {
 			tags += "[" + e.Agent + "] "
 		}
-		fmt.Fprintf(out, "%11s  %s  %s\n", offset, label, traceTerminalSummary(tags+e.Summary))
+		when := ""
+		if verbose {
+			when = traceTerminal(clock.wallTime(e.Timestamp, false)) + "  "
+		}
+		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, traceTerminalSummary(tags+e.Summary))
 		if verbose {
 			if e.Text != "" {
 				traceTextBody(out, "", e.Text)
@@ -268,16 +284,15 @@ func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
 				if c.Output == nil {
 					traceTextBody(out, "Output", "No tool result recorded")
 				} else {
-					traceTextBody(out, "Output", *c.Output)
+					label := "Output"
+					if c.ResultAt != nil {
+						label += " · " + clock.wallTime(c.ResultAt, true)
+					}
+					traceTextBody(out, label, *c.Output)
 				}
 			}
 			if w := e.Write; w != nil {
-				if w.Content != "" {
-					traceTextBody(out, "Content", w.Content)
-				}
-				if w.Diff != "" {
-					traceTextBody(out, "Diff", w.Diff)
-				}
+				writeTraceTextDiff(out, displayTraceDiff(w), color)
 			}
 		}
 	}
@@ -286,7 +301,7 @@ func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
 
 func traceTextBody(w io.Writer, label, text string) {
 	if label != "" {
-		fmt.Fprintf(w, "%23s\n", label)
+		fmt.Fprintf(w, "%23s\n", traceTerminal(label))
 	}
 	for _, line := range strings.Split(text, "\n") {
 		fmt.Fprintf(w, "                        %s\n", traceTerminal(line))

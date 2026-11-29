@@ -21,7 +21,9 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	format := flags.String("format", "html", "output format: html, text or json")
 	out := flags.String("out", "", "HTML output path (default <session>.trace.html)")
 	noRedact := flags.Bool("no-redact", false, "retain transcript secrets")
-	verbose := flags.Bool("verbose", false, "include full event bodies in text output")
+	verbose := flags.Bool("verbose", false, "include event times and full event bodies in text output")
+	zone := flags.String("tz", "America/New_York", "time zone: IANA name, utc or local (overrides RECAP_TZ)")
+	clock := flags.String("clock", "12", "clock format: 12 or 24 (overrides RECAP_CLOCK)")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: recap trace <file> [options]\n       recap trace --latest [--tool claude|codex] [options]\n\nOptions:")
 		flags.PrintDefaults()
@@ -44,6 +46,19 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	}
 	if *format != "html" && *format != "json" && *format != "text" {
 		return fmt.Errorf("unknown trace format %q (expected html, text or json)", *format)
+	}
+
+	chosen := make(map[string]bool)
+	flags.Visit(func(f *flag.Flag) { chosen[f.Name] = true })
+	if value, ok := os.LookupEnv("RECAP_TZ"); ok && !chosen["tz"] {
+		*zone = value
+	}
+	if value, ok := os.LookupEnv("RECAP_CLOCK"); ok && !chosen["clock"] {
+		*clock = value
+	}
+	display, err := engine.NewTraceClock(*zone, *clock)
+	if err != nil {
+		return err
 	}
 
 	var path string
@@ -72,18 +87,22 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 		return enc.Encode(trace)
 	case "text":
 		file, terminal := stdout.(*os.File)
-		_, noColor := os.LookupEnv("NO_COLOR")
-		return engine.WriteTraceText(stdout, trace, *verbose, terminal && !noColor && traceIsTerminal(file))
+		return display.WriteText(stdout, trace, *verbose, traceTextColor(terminal && traceIsTerminal(file)))
 	}
 	if *out == "" {
 		base := filepath.Base(path)
 		*out = strings.TrimSuffix(base, filepath.Ext(base)) + ".trace.html"
 	}
-	if err := writeTraceFile(*out, f, trace); err != nil {
+	if err := writeTraceFile(*out, f, trace, display); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(stdout, *out)
 	return err
+}
+
+func traceTextColor(terminal bool) bool {
+	_, noColor := os.LookupEnv("NO_COLOR")
+	return terminal && !noColor
 }
 
 // The standard flag parser stops at the first positional argument. Keep the
@@ -112,7 +131,7 @@ func traceArgs(flags *flag.FlagSet, args []string) (options, paths []string) {
 	return options, paths
 }
 
-func writeTraceFile(path string, source *os.File, trace engine.Trace) error {
+func writeTraceFile(path string, source *os.File, trace engine.Trace, clock engine.TraceClock) error {
 	if dest, err := os.Stat(path); err == nil {
 		input, err := source.Stat()
 		if err != nil {
@@ -129,7 +148,7 @@ func writeTraceFile(path string, source *os.File, trace engine.Trace) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = engine.WriteTraceHTML(f, trace)
+	err = clock.WriteHTML(f, trace)
 	closeErr := f.Close()
 	if err != nil {
 		return err

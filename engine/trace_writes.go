@@ -375,6 +375,7 @@ func claudeWriteCounts(raw json.RawMessage) func(*TraceWrite) {
 		case w.Operation == "write" && result.Type == "create":
 			w.LinesRemoved = traceNumber(0)
 		case w.Operation == "write" && result.Original != nil:
+			w.original = *result.Original
 			w.LinesRemoved = traceNumber(traceLines(*result.Original))
 		case w.Operation == "edit" && len(result.Patch) > 0:
 			var added, removed int64

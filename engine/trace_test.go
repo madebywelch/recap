@@ -3,6 +3,7 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -246,8 +247,22 @@ func TestTraceRedactionAndHTMLEscaping(t *testing.T) {
 	const key = "sk_example_0123456789abcdef"
 	const password = "plainfixture0123456789"
 	const attack = "</script><script>window.traceInjected = true</script>"
+	const img = `<img src=x onerror="window.traceInjected = true">`
+	diffInput := `{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"test-diff","name":"apply_patch","input":%s}}`
+	patch, err := json.Marshal("*** Begin Patch\n*** Add File: markup.txt\n+" + attack + "\n+" + img + "\n+" + key + "\n*** End Patch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := os.ReadFile(filepath.Join("..", "testdata", "trace-codex.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := string(fixture) + "\n" + fmt.Sprintf(diffInput, patch)
 	for _, raw := range []bool{false, true} {
-		trace := readTraceFixture(t, "codex", raw)
+		trace, err := ParseTrace(strings.NewReader(input), raw)
+		if err != nil {
+			t.Fatal(err)
+		}
 		jsonData, err := json.Marshal(trace)
 		if err != nil {
 			t.Fatal(err)
@@ -269,17 +284,31 @@ func TestTraceRedactionAndHTMLEscaping(t *testing.T) {
 				t.Errorf("redaction marker does not match raw=%t", raw)
 			}
 		}
-		if strings.Contains(html.String(), attack) || strings.Count(html.String(), "</script>") != 2 {
+		if strings.Contains(html.String(), attack) || strings.Contains(html.String(), img) || strings.Count(html.String(), "</script>") != 2 {
 			t.Fatal("transcript content can close the data script")
 		}
 		_, after, ok := strings.Cut(html.String(), `<script id="trace-data" type="application/json">`)
 		firstScript, _, closed := strings.Cut(after, "</script>")
-		var decoded Trace
+		var decoded struct {
+			Trace
+			Diffs map[string]traceDiff
+		}
 		if !ok || !closed || json.Unmarshal([]byte(firstScript), &decoded) != nil {
 			t.Fatal("embedded JSON cannot be decoded")
 		}
-		if calls := traceEventsOf(decoded, "tool"); calls[1].Call.Output == nil || !strings.Contains(*calls[1].Call.Output, attack) {
+		if calls := traceEventsOf(decoded.Trace, "tool"); calls[1].Call.Output == nil || !strings.Contains(*calls[1].Call.Output, attack) {
 			t.Fatal("escaped transcript markup did not round-trip")
+		}
+		var markup traceDiff
+		for _, diff := range decoded.Diffs {
+			if diff.Path == "markup.txt" {
+				markup = diff
+				break
+			}
+		}
+		if len(markup.Lines) != 3 || markup.Lines[0].Text != "+"+attack || markup.Lines[1].Text != "+"+img ||
+			strings.Contains(markup.Lines[2].Text, key) != raw {
+			t.Fatal("embedded diff markup or redaction did not round-trip")
 		}
 	}
 }
@@ -304,5 +333,88 @@ func TestTraceMissingTimestampsAndOrphanResults(t *testing.T) {
 	if trace.Events[1].Kind != "tool_result" || !strings.Contains(trace.Events[1].Text, "message") ||
 		trace.Events[2].Call.Output != nil || trace.Events[2].Call.Error != nil {
 		t.Fatalf("unmatched tool lifecycle lost: %+v", trace.Events)
+	}
+}
+
+func TestTracePageDiffs(t *testing.T) {
+	for _, fixture := range []struct {
+		name string
+		want []traceDiff
+	}{
+		{"claude", []traceDiff{
+			{Path: "internal/export.go", Added: traceNumber(5), Removed: traceNumber(0), Lines: []traceDiffLine{
+				{Kind: "add", Text: "+package internal"}, {Kind: "add", Text: "+"},
+				{Kind: "add", Text: "+func Export(notes []Note) string {"},
+				{Kind: "add", Text: "+    return plainText(notes)"}, {Kind: "add", Text: "+}"},
+			}},
+			{Path: "cmd/notes/main.go", Added: traceNumber(2), Removed: traceNumber(0), Lines: []traceDiffLine{
+				{Kind: "hunk", Text: "@@"}, {Kind: "add", Text: "+case \"export\":"}, {Kind: "add", Text: "+    exportNotes()"},
+			}},
+			{Path: "README.md", Added: traceNumber(2), Removed: traceNumber(1), Lines: []traceDiffLine{
+				{Kind: "hunk", Text: "@@ -3,2 +3,2 @@"}, {Kind: "context", Text: " ## Commands", Old: 3, New: 3},
+				{Kind: "remove", Text: "-Listing notes", Old: 4}, {Kind: "add", Text: "+Listing and exporting notes", New: 4},
+				{Kind: "hunk", Text: "@@ -10,1 +10,2 @@"}, {Kind: "context", Text: " notes list", Old: 10, New: 10},
+				{Kind: "add", Text: "+notes export", New: 11},
+			}},
+			{Path: "examples/notes.ipynb", Added: traceNumber(1), Removed: traceNumber(0), Message: "Cell export-demo",
+				Lines: []traceDiffLine{{Kind: "add", Text: "+!notes export"}}},
+			{Path: "reports/test.log", Message: "The command suggests a write. File content was not recorded.",
+				Command: "go test ./... | tee reports/test.log"},
+		}},
+		{"codex", []traceDiff{
+			{Path: "export.txt", Added: traceNumber(2), Removed: traceNumber(0), Lines: []traceDiffLine{
+				{Kind: "add", Text: "+One note"}, {Kind: "add", Text: "+Second note"},
+			}},
+			{Path: "README.md", Added: traceNumber(1), Removed: traceNumber(1), Lines: []traceDiffLine{
+				{Kind: "hunk", Text: "@@"}, {Kind: "remove", Text: "-List notes"}, {Kind: "add", Text: "+List or export notes"},
+			}},
+			{Path: "notes.txt", Added: traceNumber(0), Removed: traceNumber(0), Lines: []traceDiffLine{
+				{Kind: "hunk", Text: "@@"}, {Kind: "context", Text: " Keep notes in order"},
+			}},
+			{Path: "legacy.txt", Added: traceNumber(0), Message: "File content was not recorded."},
+		}},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			trace := readTraceFixture(t, fixture.name, false)
+			var page bytes.Buffer
+			if err := WriteTraceHTML(&page, trace); err != nil {
+				t.Fatal(err)
+			}
+			_, data, _ := strings.Cut(page.String(), `<script id="trace-data" type="application/json">`)
+			data, _, _ = strings.Cut(data, "</script>")
+			var embedded struct {
+				Diffs map[string]traceDiff
+			}
+			if err := json.Unmarshal([]byte(data), &embedded); err != nil {
+				t.Fatal(err)
+			}
+			writes := traceEventsOf(trace, "write")
+			for i, want := range fixture.want {
+				if got := embedded.Diffs[writes[i].ID]; !reflect.DeepEqual(got, want) {
+					t.Errorf("%s diff = %+v, want %+v", want.Path, got, want)
+				}
+				if fixture.name == "codex" && writes[i].Write.CallEvent != writes[0].Write.CallEvent {
+					t.Errorf("%s is not linked to the multi-file patch", want.Path)
+				}
+			}
+		})
+	}
+}
+
+func TestTraceDiffEvidence(t *testing.T) {
+	anchor := parseTraceDiff("*** Update File: README.md\n@@ -12 +34 @@\n-old\n+new\n")
+	if anchor[1].Old != 0 || anchor[2].New != 0 {
+		t.Fatal("Codex patch context anchors were treated as line numbers")
+	}
+	incomplete := parseTraceDiff("@@ -0,1 +8,1 @@\n-old\n+new\n")
+	if incomplete[0].Text != "@@" || incomplete[1].Old != 0 || incomplete[2].New != 8 {
+		t.Fatal("missing hunk start changed the displayed line numbers")
+	}
+	content := "old\n\n"
+	writes := codexPatchChanges(map[string]codexPatchChange{"old.txt": {Type: "delete", Content: &content}})
+	diff := displayTraceDiff(&writes[0])
+	want := []traceDiffLine{{Kind: "remove", Text: "-old"}, {Kind: "remove", Text: "-"}}
+	if !reflect.DeepEqual(diff.Lines, want) {
+		t.Fatalf("recorded deletion diff = %+v, want %+v", diff.Lines, want)
 	}
 }

@@ -13,6 +13,7 @@
   --ink: #222438; --muted: #5e6377; --rule: #e3e3e9; --strong-rule: #d2d2df;
   --accent: #5d48c7; --accent-soft: #eeebff;
   --input: #3c65ab; --output: #2c765d; --thinking: #7453be; --tool: #317882; --write: #a35e17;
+  --add-ink: #195838; --add-bg: #e6f4eb; --remove-ink: #8b2c35; --remove-bg: #fae9ea;
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -21,6 +22,7 @@
     --paper: #171924; --sheet: #202331; --soft: #292c3c;
     --ink: #f0f0f7; --muted: #b7bbce; --rule: #353847; --strong-rule: #4c5064;
     --accent: #b3a7ff; --accent-soft: #383154;
+    --add-ink: #ace4bc; --add-bg: #263d34; --remove-ink: #ffb7bd; --remove-bg: #452e38;
     --input: #97b8f7; --output: #86ceb1; --thinking: #c2a8f4; --tool: #88cbd6; --write: #e9b577;
   }
 }
@@ -46,6 +48,8 @@ button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accen
 .wordmark { color: var(--accent); font-weight: 750; letter-spacing: .025em; font-size: 16px; }
 .masthead .privacy { margin-left: auto; color: var(--muted); }
 .identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; }
+.clock-controls { display: flex; flex-wrap: wrap; gap: 5px; margin-left: auto; align-self: center; }
+.clock-controls select { min-height: 30px; font-size: 12px; }
 #cwd { margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
 .facts {
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -72,9 +76,11 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 26%); gap: 14px; margin-top: 14px; align-items: start; }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 16px 12px; }
 .filters input { flex: 1 1 160px; min-width: 0; }
+.diff-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.diff-actions button { font-size: 12px; }
 .column-head, .row-button {
   display: grid;
-  grid-template-columns: 85px 104px minmax(0, 1fr) 14px;
+  grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
   gap: 12px;
   align-items: center;
   padding: 0 14px;
@@ -91,7 +97,8 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .row-button:focus-visible { outline-offset: -2px; }
 .row-button[aria-expanded="true"] { background: var(--accent-soft); }
 .event.current .row-button { box-shadow: inset 3px 0 var(--accent); }
-.row-button time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.row-times { display: grid; gap: 2px; color: var(--muted); font-size: 11px; line-height: 1.15; }
+.row-times time { overflow-wrap: anywhere; }
 .kind { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; white-space: nowrap; }
 .kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .input { color: var(--input); } .output { color: var(--output); } .thinking { color: var(--thinking); }
@@ -107,29 +114,53 @@ pre {
   background: var(--soft); border: 1px solid var(--rule); border-radius: 5px; padding: 10px 12px;
   font-size: 12px; line-height: 1.55; tab-size: 4;
 }
-#files { max-height: min(55vh, 500px); overflow: auto; }
-.file { padding: 11px 15px; border-top: 1px solid var(--rule); }
-.file .path { font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
-.file-times { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
-.file-times button, .event-link {
-  color: var(--accent); font-family: var(--mono); font-size: 11px; min-height: 26px;
-  padding: 3px 6px; background: var(--soft); border-color: var(--rule);
+summary { cursor: pointer; }
+.event-detail, .file-write { margin-top: 7px; }
+.event-detail > summary, .file-write > summary {
+  border: 1px solid var(--rule); border-radius: 5px; padding: 7px 9px; font-size: 12px;
+  font-weight: 600; background: var(--soft); overflow-wrap: anywhere;
 }
-.file-times button.possible { color: var(--write); border-style: dashed; }
+.event-detail[open] > summary, .file-write[open] > summary { margin-bottom: 5px; }
+.diff-path, .diff-counts { font: 12px var(--mono); }
+.diff-counts { display: inline-block; margin-left: 8px; white-space: nowrap; }
+.diff-counts .add { color: var(--add-ink); }
+.diff-counts .remove { color: var(--remove-ink); }
+.diff-view {
+  border: 1px solid var(--rule); border-radius: 5px; max-height: 50vh; overflow: auto;
+  font: 12px/1.55 var(--mono); tab-size: 4;
+}
+.diff-lines { min-width: 100%; width: max-content; }
+.diff-line { display: flex; min-height: 1.55em; padding-right: 10px; white-space: pre; }
+.diff-line.add { color: var(--add-ink); background: var(--add-bg); }
+.diff-line.remove { color: var(--remove-ink); background: var(--remove-bg); }
+.diff-line.hunk, .diff-line.meta { color: var(--muted); background: var(--soft); }
+.diff-line code { font: inherit; padding-left: 8px; }
+.diff-gutter { color: var(--muted); text-align: right; padding-right: 5px; width: 6ch; user-select: none; }
+.diff-note { padding: 5px 0; color: var(--muted); font-size: 12px; }
+.diff-more { margin-top: 5px; font-size: 12px; }
+#files { max-height: min(55vh, 500px); overflow: auto; }
+.file { padding: 10px 13px; border-top: 1px solid var(--rule); }
+.file > summary { font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+.file-write time { font-weight: 400; }
+.event-link {
+  color: var(--accent); font-family: var(--mono); font-size: 11px; min-height: 26px;
+  padding: 3px 6px; background: var(--soft); border-color: var(--rule); margin-top: 6px;
+}
 .empty { padding: 15px; color: var(--muted); }
 #count { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 780px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  #files { max-height: 220px; }
+  #files { max-height: 350px; }
+  .clock-controls { margin-left: 0; }
   .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
   .facts > div { padding: 0; border: 0; }
-  .column-head, .row-button { grid-template-columns: 68px 80px minmax(0, 1fr) 10px; gap: 7px; padding-inline: 9px; }
+  .column-head, .row-button { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 7px; padding-inline: 9px; }
 }
 @media (max-width: 420px) {
   main { padding-inline: 10px; }
   .chart-wrap { padding-inline: 7px; }
   .filters { padding-inline: 9px; }
-  .column-head, .row-button { grid-template-columns: 61px 68px minmax(0, 1fr) 8px; gap: 5px; }
+  .column-head, .row-button { grid-template-columns: 100px 68px minmax(0, 1fr) 8px; gap: 5px; }
   .row-button time, .kind, .summary.mono { font-size: 11px; }
 }
 </style>
@@ -138,7 +169,17 @@ pre {
 <main>
   <header>
     <div class="masthead"><span class="wordmark">recap</span><span class="privacy" id="privacy"></span></div>
-    <div class="identity"><h1>Session trace</h1><span id="tool-name" class="muted"></span></div>
+    <div class="identity">
+      <h1>Session trace</h1><span id="tool-name" class="muted"></span>
+      <div class="clock-controls">
+        <select id="clock-format" aria-label="Clock format">
+          <option value="12">12-hour</option><option value="24">24-hour</option>
+        </select>
+        <select id="clock-zone" aria-label="Time zone">
+          <option value="configured"></option><option value="utc">UTC</option><option value="browser">Browser time zone</option>
+        </select>
+      </div>
+    </div>
     <p id="cwd" class="mono"></p>
     <dl class="facts" id="facts"></dl>
     <details class="breakdown">
@@ -169,8 +210,12 @@ pre {
         <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
         <select id="kind-filter" aria-label="Event kind"><option value="">All kinds</option></select>
         <button id="writes-only" type="button" aria-pressed="false">Disk writes only</button>
+        <div class="diff-actions">
+          <button id="expand-diffs" type="button">Expand all diffs</button>
+          <button id="collapse-diffs" type="button">Collapse all</button>
+        </div>
       </div>
-      <div class="column-head" aria-hidden="true"><span>Elapsed</span><span>Kind</span><span>Summary</span></div>
+      <div class="column-head" aria-hidden="true"><span>Elapsed / Time</span><span>Kind</span><span>Summary</span></div>
       <div id="events" tabindex="0" aria-label="Event list"></div>
     </section>
     <aside class="panel" aria-labelledby="files-title">
@@ -182,7 +227,7 @@ pre {
 <script id="trace-data" type="application/json"><!-- TRACE_DATA --></script>
 <script>
 "use strict";
-const {header, events} = JSON.parse(document.getElementById("trace-data").textContent);
+const {header, events, clock, diffs} = JSON.parse(document.getElementById("trace-data").textContent);
 const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
@@ -203,6 +248,68 @@ function element(tag, className, text) {
   return node;
 }
 
+const clockFormat = byID("clock-format");
+const clockZone = byID("clock-zone");
+clockFormat.value = clock.hour12 ? "12" : "24";
+clockZone.options[0].textContent = clock.zone === "local" ? "Local (exported)" : clock.zone;
+if (clock.zone === "UTC") clockZone.options[1].hidden = true;
+const timeCache = new Map();
+let timeFormat, timeWithZone, dateFormat, shiftTime;
+
+function configureClock() {
+  const selected = clockZone.value;
+  let timeZone = selected === "browser" ? undefined : selected === "utc" ? "UTC" : clock.zone;
+  shiftTime = timeZone === "local";
+  try {
+    new Intl.DateTimeFormat("en-US", {timeZone});
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    shiftTime = true;
+  }
+  if (shiftTime) timeZone = "UTC";
+  const options = {timeZone, hourCycle: clockFormat.value === "12" ? "h12" : "h23",
+    hour: clockFormat.value === "12" ? "numeric" : "2-digit", minute: "2-digit", second: "2-digit"};
+  timeFormat = new Intl.DateTimeFormat("en-US", options);
+  timeWithZone = new Intl.DateTimeFormat("en-US", {...options, timeZoneName: "short"});
+  dateFormat = new Intl.DateTimeFormat("sv-SE", {timeZone, year: "numeric", month: "2-digit", day: "2-digit"});
+  timeCache.clear();
+}
+configureClock();
+
+function zonedDate(value) {
+  const date = new Date(value);
+  if (shiftTime) date.setTime(date.getTime() + (clock.instants?.[value]?.offset ?? 0) * 1000);
+  return date;
+}
+
+function wallTime(value) {
+  if (!value) return "Unavailable";
+  if (!timeCache.has(value)) {
+    const date = zonedDate(value);
+    const zone = clockZone.value === "configured" ? clock.instants?.[value]?.zone : "";
+    timeCache.set(value, zone ? timeFormat.format(date) + " " + zone : timeWithZone.format(date));
+  }
+  return timeCache.get(value);
+}
+
+function timeNode(value, className) {
+  const node = element("time", className, wallTime(value));
+  if (value) {
+    node.dateTime = value;
+    node.dataset.wallTime = value;
+  }
+  return node;
+}
+
+function updateClock() {
+  configureClock();
+  for (const node of document.querySelectorAll("[data-wall-time]")) node.textContent = wallTime(node.dataset.wallTime);
+  for (const node of document.querySelectorAll("[data-clock-date]")) node.textContent = dateFormat.format(zonedDate(node.dataset.clockDate));
+  updateChartHover(hovered);
+}
+clockFormat.addEventListener("change", updateClock);
+clockZone.addEventListener("change", updateClock);
+
 function duration(ms) {
   if (ms == null) return "Unavailable";
   if (ms < 1000) return ms + " ms";
@@ -215,8 +322,9 @@ function duration(ms) {
 
 function fact(label, value, note) {
   const item = element("div");
-  const metric = element("dd", "metric", value);
-  if (note) metric.append(element("span", "metric-note", note));
+  const metric = element("dd", "metric");
+  metric.append(value);
+  if (note) metric.append(note instanceof Node ? note : element("span", "metric-note", note));
   item.append(element("dt", "", label), metric);
   byID("facts").append(item);
 }
@@ -225,9 +333,9 @@ const tool = header.tool === "claude" ? "Claude Code" : "Codex";
 byID("tool-name").textContent = [tool, ...header.models].join(" · ");
 byID("privacy").textContent = header.redacted ? "Secrets redacted" : "Redaction off";
 byID("cwd").textContent = header.cwd || "Working directory unavailable";
-const started = header.start ? new Date(header.start) : null;
-fact("Started", started ? started.toISOString().slice(11, 19) + " UTC" : "Unavailable",
-  started ? started.toISOString().slice(0, 10) : "");
+const startedDate = header.start ? element("span", "metric-note", dateFormat.format(zonedDate(header.start))) : null;
+if (startedDate) startedDate.dataset.clockDate = header.start;
+fact("Started", timeNode(header.start), startedDate);
 fact("Duration", duration(header.duration_ms));
 fact("Turns", number(header.turns), number(Object.values(header.tool_calls).reduce((a, b) => a + b, 0)) + " tool calls");
 fact("Files written", number(header.files_written), header.possible_files ? "+" + number(header.possible_files) + " possible" : "");
@@ -241,6 +349,18 @@ const list = byID("events");
 const search = byID("search");
 const kindFilter = byID("kind-filter");
 const writesOnly = byID("writes-only");
+const expandDiffs = byID("expand-diffs");
+const collapseDiffs = byID("collapse-diffs");
+const callWrites = new Map();
+for (const e of events) {
+  const call = e.write?.call_event;
+  if (!call) continue;
+  if (!callWrites.has(call)) callWrites.set(call, new Map());
+  const paths = callWrites.get(call);
+  const diff = diffs[e.id];
+  if (!paths.has(diff.path)) paths.set(diff.path, []);
+  paths.get(diff.path).push(diff);
+}
 const eventIndex = new Map(events.map((e, i) => [e.id, i]));
 const searchText = new Map();
 let visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
@@ -254,9 +374,9 @@ function rowFor(e, i) {
   button.setAttribute("aria-expanded", "false");
   const tags = [e.agent !== "main" ? e.agent : "", e.injected ? "injected" : ""].filter(Boolean);
   const summary = tags.length ? "[" + tags.join(", ") + "] " + e.summary : e.summary;
-  const time = element("time", "", offset(e.offset_ms));
-  if (e.timestamp) time.dateTime = e.timestamp;
-  button.append(time, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
+  const times = element("span", "row-times");
+  times.append(element("span", "mono", offset(e.offset_ms)), timeNode(e.timestamp));
+  button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
     element("span", "summary" + (e.call || e.write ? " mono" : ""), summary), element("span", "chevron"));
   button.lastChild.setAttribute("aria-hidden", "true");
   row.append(button);
@@ -265,7 +385,7 @@ function rowFor(e, i) {
 
 const rows = events.map(rowFor);
 const rowFragment = document.createDocumentFragment();
-rowFragment.append(...rows);
+for (const row of rows) rowFragment.append(row);
 const empty = element("p", "empty", "No events match these filters.");
 list.append(rowFragment, empty);
 for (const [kind, label] of Object.entries(labels)) {
@@ -295,6 +415,7 @@ function applyFilters() {
     rows[i].hidden = !show;
   });
   empty.hidden = visible.length > 0;
+  expandDiffs.disabled = collapseDiffs.disabled = !visible.some(i => hasDiff(events[i]));
   byID("count").textContent = number(visible.length) + " of " + number(events.length);
   list.scrollTop = 0;
   jumpTop = list.scrollTop;
@@ -324,10 +445,84 @@ function eventLink(label, index, className) {
   return link;
 }
 
-function eventBody(e) {
+function disclosure(label, className, open, fill) {
+  const details = element("details", className);
+  const summary = element("summary");
+  summary.append(label);
+  details.append(summary);
+  details.addEventListener("toggle", function render() {
+    if (!details.open) return;
+    fill(details);
+    details.removeEventListener("toggle", render);
+  });
+  details.open = open;
+  return details;
+}
+
+function diffLabel(diff, prefix) {
+  const label = element("span", "", prefix);
+  label.append(element("span", "diff-path", diff.path || "Path unavailable"));
+  const counts = element("span", "diff-counts");
+  if (diff.added != null) counts.append(element("span", "add", "+" + diff.added));
+  if (diff.removed != null) counts.append(element("span", "remove", " −" + diff.removed));
+  label.append(counts);
+  return label;
+}
+
+function renderDiff(container, diff) {
+  if (diff.message) container.append(element("p", "diff-note", diff.message));
+  if (diff.command) container.append(element("pre", "", diff.command));
+  if (!diff.lines?.length) return;
+
+  const view = element("div", "diff-view");
+  view.tabIndex = 0;
+  view.setAttribute("aria-label", "Diff for " + (diff.path || "file"));
+  const lines = element("div", "diff-lines");
+  const numbered = diff.lines.some(line => line.old != null || line.new != null);
+  function appendLines(start, end) {
+    const fragment = document.createDocumentFragment();
+    for (let i = start; i < end; i++) {
+      const line = diff.lines[i];
+      const row = element("div", "diff-line " + line.kind);
+      if (numbered) row.append(element("span", "diff-gutter", line.old), element("span", "diff-gutter", line.new));
+      row.append(element("code", "", line.text));
+      fragment.append(row);
+    }
+    lines.append(fragment);
+  }
+  const preview = 200;
+  appendLines(0, Math.min(preview, diff.lines.length));
+  view.append(lines);
+  container.append(view);
+  if (diff.lines.length > preview) {
+    const more = element("button", "diff-more", "Show all " + number(diff.lines.length) + " lines");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      appendLines(preview, diff.lines.length);
+      view.focus({preventScroll: true});
+      more.remove();
+    });
+    container.append(more);
+  }
+}
+
+function writeDiff(writes, prefix, open) {
+  const total = side => writes.every(diff => diff[side] != null) ? writes.reduce((sum, diff) => sum + diff[side], 0) : null;
+  const label = diffLabel({path: writes[0].path, added: total("added"), removed: total("removed")}, prefix);
+  return disclosure(label, "event-detail event-diff", open, details => {
+    for (const diff of writes) renderDiff(details, diff);
+  });
+}
+
+function hasDiff(e) {
+  return e.write || callWrites.has(e.id);
+}
+
+function eventBody(e, allDiffs) {
   const body = element("div", "body");
-  const record = [e.timestamp || "Timestamp unavailable", e.record_type, e.model].filter(Boolean).join(" · ");
-  body.append(element("p", "muted mono", record));
+  const record = element("p", "muted mono");
+  record.append(timeNode(e.timestamp), ...[e.record_type, e.model].filter(Boolean).map(text => " · " + text));
+  body.append(record);
   function field(label, text) {
     body.append(element("p", "detail-label", label), element("pre", "", text));
   }
@@ -341,36 +536,51 @@ function eventBody(e) {
   if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
   if (e.call) {
-    field("Input", e.call.input || "No input recorded");
+    const paths = callWrites.get(e.id);
+    if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
+    if (paths?.size > 1) {
+      const group = element("details", "event-detail diff-group");
+      group.open = true;
+      group.append(element("summary", "", "Diff"));
+      for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
+      body.append(group);
+    }
+    body.append(disclosure("Input", "event-detail", false,
+      details => details.append(element("pre", "", e.call.input || "No input recorded"))));
     let status = e.call.error === true ? "Error" : e.call.error === false ? "Success" : "Status unavailable";
     if (e.call.duration_ms != null) status += " · " + duration(e.call.duration_ms);
-    if (e.call.result_at) status += " · " + e.call.result_at;
-    field("Output · " + status, e.call.output ?? "No tool result recorded");
+    const outputLabel = element("span", "", "Output · " + status);
+    if (e.call.result_at) outputLabel.append(" · ", timeNode(e.call.result_at));
+    body.append(disclosure(outputLabel, "event-detail", false,
+      details => details.append(element("pre", "", e.call.output ?? "No tool result recorded"))));
   }
   if (e.write) {
     const w = e.write;
-    if (w.call_event) body.append(element("p", "detail-label", w.certainty + " · " + (w.operation || "write")),
-      eventLink("Tool call: " + w.tool, eventIndex.get(w.call_event), "event-link"));
-    if (w.diff) field("Diff", w.diff);
-    if (w.content) field(w.certainty === "possible" ? "Shell command" : "Content", w.content);
-    if (w.certainty === "possible") field("Evidence", "The command suggests a write. The resulting file contents are unavailable.");
-    if (w.certainty === "recorded" && (w.lines_added == null || w.lines_removed == null)) field("Line counts", "One or more counts are unavailable in the transcript.");
+    body.append(writeDiff([diffs[e.id]], "Diff · ", true));
+    if (w.call_event) body.append(eventLink("Tool call · " + w.tool, eventIndex.get(w.call_event), "event-link"));
   }
   return body;
 }
 
-function expand(i, force) {
+function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
   const row = rows[i];
   const button = row.firstChild;
-  if (button.getAttribute("aria-expanded") === "true") {
-    if (force) return;
+  if (open && row.childElementCount === 1) {
+    row.append(eventBody(events[i], allDiffs));
+  } else if (!open && row.childElementCount > 1) {
     row.lastChild.remove();
-    button.setAttribute("aria-expanded", "false");
-  } else {
-    button.setAttribute("aria-expanded", "true");
-    row.append(eventBody(events[i]));
+  } else if (open && allDiffs) {
+    for (const details of row.querySelectorAll(".diff-group, .event-diff")) details.open = true;
   }
+  button.setAttribute("aria-expanded", String(open));
 }
+
+for (const [button, open] of [[expandDiffs, true], [collapseDiffs, false]]) {
+  button.addEventListener("click", () => {
+    for (const i of visible) if (hasDiff(events[i])) expand(i, open, open);
+  });
+}
+
 list.addEventListener("click", event => {
   const button = event.target.closest("button[data-index]");
   if (!button) return;
@@ -438,17 +648,18 @@ byID("files-count").textContent = number(files.size);
 const filePanel = byID("files");
 if (files.size === 0) filePanel.append(element("p", "empty", "No file writes found."));
 for (const [path, indices] of files) {
-  const file = element("div", "file");
-  const times = element("div", "file-times");
-  for (const i of indices) {
-    const e = events[i];
-    const link = eventLink(offset(e.offset_ms), i, e.write.certainty);
-    link.title = e.write.certainty + " · " + (e.write.operation || e.write.tool);
-    link.setAttribute("aria-label", path + ", " + link.title + ", " + offset(e.offset_ms));
-    times.append(link);
-  }
-  file.append(element("p", "path", path), times);
-  filePanel.append(file);
+  filePanel.append(disclosure(element("span", "path", path), "file", false, file => {
+    for (const i of indices) {
+      const e = events[i];
+      const label = element("span", "", offset(e.offset_ms) + " · ");
+      label.append(timeNode(e.timestamp));
+      if (e.write.certainty === "possible") label.append(" · Possible");
+      file.append(disclosure(label, "file-write", false, details => {
+        renderDiff(details, diffs[e.id]);
+        details.append(eventLink("Go to event", i, "event-link"));
+      }));
+    }
+  }));
 }
 
 const chart = byID("chart");
@@ -457,7 +668,7 @@ const domain = Math.max(header.duration_ms ?? 0, 1);
 const minSpan = Math.min(domain, 250);
 let left = 0, span = domain, width = 0, plotWidth = 1;
 let marks = lanes.map(() => []);
-let drag;
+let drag, hovered;
 const margin = 85, right = 12, yStart = 16, rowHeight = 23;
 const xFor = ms => margin + (ms - left) / span * plotWidth;
 
@@ -558,30 +769,47 @@ function drawChart() {
   }
 }
 
+function markAt(event) {
+  const box = chart.getBoundingClientRect();
+  const x = event.clientX - box.left;
+  const lane = Math.round((event.clientY - box.top - yStart) / rowHeight);
+  let closest, distance = 10;
+  if (x >= margin - 3) for (const mark of marks[lane] || []) {
+    const d = Math.max(mark.a - x, x - mark.b, 0);
+    if (d < distance) { closest = mark.i; distance = d; }
+  }
+  return closest;
+}
+
+function updateChartHover(index) {
+  hovered = index;
+  const e = events[index];
+  chart.title = e ? labels[e.kind] + " · " + offset(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + e.summary : "";
+}
+chart.addEventListener("pointerleave", () => updateChartHover(undefined));
+
 chart.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
   drag = {x: event.clientX, left, moved: false};
   chart.setPointerCapture(event.pointerId);
 });
 chart.addEventListener("pointermove", event => {
-  if (!drag) return;
+  if (!drag) {
+    const index = markAt(event);
+    if (index !== hovered) updateChartHover(index);
+    return;
+  }
   const dx = event.clientX - drag.x;
   if (Math.abs(dx) > 4) drag.moved = true;
   if (drag.moved && span < domain) {
+    updateChartHover(undefined);
     chart.classList.add("dragging");
     setWindow(drag.left - dx * span / plotWidth, span);
   }
 });
 chart.addEventListener("pointerup", event => {
   if (drag && !drag.moved) {
-    const box = chart.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const lane = Math.round((event.clientY - box.top - yStart) / rowHeight);
-    let closest, distance = 10;
-    if (x >= margin - 3) for (const mark of marks[lane] || []) {
-      const d = Math.max(mark.a - x, x - mark.b, 0);
-      if (d < distance) { closest = mark.i; distance = d; }
-    }
+    const closest = markAt(event);
     if (closest != null) jump(closest);
   }
   drag = null;
