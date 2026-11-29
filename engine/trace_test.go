@@ -295,6 +295,7 @@ func TestTraceRedactionAndHTMLEscaping(t *testing.T) {
 	const password = "plainfixture0123456789"
 	const attack = "</script><script>window.traceInjected = true</script>"
 	const img = `<img src=x onerror="window.traceInjected = true">`
+	const noteMarkup = "Note: " + attack + " " + img + " sk_notefixture_0123456789abcdef\x1b[31m"
 	diffInput := `{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"test-diff","name":"apply_patch","input":%s}}`
 	patch, err := json.Marshal("*** Begin Patch\n*** Add File: markup.txt\n+" + attack + "\n+" + img + "\n+" + key + "\n*** End Patch")
 	if err != nil {
@@ -310,6 +311,10 @@ func TestTraceRedactionAndHTMLEscaping(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		trace.Notes = trace.ResolveNotes([]TraceNote{{
+			ID: "note-test", Text: noteMarkup, Author: "Tester",
+			Anchor: TraceNoteAnchor{Kind: "moment", OffsetMS: traceNumber(500)},
+		}})
 		jsonData, err := json.Marshal(trace)
 		if err != nil {
 			t.Fatal(err)
@@ -342,6 +347,10 @@ func TestTraceRedactionAndHTMLEscaping(t *testing.T) {
 		}
 		if !ok || !closed || json.Unmarshal([]byte(firstScript), &decoded) != nil {
 			t.Fatal("embedded JSON cannot be decoded")
+		}
+		if len(decoded.Notes) != 1 || decoded.Notes[0].Text != noteMarkup || strings.Contains(terminal.String(), "\x1b[31m") ||
+			!strings.Contains(terminal.String(), "sk_notefixture_0123456789abcdef") {
+			t.Fatal("note markup did not round-trip in HTML or was unsafe or redacted in terminal output")
 		}
 		if calls := traceEventsOf(decoded.Trace, "tool"); calls[1].Call.Output == nil || !strings.Contains(*calls[1].Call.Output, attack) {
 			t.Fatal("escaped transcript markup did not round-trip")

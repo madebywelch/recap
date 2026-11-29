@@ -16,6 +16,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "note" {
+		if err := runNote(os.Args[2:], os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "recap: %v\n", err)
+			os.Exit(noteExitCode(err))
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "trace" {
 		if err := runTrace(os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			die("%v", err)

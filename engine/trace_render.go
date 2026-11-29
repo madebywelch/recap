@@ -23,6 +23,16 @@ func WriteTraceHTML(w io.Writer, trace Trace) error {
 
 // WriteHTML writes a timeline with the selected display clock.
 func (c TraceClock) WriteHTML(w io.Writer, trace Trace) error {
+	return c.WriteNotesHTML(w, trace, nil)
+}
+
+// TraceNotesPage tells the page where it can save and which revision it displays.
+type TraceNotesPage struct {
+	URL      string `json:"url"`
+	Revision uint64 `json:"revision"`
+}
+
+func (c TraceClock) WriteNotesHTML(w io.Writer, trace Trace, api *TraceNotesPage) error {
 	// Attach display labels without replacing transcript paths or summaries.
 	paths := make(map[string]string)
 	labels := make(map[string]traceEventLabel)
@@ -38,11 +48,16 @@ func (c TraceClock) WriteHTML(w io.Writer, trace Trace) error {
 	}
 	data, err := json.Marshal(struct {
 		Trace
+		Notes  []ResolvedTraceNote        `json:"notes"`
+		API    *TraceNotesPage            `json:"notes_api,omitempty"`
 		Clock  traceClockData             `json:"clock"`
 		Diffs  map[string]traceDiff       `json:"diffs"`
 		Paths  map[string]string          `json:"paths"`
 		Labels map[string]traceEventLabel `json:"event_labels"`
-	}{trace, c.withDefaults().pageClock(trace), traceDiffs(trace), paths, labels})
+	}{
+		Trace: trace, Notes: append([]ResolvedTraceNote{}, trace.Notes...), API: api,
+		Clock: c.withDefaults().pageClock(trace), Diffs: traceDiffs(trace), Paths: paths, Labels: labels,
+	})
 	if err != nil {
 		return err
 	}
@@ -308,6 +323,9 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 	fmt.Fprintf(out, "%d %s · %d %s written · %d possible %s · %d malformed %s skipped\n",
 		h.Turns, traceNoun(h.Turns, "turn"), h.FilesWritten, traceNoun(h.FilesWritten, "file"),
 		h.PossibleFiles, traceNoun(h.PossibleFiles, "file"), h.MalformedLines, traceNoun(h.MalformedLines, "line"))
+	if n := len(trace.Notes); n != 0 {
+		fmt.Fprintf(out, "%d %s\n", n, traceNoun(n, "note"))
+	}
 	names := make([]string, 0, len(h.ToolCalls))
 	for name := range h.ToolCalls {
 		names = append(names, name)
@@ -321,7 +339,12 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 		tools = append(tools, "none")
 	}
 	fmt.Fprintf(out, "Tools  %s\nTokens %s\n\n", strings.Join(tools, " · "), traceTokenSummary(h.Tokens))
+	timed, attached := traceTimelineNotes(trace.Notes)
 	for _, e := range trace.Events {
+		for len(timed) != 0 && timed[0].OffsetMS != nil && e.OffsetMS != nil && *timed[0].OffsetMS <= *e.OffsetMS {
+			writeTraceNoteText(out, timed[0], color)
+			timed = timed[1:]
+		}
 		label := fmt.Sprintf("%-7s", traceLabels[e.Kind])
 		if color {
 			if code := traceColors[e.Kind]; code != "" {
@@ -368,8 +391,76 @@ func (clock TraceClock) WriteText(w io.Writer, trace Trace, verbose, color bool)
 				writeTraceTextDiff(out, displayTraceDiff(w), color)
 			}
 		}
+		for _, note := range attached[e.ID] {
+			writeTraceNoteText(out, note, color)
+		}
+	}
+	for _, note := range timed {
+		writeTraceNoteText(out, note, color)
 	}
 	return out.Flush()
+}
+
+func traceTimelineNotes(notes []ResolvedTraceNote) ([]ResolvedTraceNote, map[string][]ResolvedTraceNote) {
+	if len(notes) == 0 {
+		return nil, nil
+	}
+	var timed []ResolvedTraceNote
+	attached := make(map[string][]ResolvedTraceNote)
+	for _, note := range notes {
+		if note.EventID != "" {
+			attached[note.EventID] = append(attached[note.EventID], note)
+		} else {
+			timed = append(timed, note)
+		}
+	}
+	sort.SliceStable(timed, func(i, j int) bool {
+		a, b := timed[i].OffsetMS, timed[j].OffsetMS
+		return a != nil && (b == nil || *a < *b)
+	})
+	return timed, attached
+}
+
+func WriteTraceNotesText(w io.Writer, notes []ResolvedTraceNote, color bool) error {
+	out := bufio.NewWriter(w)
+	for _, note := range notes {
+		writeTraceNoteText(out, note, color)
+	}
+	return out.Flush()
+}
+
+func writeTraceNoteText(w io.Writer, note ResolvedTraceNote, color bool) {
+	label := "NOTE   "
+	if color {
+		label = "\x1b[95m" + label + "\x1b[0m"
+	}
+	offset := "?"
+	if note.OffsetMS != nil {
+		offset = noteOffset(*note.OffsetMS)
+	}
+	target := ""
+	switch {
+	case note.Orphaned:
+		target = " [orphaned event]"
+	case note.EventID != "":
+		target = " [event " + note.EventID + "]"
+	case note.Anchor.EndMS != nil:
+		target = " [through " + noteOffset(*note.Anchor.EndMS) + "]"
+	}
+	tags := ""
+	if len(note.Tags) != 0 {
+		tags = " [" + strings.Join(note.Tags, ", ") + "]"
+	}
+	first, rest, more := strings.Cut(note.Text, "\n")
+	fmt.Fprintf(w, "%11s  %s  %s%s (%s)%s · %s\n", offset, label, traceTerminal(note.ID), target,
+		traceTerminal(note.Author), traceTerminal(tags), traceTerminal(first))
+	if more {
+		traceTextBody(w, "", rest)
+	}
+}
+
+func noteOffset(ms int64) string {
+	return fmt.Sprintf("+%d.%03ds", ms/1000, ms%1000)
 }
 
 func traceNoun(count int, noun string) string {

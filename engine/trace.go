@@ -17,9 +17,10 @@ import (
 
 // Trace is the versioned timeline of one transcript. See docs/trace-json.md.
 type Trace struct {
-	Schema    int          `json:"schema"`
-	Header    TraceHeader  `json:"header"`
-	Events    []TraceEvent `json:"events"`
+	Schema    int                 `json:"schema"`
+	Header    TraceHeader         `json:"header"`
+	Events    []TraceEvent        `json:"events"`
+	Notes     []ResolvedTraceNote `json:"notes,omitempty"`
 	sessionID string
 }
 
