@@ -533,6 +533,15 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			if e.Cost != nil {
 				traceTextBody(out, "Cost breakdown", e.Cost.details())
 			}
+			if carry := e.CarriedCost; carry != nil {
+				text := fmt.Sprintf("Added about %s tokens, re-read %d %s", traceCompactTokens(carry.Tokens), carry.Reads, traceNoun(carry.Reads, "time"))
+				label := "Estimated context added"
+				if carry.Estimate != nil {
+					label = "Estimated carried cost"
+					text += ", about " + traceEstimatedDollars(*carry.Estimate)
+				}
+				traceTextBody(out, label, text)
+			}
 			if e.Kind == "other" {
 				traceTextBody(out, "Record type", e.RecordType)
 			}

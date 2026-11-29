@@ -364,9 +364,12 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		e.TurnID = p.Metadata.TurnID
 	}
 	e.Model = b.model
+	if model, ok := b.settings[e.Agent]["model"].(string); ok {
+		e.Model = model
+	}
 	e.billing = p.codexTraceSettings.billing().withFallback(traceBillingFromSettings(b.settings[e.Agent]))
 	if p.Model != "" {
-		e.Model = p.Model
+		e.Model, e.modelRecorded = p.Model, true
 	}
 	if p.Type != "" {
 		b.recordNames[p.Type] = true

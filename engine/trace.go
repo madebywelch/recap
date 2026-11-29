@@ -75,6 +75,7 @@ type TraceEvent struct {
 	Thinking           string                   `json:"thinking,omitempty"`
 	Cost               *TraceCost               `json:"cost,omitempty"`
 	CostUnavailable    string                   `json:"cost_unavailable,omitempty"`
+	CarriedCost        *TraceCarriedCost        `json:"carried_cost,omitempty"`
 	Usage              *TraceTokens             `json:"usage,omitempty"`
 	ResponseEvent      string                   `json:"response_event,omitempty"`
 	Settings           TraceSettings            `json:"settings,omitempty"`
@@ -158,8 +159,12 @@ type traceEntry struct {
 	responseID       string
 	requestRef       string
 	capacityRecorded bool
+	modelRecorded    bool
 	bashEdits        *claudeBashEditDiff
 	response         *traceEntry
+	responseStart    *traceEntry
+	resultOrder      int
+	resultBytes      int
 	billing          traceBilling
 }
 
@@ -581,6 +586,7 @@ func (b *traceBuilder) pairTools() {
 	pair := func(event *traceEntry, result traceResult) {
 		call := event.Call
 		call.Output, call.Error, call.ResultAt = &result.output, result.failed, result.event.Timestamp
+		event.resultOrder, event.resultBytes = result.event.order, len(result.output)
 		call.PermissionDecision = result.event.PermissionDecision
 		if settings := result.event.Settings; settings != nil {
 			if sandboxed, ok := settings["sandboxed"].(bool); ok {
@@ -603,6 +609,7 @@ func (b *traceBuilder) pairTools() {
 		}
 		if event == nil || event.Call.Output != nil {
 			result.event.Kind, result.event.Text = "tool_result", result.output
+			result.event.resultBytes = len(result.output)
 			if result.id != "" {
 				result.event.Text = "Call " + result.id + "\n" + result.output
 			}

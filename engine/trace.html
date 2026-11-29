@@ -321,13 +321,19 @@ summary { cursor: pointer; }
 <style>
 .facts.with-cost { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .cost-status { font-size: 12px; color: var(--muted); margin-bottom: 7px; overflow-wrap: anywhere; }
+.cost-tables[hidden] { display: none; }
 .cost-tables { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 22px; margin: 8px 0 10px; }
 .cost-table { border-collapse: collapse; max-width: 100%; font-size: 12px; color: var(--muted); }
 .cost-table caption { text-align: left; font-weight: 650; padding-bottom: 3px; color: var(--ink); }
 .cost-table th, .cost-table td { border-bottom: 1px solid var(--rule); padding: 3px 7px 3px 0; }
 .cost-table th { text-align: left; font-weight: 400; overflow-wrap: anywhere; }
 .cost-table td { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.cost-table button { text-align: left; }
+.cost-table button { text-align: left; overflow-wrap: anywhere; max-width: 100%; }
+#where-cost > summary { color: var(--accent); }
+#where-cost .cost-table { min-width: min(160px, 100%); }
+#where-cost .cost-table button { margin: 0; }
+#where-cost .cost-table td { padding-left: 6px; }
+#where-cost .carried-details { display: block; padding: 3px 0; }
 .with-cost .row-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
 .with-cost .row-copy > :not(.row-cost) { grid-column: 1; }
 .row-cost { grid-column: 2; grid-row: 1; color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -390,6 +396,11 @@ summary { cursor: pointer; }
       <dl id="key-kinds"></dl>
       <p><strong>Context size</strong> is how many tokens the model was given to read. Tokens are small pieces of text. Input is what the model reads, and output is what it generates. Cached tokens reuse input from an earlier request. Cache writes save input for reuse. Reasoning tokens are the part of output spent thinking, when the source reports them.</p>
       <p><strong>Hollow ticks</strong> show possible file writes inferred from shell commands. <strong>Diamond marks</strong> show a response or turn that stopped in an unusual way.</p>
+    </details>
+    <details class="breakdown" id="where-cost" hidden>
+      <summary>Where the cost went</summary>
+      <p>Estimated carried cost comes from input that later responses read again. It covers part of the session total.</p>
+      <div class="cost-tables" id="carried-tables"></div>
     </details>
   </header>
   <div class="workspace">
@@ -482,7 +493,9 @@ const costParts = [
 
 function money(value) {
   const digits = value > 0 ? Math.max(2, 1 - Math.floor(Math.log10(value))) : 2;
-  return "$" + value.toFixed(digits);
+  const scale = 10 ** digits;
+  const scaled = value * scale;
+  return "$" + (Math.round(scaled + Number.EPSILON * scaled) / scale).toFixed(digits);
 }
 
 function costDetails(cost) {
@@ -499,7 +512,7 @@ function costTable(title, entries) {
     heading.scope = "row";
     heading.append(label);
     row.append(heading);
-    row.insertCell().textContent = money(amount);
+    row.insertCell().textContent = amount == null ? "Unavailable" : money(amount);
   }
   return table;
 }
@@ -549,6 +562,7 @@ function renderCostHeader() {
   fileCost.id = "file-cost";
   fileCost.hidden = true;
   byID("file-chip-clear").before(fileCost);
+  renderCarriedCosts();
 }
 
 function compareCost(a, b) {
@@ -683,9 +697,54 @@ function costSampleAt(event) {
   return closest;
 }
 
+function carriedDetails(carry, showCost = true) {
+  const text = "Added about " + compactTokens(carry.tokens_added) + " tokens, re-read " +
+    number(carry.responses_read) + " " + noun(carry.responses_read, "time");
+  if (!showCost || carry.estimated_cost == null) return text;
+  return text + ", about " + money(carry.estimated_cost) +
+    (carry.priced_reads < carry.responses_read ? " across " + number(carry.priced_reads) + " priced reads" : "");
+}
+
+function renderCarriedCosts() {
+  const ranked = events.flatMap((e, i) => e.carried_cost?.estimated_cost == null ? [] : [i]);
+  ranked.sort((a, b) => events[b].carried_cost.estimated_cost - events[a].carried_cost.estimated_cost);
+  if (!ranked.length) return;
+  byID("where-cost").hidden = false;
+  const byTool = new Map(), byKind = new Map();
+  const add = (groups, key, index) => {
+    if (!key) return;
+    if (!groups.has(key)) groups.set(key, {index, total: 0});
+    groups.get(key).total += events[index].carried_cost.estimated_cost;
+  };
+  for (const index of ranked) {
+    const e = events[index];
+    add(byTool, e.call?.name, index);
+    add(byKind, labels[e.carried_cost.kind], index);
+  }
+  const totals = groups => [...groups].sort(([, a], [, b]) => b.total - a.total)
+    .map(([label, {total, index}]) => [eventLink(label, index, "event-link"), total]);
+  byID("carried-tables").append(
+    costTable("Top events", ranked.slice(0, 8).map(index => {
+      const e = events[index];
+      const link = eventLink(elapsed(e.offset_ms) + " · " + (eventLabels[e.id]?.summary ?? e.summary), index, "event-link");
+      link.dataset.event = e.id;
+      const label = document.createDocumentFragment();
+      label.append(link, element("span", "carried-details", carriedDetails(e.carried_cost, false)));
+      return [label, e.carried_cost.estimated_cost];
+    })),
+    costTable("By tool", totals(byTool)),
+    costTable("By kind", totals(byKind))
+  );
+}
+
+function appendCarriedDetails(e, field) {
+  if (e.carried_cost) field(e.carried_cost.estimated_cost == null ? "Estimated context added" : "Estimated carried cost", carriedDetails(e.carried_cost));
+}
+
 function appendCostDetails(e, field) {
   if (e.cost) field("Cost breakdown", costDetails(e.cost));
   if (e.cost_unavailable) field("Cost", e.cost_unavailable);
+  appendCarriedDetails(e, field);
 }
 
 const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels} = JSON.parse(document.getElementById("trace-data").textContent);
@@ -1266,6 +1325,8 @@ function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
           record.append(timeNode(item.timestamp), " · " + item.record_type);
           details.append(record);
           if (item.text) details.append(element("p", "detail-label", contextDetailLabel(item)), element("pre", "", item.text));
+          appendCarriedDetails(item, (label, text) =>
+            details.append(element("p", "detail-label", label), element("pre", "", text)));
           if (item.settings) details.append(element("p", "detail-label", "Settings"),
             element("pre", "", settingsText(item.settings).join("\n")));
         }));
@@ -1334,6 +1395,14 @@ function jump(i) {
   if (selectedFile && !selectedFile.events.has(i)) setFile(null);
   if (!inRange(events[i], range)) setRange(null, i, false);
   else if (rows[i].hidden) applyFilters(i, false);
+  if (rows[i].hidden && events[i].group) {
+    for (const [first, members] of contextRows) {
+      if (members.includes(i)) {
+        i = first;
+        break;
+      }
+    }
+  }
   toggleFiles(false);
   expand(i, true);
   scrollToEvent(i);

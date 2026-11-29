@@ -350,6 +350,13 @@
         "output": 0.00012,
         "total": 0.0002
       },
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 26,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00003417142857142857
+      },
       "usage": {
         "input": 40,
         "output": 12,
@@ -490,6 +497,13 @@
       "record_type": "response_item.function_call",
       "summary": "exec_command · cat export.txt · 500ms",
       "model": "codex-example",
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 123,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00016165714285714286
+      },
       "response_event": "e12",
       "call": {
         "id": "shell-1",
@@ -516,6 +530,13 @@
       "record_type": "response_item.function_call",
       "summary": "exec_command · cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt · error · 1s",
       "model": "codex-example",
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 60,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00007885714285714286
+      },
       "response_event": "e12",
       "call": {
         "id": "shell-2",
@@ -594,6 +615,13 @@
       "record_type": "response_item.custom_tool_call",
       "summary": "exec · const result = await tools.exec_command({cmd: \"touch reports/complete\"}); · 1s",
       "model": "codex-example",
+      "carried_cost": {
+        "kind": "tool_result",
+        "tokens_added": 19,
+        "responses_read": 1,
+        "priced_reads": 1,
+        "estimated_cost": 0.00002497142857142857
+      },
       "response_event": "e12",
       "call": {
         "id": "wrapper",

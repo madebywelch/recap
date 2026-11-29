@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -85,12 +87,64 @@ func TestTraceUnknownCost(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := trace.Header.Cost
-	if h.Responses != 0 || h.Unpriced["no price for codex-example"] == 0 || trace.Header.Tokens.Input == nil {
+	if h.Responses != 0 || h.TraceCost != nil || h.Unpriced["no price for codex-example"] == 0 || trace.Header.Tokens.Input == nil {
 		t.Fatalf("unknown model lost its message or tokens: %+v", h)
 	}
 	for _, e := range trace.Events {
 		if e.Cost != nil {
 			t.Fatalf("unexpected cost on %s", e.ID)
 		}
+	}
+}
+
+func TestTraceCarriedCost(t *testing.T) {
+	for _, cutoff := range []string{"compaction", "shrink"} {
+		t.Run(cutoff, func(t *testing.T) {
+			var session strings.Builder
+			response := func(id, input int, blocks string) {
+				fmt.Fprintf(&session, `{"type":"assistant","message":{"id":"r%d","model":"claude-sonnet-example","content":%s,"usage":{"input_tokens":%d,"output_tokens":10}}}`+"\n",
+					id, blocks, input)
+			}
+			const reply = `[{"type":"text","text":"OK"}]`
+			session.WriteString(`{"type":"user","message":{"role":"user","content":"First prompt"}}` + "\n")
+			response(1, 100, `[{"type":"tool_use","id":"read-1","name":"Read","input":{"file_path":"big.txt"}}]`)
+			fmt.Fprintf(&session, `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"read-1","content":"%s"}]}}`+"\n", strings.Repeat("x", 900))
+			fmt.Fprintf(&session, `{"type":"user","message":{"content":"%s"}}`+"\n", strings.Repeat("x", 100))
+			for i := 0; i < 5; i++ {
+				response(i+2, 1110+10*i, reply)
+			}
+			next := 50
+			if cutoff == "compaction" {
+				session.WriteString(`{"type":"system","subtype":"compact_boundary"}` + "\n")
+				next = 2000 // A boundary ends the carry even if the next input is bigger.
+			}
+			response(7, next, reply)
+			response(8, next+10, reply)
+			trace, err := ParseTraceWithPrices(strings.NewReader(session.String()), false, "../testdata/trace-test-prices.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var tool, user *TraceCarriedCost
+			for _, e := range trace.Events {
+				if e.Call != nil && e.Call.Name == "Read" {
+					tool = e.CarriedCost
+				}
+				if e.Kind == "input" && len(e.Text) == 100 {
+					user = e.CarriedCost
+				}
+			}
+			if tool == nil || user == nil {
+				t.Fatalf("missing attribution: tool %v, user %v", tool, user)
+			}
+			// Growth is 1110 - 100 - 10. The tool result gets 90% and
+			// is carried for five inputs at $4/M, for $0.018.
+			if tool.Tokens != 900 || tool.Reads != 5 || tool.Priced != 5 ||
+				tool.Estimate == nil || math.Abs(*tool.Estimate-0.018) > 1e-12 || tool.Kind != "tool_result" {
+				t.Fatalf("Read result attribution: %+v", tool)
+			}
+			if user.Tokens != 100 || user.Reads != 5 || user.Kind != "input" {
+				t.Fatalf("prompt attribution: %+v", user)
+			}
+		})
 	}
 }

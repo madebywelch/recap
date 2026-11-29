@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -49,8 +50,18 @@ func (a traceAmount) dollars() string {
 		return "$0.00"
 	}
 	value, _ := a.Float64()
-	precision := max(2, 1-int(math.Floor(math.Log10(value))))
-	return "$" + a.FloatString(precision)
+	return "$" + a.FloatString(traceDollarDigits(value))
+}
+
+func traceDollarDigits(value float64) int {
+	if value <= 0 {
+		return 2
+	}
+	return max(2, 1-int(math.Floor(math.Log10(value))))
+}
+
+func traceEstimatedDollars(value float64) string {
+	return "$" + strconv.FormatFloat(value, 'f', traceDollarDigits(value), 64)
 }
 
 type TraceCost struct {
@@ -73,7 +84,7 @@ type TraceCostSummary struct {
 }
 
 type traceTurnCost struct {
-	TraceCost
+	*TraceCost
 	Event string `json:"event,omitempty"`
 }
 
@@ -97,11 +108,8 @@ type traceBilling struct {
 }
 
 func (b traceBilling) withFallback(fallback traceBilling) traceBilling {
-	if b.ServiceTier == "" {
-		b.ServiceTier = fallback.ServiceTier
-	}
-	if b.Speed == "" {
-		b.Speed = fallback.Speed
+	if b.ServiceTier == "" && b.Speed == "" {
+		b.ServiceTier, b.Speed = fallback.ServiceTier, fallback.Speed
 	}
 	if b.InferenceGeo == "" {
 		b.InferenceGeo = fallback.InferenceGeo
@@ -126,14 +134,17 @@ func (s codexTraceSettings) billing() traceBilling {
 	return s.traceBilling.withFallback(traceBilling{ServiceTier: s.ModelServiceTier})
 }
 
-func (b traceBilling) tier() string {
+func (b traceBilling) tier(tool string) string {
 	if b.Speed == "fast" || b.Speed == "ultrafast" {
 		return b.Speed
 	}
-	if b.ServiceTier == "priority" {
+	if tool == "codex" && b.ServiceTier == "priority" {
 		return "fast"
 	}
-	return b.ServiceTier
+	if b.ServiceTier != "" {
+		return b.ServiceTier
+	}
+	return b.Speed
 }
 
 func traceCount(n *int64) int64 {
@@ -177,8 +188,9 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 		return nil, "no price for recorded cache writes"
 	}
 	tierPercent, regional, inputPercent, outputPercent := int64(100), int64(100), int64(100), int64(100)
-	switch tier := billing.tier(); tier {
-	case "", "standard", "default", "auto":
+	tier := billing.tier(tool)
+	switch tier {
+	case "", "standard", "standard_only", "default", "auto":
 	default:
 		tierPercent = price.Tiers[tier]
 		if tierPercent == 0 {
@@ -188,11 +200,18 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 			tierPercent = 300
 		}
 	}
-	if billing.InferenceGeo != "" && billing.InferenceGeo != "global" && price.RegionalPercent > 0 {
+	isRegional := billing.InferenceGeo == "us" || tool == "codex" && billing.InferenceGeo == "eu"
+	if isRegional && price.RegionalPercent > 0 {
 		regional = price.RegionalPercent
 	}
-	if long := price.LongContext; long != nil && (sessionLong || (!long.Session && input+read+written > long.Above)) {
-		inputPercent, outputPercent = long.InputPercent, long.OutputPercent
+	if long := price.LongContext; long != nil {
+		longPrompt := input+read+written > long.Above
+		if long.Session && !traceSessionTier(tier) && longPrompt {
+			return nil, "no long-context price for tier " + tier
+		}
+		if !long.Session && longPrompt || long.Session && traceSessionTier(tier) && sessionLong {
+			inputPercent, outputPercent = long.InputPercent, long.OutputPercent
+		}
 	}
 	c := TraceCost{
 		Input:      traceCharge(input, price.Input, tierPercent, regional, inputPercent),
@@ -207,11 +226,26 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 	return &c, ""
 }
 
+func traceSessionTier(tier string) bool {
+	switch tier {
+	case "", "standard", "default", "auto", "batch", "flex":
+		return true
+	}
+	return false
+}
+
 func traceResponseModel(usage *traceEntry) string {
-	if usage.Model == "" && usage.response != nil {
+	if usage.response != nil && (usage.Model == "" || !usage.modelRecorded && usage.response.modelRecorded) {
 		return usage.response.Model
 	}
 	return usage.Model
+}
+
+func traceResponseBilling(usage *traceEntry) traceBilling {
+	if usage.response != nil {
+		return usage.billing.withFallback(usage.response.billing)
+	}
+	return usage.billing
 }
 
 func (b *traceBuilder) priceResponses(prices tracePriceList) {
@@ -226,7 +260,7 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 			continue
 		}
 		id, price, ok := prices.model(traceResponseModel(e))
-		if ok && price.LongContext != nil && price.LongContext.Session &&
+		if ok && price.LongContext != nil && price.LongContext.Session && traceSessionTier(traceResponseBilling(e).tier(b.Header.Tool)) &&
 			traceCount(e.Tokens.contextSize(b.Header.Tool)) > price.LongContext.Above {
 			longSessions[id] = true
 		}
@@ -234,11 +268,14 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 	byID := make(map[string]int, len(b.Events))
 	turnAt := make(map[string]string, len(b.Events))
 	promptForTurn := make(map[string]string)
+	turns := make(map[string]*traceTurnCost)
 	var prompt string
 	for i, e := range b.Events {
 		byID[e.ID] = i
 		if e.Kind == "input" && e.Agent == "main" && !e.Injected {
 			prompt = e.ID
+			turns[prompt] = &traceTurnCost{Event: prompt}
+			summary.ByTurn = append(summary.ByTurn, turns[prompt])
 		}
 		if e.Agent == "main" && e.TurnID != "" && prompt != "" &&
 			(e.Kind == "input" && !e.Injected || e.Kind == "usage" && promptForTurn[e.TurnID] == "") {
@@ -246,7 +283,6 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 		}
 		turnAt[e.ID] = prompt
 	}
-	turns := make(map[string]*traceTurnCost)
 	for _, e := range b.entries {
 		if e.Kind != "usage" {
 			continue
@@ -268,10 +304,13 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 			if row.Timestamp != nil {
 				date = row.Timestamp.In(tracePacific).Format(time.DateOnly)
 			}
-			billing := e.billing.withFallback(row.billing)
+			billing := traceResponseBilling(e)
 			event.Cost, event.CostUnavailable = price.charge(*e.Tokens, b.Header.Tool, billing, date, longSessions[id])
 		}
 		if event.Cost == nil {
+			if b.Header.Redacted {
+				event.CostUnavailable = redact(event.CostUnavailable)
+			}
 			summary.Unpriced[event.CostUnavailable]++
 			continue
 		}
@@ -295,6 +334,9 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 			turns[turn] = &traceTurnCost{Event: turn}
 			summary.ByTurn = append(summary.ByTurn, turns[turn])
 		}
+		if turns[turn].TraceCost == nil {
+			turns[turn].TraceCost = &TraceCost{}
+		}
 		turns[turn].add(cost)
 	}
 	sort.SliceStable(summary.ByTurn, func(i, j int) bool {
@@ -303,6 +345,7 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 	})
 	if summary.Responses > 0 || len(summary.Unpriced) > 0 {
 		b.Header.Cost = &summary
+		b.attributeCarry(byID)
 	}
 }
 

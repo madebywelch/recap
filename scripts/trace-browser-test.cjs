@@ -499,6 +499,17 @@ async function testCost(browser, url, unknownURL) {
   await first.click();
   assert.match(await first.locator("xpath=..").textContent(), /Cost breakdown.*Fresh input.*Cache read.*Cache write.*Output/s);
 
+  await page.locator("#where-cost > summary").click();
+  const top = page.locator("#where-cost [data-event]").first();
+  const topId = await top.getAttribute("data-event");
+  const expectedTop = events.filter(e => e.carried_cost?.estimated_cost != null)
+    .sort((a, b) => b.carried_cost.estimated_cost - a.carried_cost.estimated_cost)[0];
+  assert.equal(topId, expectedTop.id);
+  await top.click();
+  const current = page.locator("#events .event.current");
+  assert.equal(await current.locator(".row-button").getAttribute("data-index"), String(events.indexOf(expectedTop)));
+  assert.match(await current.locator(".body").textContent(), /Estimated carried cost.*Added about.*re-read.*about \$/s);
+
   if (unknownURL) {
     await page.goto(unknownURL);
     assert.match(await page.locator("#cost-status").textContent(), /no price for codex-example/);

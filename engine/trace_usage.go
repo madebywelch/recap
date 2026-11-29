@@ -61,7 +61,7 @@ func (b *traceBuilder) attachUsage() {
 			if response != nil && response.Usage == nil {
 				response.Usage = e.Tokens
 				response.ModelContextWindow = e.ModelContextWindow
-				e.response = response
+				e.response, e.responseStart = response, parts[0]
 				for _, part := range parts {
 					if part != response && part.Call != nil {
 						part.response = response
