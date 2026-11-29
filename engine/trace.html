@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<meta name="color-scheme" content="light dark">
+<title>Session trace · recap</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: #f5f5f2; --sheet: #fff; --soft: #f2f1f6;
+  --ink: #222438; --muted: #5e6377; --rule: #e3e3e9; --strong-rule: #d2d2df;
+  --accent: #5d48c7; --accent-soft: #eeebff;
+  --input: #3c65ab; --output: #2c765d; --thinking: #7453be; --tool: #317882; --write: #a35e17;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171924; --sheet: #202331; --soft: #292c3c;
+    --ink: #f0f0f7; --muted: #b7bbce; --rule: #353847; --strong-rule: #4c5064;
+    --accent: #b3a7ff; --accent-soft: #383154;
+    --input: #97b8f7; --output: #86ceb1; --thinking: #c2a8f4; --tool: #88cbd6; --write: #e9b577;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-size: 14px; }
+main { max-width: 1380px; margin: 0 auto; padding: 26px clamp(18px, 4vw, 54px) 30px; }
+h1, h2, p, dl, dd { margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 680; letter-spacing: -.055em; line-height: 1.1; }
+h2 { font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
+button, input, select { font: inherit; }
+button, input, select {
+  min-height: 34px; border: 1px solid var(--strong-rule); border-radius: 5px;
+  background: var(--sheet); color: var(--ink); padding: 5px 10px;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: var(--soft); }
+button:disabled { opacity: .5; cursor: default; }
+button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono, time, pre, .path { font-family: var(--mono); }
+.muted, dt { color: var(--muted); }
+.masthead { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; font-size: 12px; }
+.wordmark { color: var(--accent); font-weight: 750; letter-spacing: .025em; font-size: 16px; }
+.masthead .privacy { margin-left: auto; color: var(--muted); }
+.identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; }
+#cwd { margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+.facts {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  border-block: 1px solid var(--strong-rule); margin: 21px 0 18px; padding: 13px 0;
+}
+.facts > div { padding: 0 15px; border-right: 1px solid var(--rule); min-width: 0; }
+.facts > div:first-child { padding-left: 0; }
+.facts > div:last-child { border: 0; }
+dt { font-size: 12px; margin-bottom: 5px; }
+dd { overflow-wrap: anywhere; }
+.metric { font-weight: 650; font-size: 17px; font-variant-numeric: tabular-nums; }
+.metric-note { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+.panel { border: 1px solid var(--strong-rule); border-radius: 10px; background: var(--sheet); min-width: 0; }
+.panel-head { padding: 13px 16px; display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.chart-actions { display: flex; gap: 5px; }
+.chart-actions button { min-width: 34px; padding-inline: 8px; }
+.chart-wrap { padding: 0 16px 12px; }
+#chart { display: block; width: 100%; height: 152px; cursor: crosshair; border-radius: 5px; touch-action: pan-y; }
+#chart.dragging { cursor: grabbing; }
+.chart-footer { display: flex; justify-content: space-between; gap: 12px; padding: 1px 4px 0; color: var(--muted); font-size: 11px; }
+details.breakdown { margin: 0 0 17px; font-size: 12px; color: var(--muted); }
+details.breakdown summary { cursor: pointer; width: fit-content; }
+details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 26%); gap: 14px; margin-top: 14px; align-items: start; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 16px 12px; }
+.filters input { flex: 1 1 160px; min-width: 0; }
+.column-head, .row-button {
+  display: grid;
+  grid-template-columns: 85px 104px minmax(0, 1fr) 14px;
+  gap: 12px;
+  align-items: center;
+  padding: 0 14px;
+}
+.column-head {
+  background: var(--soft); color: var(--muted); border-block: 1px solid var(--rule);
+  height: 29px; font-size: 11px; letter-spacing: .015em;
+}
+#events { position: relative; overflow: auto; height: clamp(330px, calc(100dvh - 696px), 850px); scrollbar-gutter: stable; }
+.event { border-bottom: 1px solid var(--rule); }
+.row-button {
+  width: 100%; min-height: 42px; border: 0; border-radius: 0; background: transparent; text-align: left;
+}
+.row-button:focus-visible { outline-offset: -2px; }
+.row-button[aria-expanded="true"] { background: var(--accent-soft); }
+.event.current .row-button { box-shadow: inset 3px 0 var(--accent); }
+.row-button time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.kind { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.input { color: var(--input); } .output { color: var(--output); } .thinking { color: var(--thinking); }
+.tool { color: var(--tool); } .write { color: var(--write); }
+.summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.summary.mono { font-size: 12px; }
+.chevron { width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+[aria-expanded="true"] .chevron { transform: rotate(225deg); }
+.body { padding: 12px 15px 16px; border-top: 1px solid var(--rule); }
+.detail-label { margin: 11px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+pre {
+  margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--soft); border: 1px solid var(--rule); border-radius: 5px; padding: 10px 12px;
+  font-size: 12px; line-height: 1.55; tab-size: 4;
+}
+#files { max-height: min(55vh, 500px); overflow: auto; }
+.file { padding: 11px 15px; border-top: 1px solid var(--rule); }
+.file .path { font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+.file-times { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.file-times button, .event-link {
+  color: var(--accent); font-family: var(--mono); font-size: 11px; min-height: 26px;
+  padding: 3px 6px; background: var(--soft); border-color: var(--rule);
+}
+.file-times button.possible { color: var(--write); border-style: dashed; }
+.empty { padding: 15px; color: var(--muted); }
+#count { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 780px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  #files { max-height: 220px; }
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+  .facts > div { padding: 0; border: 0; }
+  .column-head, .row-button { grid-template-columns: 68px 80px minmax(0, 1fr) 10px; gap: 7px; padding-inline: 9px; }
+}
+@media (max-width: 420px) {
+  main { padding-inline: 10px; }
+  .chart-wrap { padding-inline: 7px; }
+  .filters { padding-inline: 9px; }
+  .column-head, .row-button { grid-template-columns: 61px 68px minmax(0, 1fr) 8px; gap: 5px; }
+  .row-button time, .kind, .summary.mono { font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="masthead"><span class="wordmark">recap</span><span class="privacy" id="privacy"></span></div>
+    <div class="identity"><h1>Session trace</h1><span id="tool-name" class="muted"></span></div>
+    <p id="cwd" class="mono"></p>
+    <dl class="facts" id="facts"></dl>
+    <details class="breakdown">
+      <summary>Tool and token breakdown</summary>
+      <p id="tools-detail"></p>
+      <p id="tokens-detail"></p>
+      <p id="parse-detail"></p>
+    </details>
+  </header>
+  <section class="panel" aria-labelledby="overview-title">
+    <div class="panel-head">
+      <h2 id="overview-title">Timeline overview</h2>
+      <div class="chart-actions">
+        <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart" tabindex="0" aria-label="Event timeline" aria-describedby="chart-help"></canvas>
+      <div class="chart-footer"><span id="chart-help">Click to jump · Drag to pan · Arrow keys to navigate</span><span id="chart-cursor" class="mono"></span></div>
+    </div>
+  </section>
+  <div class="workspace">
+    <section class="panel" aria-labelledby="events-title">
+      <div class="panel-head"><h2 id="events-title">Events</h2><span id="count" class="muted" aria-live="polite"></span></div>
+      <div class="filters" role="search" aria-label="Filter events">
+        <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
+        <select id="kind-filter" aria-label="Event kind"><option value="">All kinds</option></select>
+        <button id="writes-only" type="button" aria-pressed="false">Disk writes only</button>
+      </div>
+      <div class="column-head" aria-hidden="true"><span>Elapsed</span><span>Kind</span><span>Summary</span></div>
+      <div id="events" tabindex="0" aria-label="Event list"></div>
+    </section>
+    <aside class="panel" aria-labelledby="files-title">
+      <div class="panel-head"><h2 id="files-title">Files</h2><span id="files-count" class="muted"></span></div>
+      <div id="files"></div>
+    </aside>
+  </div>
+</main>
+<script id="trace-data" type="application/json"><!-- TRACE_DATA --></script>
+<script>
+"use strict";
+const {header, events} = JSON.parse(document.getElementById("trace-data").textContent);
+const byID = id => document.getElementById(id);
+const labels = {
+  input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
+  tool_result: "Tool result", usage: "Token usage", session_start: "Session", turn_context: "Context",
+  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Other"
+};
+const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", total: "total"};
+const lanes = ["input", "output", "thinking", "tool", "write"];
+const tokenText = tokens => Object.entries(tokenLabels)
+  .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
+const number = n => Number(n).toLocaleString();
+const offset = ms => ms == null ? "—" : "+" + (ms / 1000).toFixed(3) + "s";
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function duration(ms) {
+  if (ms == null) return "Unavailable";
+  if (ms < 1000) return ms + " ms";
+  const s = ms / 1000;
+  if (s < 60) return s.toFixed(s < 10 ? 2 : 1).replace(/\.?0+$/, "") + " s";
+  const seconds = Math.round(s);
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds / 60) % 60;
+  return (h ? h + " h " : "") + m + " m " + seconds % 60 + " s";
+}
+
+function fact(label, value, note) {
+  const item = element("div");
+  const metric = element("dd", "metric", value);
+  if (note) metric.append(element("span", "metric-note", note));
+  item.append(element("dt", "", label), metric);
+  byID("facts").append(item);
+}
+
+const tool = header.tool === "claude" ? "Claude Code" : "Codex";
+byID("tool-name").textContent = [tool, ...header.models].join(" · ");
+byID("privacy").textContent = header.redacted ? "Secrets redacted" : "Redaction off";
+byID("cwd").textContent = header.cwd || "Working directory unavailable";
+const started = header.start ? new Date(header.start) : null;
+fact("Started", started ? started.toISOString().slice(11, 19) + " UTC" : "Unavailable",
+  started ? started.toISOString().slice(0, 10) : "");
+fact("Duration", duration(header.duration_ms));
+fact("Turns", number(header.turns), number(Object.values(header.tool_calls).reduce((a, b) => a + b, 0)) + " tool calls");
+fact("Files written", number(header.files_written), header.possible_files ? "+" + number(header.possible_files) + " possible" : "");
+fact("Tokens recorded", header.tokens.total == null ? (header.tokens.output == null ? "Unavailable" : number(header.tokens.output)) : number(header.tokens.total),
+  header.tokens.total == null && header.tokens.output != null ? "output tokens" : header.tokens.reasoning != null ? number(header.tokens.reasoning) + " reasoning" : "");
+byID("tools-detail").textContent = "Tools · " + (Object.entries(header.tool_calls).map(([name, n]) => name + " ×" + number(n)).join(" · ") || "None");
+byID("tokens-detail").textContent = "Tokens · " + (tokenText(header.tokens) || "Unavailable");
+byID("parse-detail").textContent = number(header.malformed_lines) + " malformed lines skipped";
+
+const list = byID("events");
+const search = byID("search");
+const kindFilter = byID("kind-filter");
+const writesOnly = byID("writes-only");
+const eventIndex = new Map(events.map((e, i) => [e.id, i]));
+const searchText = new Map();
+let visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
+let jumpTop;
+
+function rowFor(e, i) {
+  const row = element("article", "event");
+  const button = element("button", "row-button");
+  button.type = "button";
+  button.dataset.index = i;
+  button.setAttribute("aria-expanded", "false");
+  const tags = [e.agent !== "main" ? e.agent : "", e.injected ? "injected" : ""].filter(Boolean);
+  const summary = tags.length ? "[" + tags.join(", ") + "] " + e.summary : e.summary;
+  const time = element("time", "", offset(e.offset_ms));
+  if (e.timestamp) time.dateTime = e.timestamp;
+  button.append(time, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
+    element("span", "summary" + (e.call || e.write ? " mono" : ""), summary), element("span", "chevron"));
+  button.lastChild.setAttribute("aria-hidden", "true");
+  row.append(button);
+  return row;
+}
+
+const rows = events.map(rowFor);
+const rowFragment = document.createDocumentFragment();
+rowFragment.append(...rows);
+const empty = element("p", "empty", "No events match these filters.");
+list.append(rowFragment, empty);
+for (const [kind, label] of Object.entries(labels)) {
+  if (events.some(e => e.kind === kind)) {
+    const option = element("option", "", label);
+    option.value = kind;
+    kindFilter.append(option);
+  }
+}
+
+function applyFilters() {
+  const query = search.value.trim().toLowerCase();
+  const kind = writesOnly.getAttribute("aria-pressed") === "true" ? "write" : kindFilter.value;
+  visible = [];
+  events.forEach((e, i) => {
+    let show = !kind || kind === e.kind;
+    if (show && query) {
+      if (!searchText.has(i)) {
+        const {call, write, tokens, ...fields} = e;
+        const values = [labels[e.kind], ...Object.values(fields)];
+        for (const nested of [call, write, tokens]) if (nested) values.push(...Object.values(nested));
+        searchText.set(i, values.join("\n").toLowerCase());
+      }
+      show = searchText.get(i).includes(query);
+    }
+    if (show) visible.push(i);
+    rows[i].hidden = !show;
+  });
+  empty.hidden = visible.length > 0;
+  byID("count").textContent = number(visible.length) + " of " + number(events.length);
+  list.scrollTop = 0;
+  jumpTop = list.scrollTop;
+  setCursor(visible[0] ?? -1, false);
+  requestDraw();
+}
+
+search.addEventListener("input", () => {
+  clearTimeout(searchDelay);
+  searchDelay = setTimeout(applyFilters, 120);
+});
+kindFilter.addEventListener("change", () => {
+  writesOnly.setAttribute("aria-pressed", "false");
+  applyFilters();
+});
+writesOnly.addEventListener("click", () => {
+  const pressed = writesOnly.getAttribute("aria-pressed") === "true";
+  writesOnly.setAttribute("aria-pressed", String(!pressed));
+  kindFilter.value = "";
+  applyFilters();
+});
+
+function eventLink(label, index, className) {
+  const link = element("button", className, label);
+  link.type = "button";
+  link.addEventListener("click", () => jump(index));
+  return link;
+}
+
+function eventBody(e) {
+  const body = element("div", "body");
+  const record = [e.timestamp || "Timestamp unavailable", e.record_type, e.model].filter(Boolean).join(" · ");
+  body.append(element("p", "muted mono", record));
+  function field(label, text) {
+    body.append(element("p", "detail-label", label), element("pre", "", text));
+  }
+  if (e.thinking) {
+    const explanation = {
+      text: "Recorded thinking", summary: "Recorded summary · full thinking text unavailable",
+      encrypted: "Encrypted reasoning · readable thinking text unavailable", empty: "No thinking text recorded"
+    };
+    field("Thinking", e.text ? explanation[e.thinking] + "\n\n" + e.text : explanation[e.thinking]);
+  } else if (e.text) field(labels[e.kind], e.text);
+  if (e.tokens) field("Tokens", tokenText(e.tokens));
+  else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
+  if (e.call) {
+    field("Input", e.call.input || "No input recorded");
+    let status = e.call.error === true ? "Error" : e.call.error === false ? "Success" : "Status unavailable";
+    if (e.call.duration_ms != null) status += " · " + duration(e.call.duration_ms);
+    if (e.call.result_at) status += " · " + e.call.result_at;
+    field("Output · " + status, e.call.output ?? "No tool result recorded");
+  }
+  if (e.write) {
+    const w = e.write;
+    if (w.call_event) body.append(element("p", "detail-label", w.certainty + " · " + (w.operation || "write")),
+      eventLink("Tool call: " + w.tool, eventIndex.get(w.call_event), "event-link"));
+    if (w.diff) field("Diff", w.diff);
+    if (w.content) field(w.certainty === "possible" ? "Shell command" : "Content", w.content);
+    if (w.certainty === "possible") field("Evidence", "The command suggests a write. The resulting file contents are unavailable.");
+    if (w.certainty === "recorded" && (w.lines_added == null || w.lines_removed == null)) field("Line counts", "One or more counts are unavailable in the transcript.");
+  }
+  return body;
+}
+
+function expand(i, force) {
+  const row = rows[i];
+  const button = row.firstChild;
+  if (button.getAttribute("aria-expanded") === "true") {
+    if (force) return;
+    row.lastChild.remove();
+    button.setAttribute("aria-expanded", "false");
+  } else {
+    button.setAttribute("aria-expanded", "true");
+    row.append(eventBody(events[i]));
+  }
+}
+list.addEventListener("click", event => {
+  const button = event.target.closest("button[data-index]");
+  if (!button) return;
+  const i = Number(button.dataset.index);
+  expand(i);
+  setCursor(i, true);
+});
+
+function setCursor(i, follow) {
+  if (i === cursor) return;
+  if (rows[cursor]) rows[cursor].classList.remove("current");
+  cursor = i;
+  if (rows[i]) rows[i].classList.add("current");
+  const at = events[i]?.offset_ms;
+  byID("chart-cursor").textContent = at == null ? "" : offset(at);
+  if (follow && at != null && (at < left || at > left + span)) setWindow(at - span / 2, span);
+  requestDraw();
+}
+
+function jump(i) {
+  if (i == null || !rows[i]) return;
+  if (rows[i].hidden) {
+    search.value = "";
+    kindFilter.value = "";
+    writesOnly.setAttribute("aria-pressed", "false");
+    applyFilters();
+  }
+  expand(i, true);
+  list.scrollTop = rows[i].offsetTop;
+  jumpTop = list.scrollTop;
+  const bounds = rows[i].firstChild.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+    rows[i].firstChild.scrollIntoView({block: "nearest"});
+    jumpTop = list.scrollTop;
+  }
+  rows[i].firstChild.focus({preventScroll: true});
+  setCursor(i, true);
+}
+
+list.addEventListener("scroll", () => {
+  if (scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    if (visible.length === 0 || list.scrollTop === jumpTop) return;
+    jumpTop = undefined;
+    let lo = 0, hi = visible.length;
+    const top = list.scrollTop + 2;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows[visible[mid]].offsetTop <= top) lo = mid + 1;
+      else hi = mid;
+    }
+    setCursor(visible[Math.max(0, lo - 1)], true);
+  });
+}, {passive: true});
+
+const files = new Map();
+events.forEach((e, i) => {
+  if (!e.write) return;
+  const path = e.write.path || "Path unavailable";
+  if (!files.has(path)) files.set(path, []);
+  files.get(path).push(i);
+});
+byID("files-count").textContent = number(files.size);
+const filePanel = byID("files");
+if (files.size === 0) filePanel.append(element("p", "empty", "No file writes found."));
+for (const [path, indices] of files) {
+  const file = element("div", "file");
+  const times = element("div", "file-times");
+  for (const i of indices) {
+    const e = events[i];
+    const link = eventLink(offset(e.offset_ms), i, e.write.certainty);
+    link.title = e.write.certainty + " · " + (e.write.operation || e.write.tool);
+    link.setAttribute("aria-label", path + ", " + link.title + ", " + offset(e.offset_ms));
+    times.append(link);
+  }
+  file.append(element("p", "path", path), times);
+  filePanel.append(file);
+}
+
+const chart = byID("chart");
+const pen = chart.getContext("2d");
+const domain = Math.max(header.duration_ms ?? 0, 1);
+const minSpan = Math.min(domain, 250);
+let left = 0, span = domain, width = 0, plotWidth = 1;
+let marks = lanes.map(() => []);
+let drag;
+const margin = 85, right = 12, yStart = 16, rowHeight = 23;
+const xFor = ms => margin + (ms - left) / span * plotWidth;
+
+function setWindow(start, size) {
+  span = Math.max(minSpan, Math.min(domain, size));
+  left = Math.max(0, Math.min(domain - span, start));
+  byID("zoom-in").disabled = span <= minSpan;
+  byID("zoom-out").disabled = span >= domain;
+  byID("reset").disabled = span >= domain;
+  requestDraw();
+}
+function zoom(factor) {
+  const size = Math.max(minSpan, Math.min(domain, span * factor));
+  const at = events[cursor]?.offset_ms;
+  const pivot = at != null && at >= left && at <= left + span ? at : left + span / 2;
+  setWindow(pivot - (pivot - left) * size / span, size);
+}
+byID("zoom-in").addEventListener("click", () => zoom(0.5));
+byID("zoom-out").addEventListener("click", () => zoom(2));
+byID("reset").addEventListener("click", () => setWindow(0, domain));
+
+function requestDraw() {
+  if (!drawFrame) drawFrame = requestAnimationFrame(drawChart);
+}
+
+function axisLabel(ms) {
+  const s = ms / 1000;
+  if (span < 1000) return Math.round(ms) + "ms";
+  if (s >= 3600) return (s / 3600).toFixed(1).replace(/\.0$/, "") + "h";
+  if (s >= 60 && span >= 60000) {
+    const seconds = Math.floor(s) % 60;
+    return Math.floor(s / 60) + "m" + (seconds ? " " + seconds + "s" : "");
+  }
+  return s.toFixed(span < 10000 ? 1 : 0).replace(/\.0$/, "") + "s";
+}
+
+function drawChart() {
+  drawFrame = 0;
+  const scale = devicePixelRatio || 1;
+  width = chart.clientWidth;
+  const height = chart.clientHeight;
+  chart.width = Math.round(width * scale);
+  chart.height = Math.round(height * scale);
+  plotWidth = Math.max(1, width - margin - right);
+  pen.setTransform(scale, 0, 0, scale, 0, 0);
+  const css = getComputedStyle(chart);
+  const color = name => css.getPropertyValue("--" + name).trim();
+  pen.font = "11px " + color("mono");
+  pen.textBaseline = "middle";
+  const bottom = yStart + lanes.length * rowHeight - 9;
+  pen.strokeStyle = color("rule");
+  pen.fillStyle = color("muted");
+  const rough = span / Math.max(2, Math.floor(plotWidth / 90));
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, [1, 2, 5, 10].find(n => n * power >= rough) * power);
+  for (let t = Math.ceil(left / step) * step; t <= left + span; t += step) {
+    const x = xFor(t);
+    pen.beginPath();
+    pen.moveTo(x, 5);
+    pen.lineTo(x, bottom);
+    pen.stroke();
+    const label = axisLabel(t);
+    pen.fillText(label, Math.min(x - pen.measureText(label).width / 2, width - pen.measureText(label).width), bottom + 16);
+  }
+  marks = lanes.map(() => []);
+  lanes.forEach((kind, lane) => {
+    const y = yStart + lane * rowHeight;
+    pen.fillStyle = color("soft");
+    pen.fillRect(margin, y - 8, plotWidth, 16);
+    pen.fillStyle = color(kind);
+    pen.fillText(labels[kind], 3, y);
+  });
+  const laneColors = lanes.map(color);
+  for (const i of visible) {
+    const e = events[i];
+    const lane = lanes.indexOf(e.kind);
+    const start = e.offset_ms;
+    if (lane < 0 || start == null) continue;
+    const end = start + (e.call?.duration_ms || 0);
+    if (end < left || start > left + span) continue;
+    const a = Math.max(margin, Math.min(width - right - 3, xFor(start)));
+    const b = Math.min(width - right, Math.max(a + 3, xFor(end)));
+    const y = yStart + lane * rowHeight;
+    pen.fillStyle = laneColors[lane];
+    pen.fillRect(a, y - 5, b - a, 10);
+    marks[lane].push({a, b, i});
+  }
+  const at = events[cursor]?.offset_ms;
+  if (at != null && at >= left && at <= left + span) {
+    const x = xFor(at);
+    pen.strokeStyle = color("accent");
+    pen.beginPath();
+    pen.moveTo(x, 3);
+    pen.lineTo(x, bottom + 4);
+    pen.stroke();
+    pen.fillStyle = color("accent");
+    pen.fillRect(x - 2, 2, 5, 4);
+  }
+}
+
+chart.addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  drag = {x: event.clientX, left, moved: false};
+  chart.setPointerCapture(event.pointerId);
+});
+chart.addEventListener("pointermove", event => {
+  if (!drag) return;
+  const dx = event.clientX - drag.x;
+  if (Math.abs(dx) > 4) drag.moved = true;
+  if (drag.moved && span < domain) {
+    chart.classList.add("dragging");
+    setWindow(drag.left - dx * span / plotWidth, span);
+  }
+});
+chart.addEventListener("pointerup", event => {
+  if (drag && !drag.moved) {
+    const box = chart.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const lane = Math.round((event.clientY - box.top - yStart) / rowHeight);
+    let closest, distance = 10;
+    if (x >= margin - 3) for (const mark of marks[lane] || []) {
+      const d = Math.max(mark.a - x, x - mark.b, 0);
+      if (d < distance) { closest = mark.i; distance = d; }
+    }
+    if (closest != null) jump(closest);
+  }
+  drag = null;
+  chart.classList.remove("dragging");
+});
+chart.addEventListener("pointercancel", () => {
+  drag = null;
+  chart.classList.remove("dragging");
+});
+chart.addEventListener("keydown", event => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const next = visible.indexOf(cursor) + (event.key === "ArrowRight" ? 1 : -1);
+  if (next >= 0 && next < visible.length) {
+    event.preventDefault();
+    list.scrollTop = rows[visible[next]].offsetTop;
+    jumpTop = list.scrollTop;
+    setCursor(visible[next], true);
+  }
+});
+new ResizeObserver(requestDraw).observe(chart);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", requestDraw);
+setWindow(0, domain);
+applyFilters();
+</script>
+</body>
+</html>

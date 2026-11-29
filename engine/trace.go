@@ -1,0 +1,501 @@
+package engine
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Trace is the versioned timeline of one transcript. See docs/trace-json.md.
+type Trace struct {
+	Schema int          `json:"schema"`
+	Header TraceHeader  `json:"header"`
+	Events []TraceEvent `json:"events"`
+}
+
+type TraceHeader struct {
+	Tool           string         `json:"tool"`
+	SessionID      string         `json:"session_id,omitempty"`
+	Models         []string       `json:"models"`
+	Cwd            string         `json:"cwd,omitempty"`
+	Start          *time.Time     `json:"start"`
+	DurationMS     *int64         `json:"duration_ms"`
+	Turns          int            `json:"turns"`
+	ToolCalls      map[string]int `json:"tool_calls"`
+	FilesWritten   int            `json:"files_written"`
+	PossibleFiles  int            `json:"possible_files"`
+	Tokens         TraceTokens    `json:"tokens"`
+	MalformedLines int            `json:"malformed_lines"`
+	Redacted       bool           `json:"redacted"`
+}
+
+type TraceEvent struct {
+	ID         string       `json:"id"`
+	Kind       string       `json:"kind"`
+	Timestamp  *time.Time   `json:"timestamp"`
+	OffsetMS   *int64       `json:"offset_ms"`
+	Agent      string       `json:"agent"`
+	RecordType string       `json:"record_type"`
+	Summary    string       `json:"summary"`
+	Text       string       `json:"text,omitempty"`
+	Injected   bool         `json:"injected,omitempty"`
+	Model      string       `json:"model,omitempty"`
+	Thinking   string       `json:"thinking,omitempty"`
+	Tokens     *TraceTokens `json:"tokens,omitempty"`
+	Call       *TraceCall   `json:"call,omitempty"`
+	Write      *TraceWrite  `json:"write,omitempty"`
+}
+
+type TraceTokens struct {
+	Input      *int64 `json:"input,omitempty"`
+	Output     *int64 `json:"output,omitempty"`
+	Cached     *int64 `json:"cached,omitempty"`
+	CacheWrite *int64 `json:"cache_write,omitempty"`
+	Reasoning  *int64 `json:"reasoning,omitempty"`
+	Total      *int64 `json:"total,omitempty"`
+}
+
+type TraceCall struct {
+	ID         string     `json:"id,omitempty"`
+	Name       string     `json:"name"`
+	Input      string     `json:"input"`
+	Output     *string    `json:"output,omitempty"`
+	Error      *bool      `json:"error"`
+	ResultAt   *time.Time `json:"result_at,omitempty"`
+	DurationMS *int64     `json:"duration_ms,omitempty"`
+}
+
+type TraceWrite struct {
+	Path         string `json:"path,omitempty"`
+	FromPath     string `json:"from_path,omitempty"`
+	CallID       string `json:"call_id,omitempty"`
+	CallEvent    string `json:"call_event,omitempty"`
+	Tool         string `json:"tool"`
+	Certainty    string `json:"certainty"`
+	Operation    string `json:"operation,omitempty"`
+	Content      string `json:"content,omitempty"`
+	Diff         string `json:"diff,omitempty"`
+	LinesAdded   *int64 `json:"lines_added"`
+	LinesRemoved *int64 `json:"lines_removed"`
+}
+
+type traceEntry struct {
+	TraceEvent
+	order      int
+	anchor     time.Time
+	sourceCall *traceEntry
+	usageKey   string
+}
+
+type traceCompletion struct {
+	result     traceResult
+	writes     []TraceWrite
+	lineCounts func(*TraceWrite)
+}
+
+type traceResult struct {
+	event  traceEntry
+	id     string
+	output string
+	failed *bool
+}
+
+type traceBuilder struct {
+	Trace
+	entries          []*traceEntry
+	results          []traceResult
+	writes           map[*traceEntry][]TraceWrite
+	usage            map[string]*traceEntry
+	model            string
+	rootThread       string
+	agentByRecord    map[string]string
+	completions      map[string]traceCompletion
+	start, end, last time.Time
+	hasSessionStart  bool
+	responses        map[string]map[string]bool
+}
+
+func traceNumber(n int64) *int64 { return &n }
+func traceBool(b bool) *bool     { return &b }
+
+func traceTime(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return nil
+	}
+	t = t.UTC()
+	return &t
+}
+
+func (b *traceBuilder) observe(t *time.Time) {
+	if t == nil {
+		return
+	}
+	if b.start.IsZero() || t.Before(b.start) {
+		b.start = *t
+	}
+	if t.After(b.end) {
+		b.end = *t
+	}
+}
+
+func (b *traceBuilder) emit(event traceEntry) *traceEntry {
+	b.observe(event.Timestamp)
+	b.entries = append(b.entries, &event)
+	return &event
+}
+
+func (b *traceBuilder) tokenEvent(event traceEntry, key string, tokens TraceTokens) {
+	if tokens == (TraceTokens{}) {
+		return
+	}
+	event.Kind, event.Tokens = "usage", &tokens
+	if key != "" {
+		if earlier := b.usage[key]; earlier != nil {
+			earlier.Tokens = &tokens
+			return
+		}
+		b.usage[key] = b.emit(event)
+		return
+	}
+	b.emit(event)
+}
+
+func (t *TraceTokens) add(other TraceTokens) {
+	for _, pair := range []struct {
+		total **int64
+		next  *int64
+	}{
+		{&t.Input, other.Input}, {&t.Output, other.Output}, {&t.Cached, other.Cached},
+		{&t.CacheWrite, other.CacheWrite}, {&t.Reasoning, other.Reasoning}, {&t.Total, other.Total},
+	} {
+		if pair.next == nil {
+			continue
+		}
+		n := *pair.next
+		if *pair.total != nil {
+			n += **pair.total
+		}
+		*pair.total = &n
+	}
+}
+
+// ParseTrace detects the source by record shape and normalizes a single JSONL
+// stream. Invalid lines are counted, including lines before source detection.
+func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
+	b := traceBuilder{
+		Trace: Trace{Schema: 1, Header: TraceHeader{
+			Redacted: !noRedact, Models: []string{}, ToolCalls: make(map[string]int),
+		}, Events: []TraceEvent{}},
+		writes: make(map[*traceEntry][]TraceWrite), usage: make(map[string]*traceEntry),
+		agentByRecord: make(map[string]string), responses: make(map[string]map[string]bool), completions: make(map[string]traceCompletion),
+	}
+	reader := bufio.NewReader(r)
+	var pending []traceLine
+	for order := 1; ; order++ {
+		raw, err := reader.ReadBytes('\n')
+		if len(bytes.TrimSpace(raw)) != 0 {
+			var line traceLine
+			if json.Unmarshal(raw, &line) != nil || line.Type == "" {
+				b.Header.MalformedLines++
+			} else if b.Header.Tool != "" {
+				b.parseLine(line, order)
+			} else {
+				line.order = order
+				pending = append(pending, line)
+				b.Header.Tool = line.source()
+				if b.Header.Tool != "" {
+					for _, saved := range pending {
+						b.parseLine(saved, saved.order)
+					}
+					pending = nil
+				}
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return Trace{}, err
+		}
+	}
+	if b.Header.Tool == "" {
+		return Trace{}, fmt.Errorf("unrecognized transcript format (expected Claude Code or Codex JSONL)")
+	}
+	return b.finish(), nil
+}
+
+type traceLine struct {
+	order          int
+	Type           string          `json:"type"`
+	Timestamp      string          `json:"timestamp"`
+	Payload        json.RawMessage `json:"payload"`
+	Message        json.RawMessage `json:"message"`
+	Cwd            string          `json:"cwd"`
+	SessionID      string          `json:"sessionId"`
+	UUID           string          `json:"uuid"`
+	ParentUUID     string          `json:"parentUuid"`
+	Subtype        string          `json:"subtype"`
+	Sidechain      bool            `json:"isSidechain"`
+	Meta           bool            `json:"isMeta"`
+	CompactSummary bool            `json:"isCompactSummary"`
+	UserType       string          `json:"userType"`
+	AgentID        string          `json:"agentId"`
+	ThreadID       string          `json:"thread_id"`
+	Content        json.RawMessage `json:"content"`
+	ToolUseResult  json.RawMessage `json:"toolUseResult"`
+	Summary        string          `json:"summary"`
+	RequestID      string          `json:"requestId"`
+}
+
+func (l traceLine) source() string {
+	switch l.Type {
+	case "session_meta", "turn_context", "response_item", "event_msg", "token_usage_record", "compacted":
+		if len(l.Payload) > 0 {
+			return "codex"
+		}
+	case "user", "assistant":
+		var msg claudeMsg
+		if json.Unmarshal(l.Message, &msg) == nil && msg.Role == l.Type {
+			return "claude"
+		}
+	}
+	if l.SessionID != "" || l.Sidechain {
+		return "claude"
+	}
+	return ""
+}
+
+func (b *traceBuilder) parseLine(line traceLine, order int) {
+	t := traceTime(line.Timestamp)
+	b.observe(t)
+	if t != nil {
+		b.last = *t
+	}
+	event := traceEntry{
+		TraceEvent: TraceEvent{Timestamp: t, RecordType: line.Type, Agent: "main"},
+		order:      order, anchor: b.last,
+	}
+	if b.Header.Tool == "claude" {
+		b.claude(line, event)
+	} else {
+		b.codex(line, event)
+	}
+}
+
+func (b *traceBuilder) finish() Trace {
+	b.pairTools()
+	if !b.hasSessionStart {
+		var start *time.Time
+		if !b.start.IsZero() {
+			start = &b.start
+		}
+		b.emit(traceEntry{TraceEvent: TraceEvent{
+			Kind: "session_start", Timestamp: start, RecordType: "inferred", Agent: "main",
+		}, anchor: b.start})
+	}
+	entries := b.entries[:0]
+	for _, event := range b.entries {
+		if event.RecordType != "event_msg.token_count" || !b.responses[event.Agent][event.usageKey] {
+			entries = append(entries, event)
+		}
+	}
+	b.entries = entries
+	sort.SliceStable(b.entries, func(i, j int) bool {
+		a, c := b.entries[i], b.entries[j]
+		if !a.anchor.Equal(c.anchor) {
+			return a.anchor.Before(c.anchor)
+		}
+		return a.order < c.order
+	})
+	if !b.start.IsZero() {
+		b.Header.Start = &b.start
+		b.Header.DurationMS = traceNumber(b.end.Sub(b.start).Milliseconds())
+	}
+	files, possible, models := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for i, e := range b.entries {
+		e.ID = fmt.Sprintf("e%d", i+1)
+	}
+	for _, e := range b.entries {
+		if e.Timestamp != nil {
+			e.OffsetMS = traceNumber(e.Timestamp.Sub(b.start).Milliseconds())
+		}
+		if e.sourceCall != nil {
+			e.Write.CallEvent = e.sourceCall.ID
+		}
+		b.redactEvent(&e.TraceEvent)
+		if e.Model != "" && !models[e.Model] {
+			b.Header.Models = append(b.Header.Models, e.Model)
+			models[e.Model] = true
+		}
+		switch e.Kind {
+		case "input":
+			if !e.Injected && e.Agent == "main" {
+				b.Header.Turns++
+			}
+		case "tool":
+			b.Header.ToolCalls[e.Call.Name]++
+		case "write":
+			if e.Write.Path != "" {
+				if e.Write.Certainty == "recorded" {
+					files[e.Write.Path] = true
+				} else {
+					possible[e.Write.Path] = true
+				}
+			}
+		case "usage":
+			b.Header.Tokens.add(*e.Tokens)
+		}
+		e.Summary = traceSummary(e.TraceEvent)
+		b.Events = append(b.Events, e.TraceEvent)
+	}
+	b.Header.FilesWritten, b.Header.PossibleFiles = len(files), len(possible)
+	if b.Header.Redacted {
+		b.Header.Cwd, b.Header.SessionID = redact(b.Header.Cwd), redact(b.Header.SessionID)
+	}
+	return b.Trace
+}
+
+func (b *traceBuilder) pairTools() {
+	type callKey struct{ agent, id string }
+	calls := make(map[callKey]*traceEntry)
+	unique := make(map[string]*traceEntry)
+	for _, event := range b.entries {
+		if event.Call == nil || event.Call.ID == "" {
+			continue
+		}
+		id := event.Call.ID
+		calls[callKey{event.Agent, id}] = event
+		if _, exists := unique[id]; exists {
+			unique[id] = nil
+		} else {
+			unique[id] = event
+		}
+	}
+	resultEvents := make(map[*traceEntry]traceEntry)
+	pair := func(event *traceEntry, result traceResult) {
+		call := event.Call
+		call.Output, call.Error, call.ResultAt = &result.output, result.failed, result.event.Timestamp
+		if event.Timestamp != nil && call.ResultAt != nil && !call.ResultAt.Before(*event.Timestamp) {
+			call.DurationMS = traceNumber(call.ResultAt.Sub(*event.Timestamp).Milliseconds())
+		}
+		resultEvents[event] = result.event
+	}
+	for _, result := range b.results {
+		event := calls[callKey{result.event.Agent, result.id}]
+		if event == nil {
+			event = unique[result.id]
+		}
+		if event == nil || event.Call.Output != nil {
+			result.event.Kind, result.event.Text = "tool_result", result.output
+			if result.id != "" {
+				result.event.Text = "Call " + result.id + "\n" + result.output
+			}
+			b.emit(result.event)
+			continue
+		}
+		pair(event, result)
+	}
+	for _, event := range b.entries {
+		call := event.Call
+		if call == nil {
+			continue
+		}
+		writes := b.writes[event]
+		completion, complete := b.completions[call.ID]
+		if complete && completion.result.event.RecordType != "" {
+			if call.Output == nil {
+				pair(event, completion.result)
+			}
+			if completion.result.failed != nil {
+				call.Error = completion.result.failed
+			}
+			if len(completion.writes) != 0 {
+				writes = completion.writes
+			}
+		}
+		when := event
+		if result, ok := resultEvents[event]; ok && result.Timestamp != nil {
+			when = &result
+		}
+		if complete && completion.result.event.Timestamp != nil {
+			when = &completion.result.event
+		}
+		for _, write := range writes {
+			if write.Certainty == "recorded" && call.Error != nil && *call.Error {
+				continue
+			}
+			if completion.lineCounts != nil {
+				completion.lineCounts(&write)
+			}
+			write.CallID, write.Tool = call.ID, call.Name
+			b.emit(traceEntry{TraceEvent: TraceEvent{
+				Kind: "write", Timestamp: when.Timestamp, Agent: event.Agent,
+				RecordType: event.RecordType, Write: &write,
+			}, order: when.order, anchor: when.anchor, sourceCall: event})
+		}
+	}
+}
+
+// LatestTracePath selects the newest modified session in the selected source
+// directories. Claude's nested, standalone subagent transcripts are skipped.
+func LatestTracePath(tool string) (string, error) {
+	if tool != "" && tool != "claude" && tool != "codex" {
+		return "", fmt.Errorf("unknown trace tool %q (expected claude or codex)", tool)
+	}
+	var newest string
+	var modified time.Time
+	for _, source := range []string{"claude", "codex"} {
+		if tool != "" && source != tool {
+			continue
+		}
+		root, err := toolRoot(source)
+		if err != nil {
+			return "", err
+		}
+		err = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
+			if path == root && os.IsNotExist(walkErr) {
+				return nil
+			}
+			if walkErr != nil {
+				return walkErr
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			depth := strings.Count(rel, string(filepath.Separator))
+			if d.IsDir() {
+				if source == "claude" && depth >= 1 {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() || !strings.HasSuffix(path, ".jsonl") || (source == "claude" && depth != 1) {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if info.Size() != 0 && (newest == "" || info.ModTime().After(modified)) {
+				newest, modified = path, info.ModTime()
+			}
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+	}
+	if newest == "" {
+		return "", fmt.Errorf("no local trace sessions found")
+	}
+	return newest, nil
+}
