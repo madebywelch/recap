@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
-const {resolve} = require("node:path");
+const {execFileSync, spawn} = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const {join, resolve} = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
@@ -391,13 +394,263 @@ async function testFiles(browser, url) {
   await page.close();
 }
 
+
+// Notes on the real served page: write, reload, edit, delete, and survive a note added from the command line.
+const demo = resolve(__dirname, "../testdata/trace-demo.jsonl");
+const clockFlags = ["--tz", "America/New_York", "--clock", "12"];
+
+function watch(page) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  return errors;
+}
+
+async function serve(recap, notesFile) {
+  const server = spawn(recap, ["trace", demo, "--serve", "--notes", notesFile, ...clockFlags], {stdio: ["ignore", "pipe", "inherit"]});
+  const url = await new Promise((done, fail) => {
+    let out = "";
+    server.stdout.on("data", chunk => {
+      out += chunk;
+      if (out.includes("\n")) done(out.split("\n")[0].trim());
+    });
+    server.on("exit", code => fail(new Error("recap trace --serve exited with " + code)));
+  });
+  return {server, url};
+}
+
+const savedNotes = file => JSON.parse(fs.readFileSync(file, "utf8")).notes;
+const editorClosed = page => page.waitForFunction(() => !document.querySelector(".note-editor"));
+
+async function testServedNotes(browser, recap) {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const {server, url} = await serve(recap, notesFile);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  try {
+    await page.goto(url);
+    const {events, header, notes_api: api} = JSON.parse(await page.locator("#trace-data").textContent());
+    assert.equal(api.revision, 0);
+    assert.equal(await page.locator(".note-card").count(), 0);
+    assert.equal(await page.locator("#count").textContent(), events.length + " of " + events.length + " events");
+    assert.equal(await page.locator("#chart").evaluate(chart => chart.clientHeight), 114, "no notes, no Notes lane");
+
+    // An event note through the row's Add note control. The text is the person's own, markup included.
+    const failing = events.findIndex(e => e.call?.error && e.call.input.includes("go test ./..."));
+    const hostile = "Fails before HTTP </script><img src=x onerror=\"window.pwned=1\">\nsecond line kept";
+    await page.locator(`#events [data-index="${failing}"]`).hover();
+    await page.locator("#events .note-add").click();
+    await page.locator(".note-editor textarea").fill(hostile);
+    await page.locator(".note-editor input").fill("first-run  #failure");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    assert.match(await page.locator("#note-toast").textContent(), /^Saved/);
+
+    // A moment note at the cursor's time, through "Note this moment". Clicking the axis sets the cursor.
+    const chart = page.locator("#chart");
+    const box = await chart.boundingBox();
+    const x = ms => box.x + 76 + ms / header.duration_ms * (box.width - 88);
+    await page.mouse.click(x(113000), box.y + 122);
+    assert.equal(await page.locator("#chart-cursor").textContent(), "at 1:53.0");
+    await page.locator(".note-moment").click();
+    await page.locator(".note-editor textarea").fill("The brief changes here");
+    await page.locator(".note-save").click();
+    await editorClosed(page);
+
+    // A period note: select on the timeline, then N.
+    await page.mouse.move(x(26000), box.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(x(185000), box.y + 30, {steps: 8});
+    await page.mouse.up();
+    const [start, end] = /range=(\d+)-(\d+)/.exec(await page.evaluate(() => location.hash)).slice(1).map(Number);
+    assert.equal(await page.locator("#note-period").isVisible(), true);
+    await page.keyboard.press("n");
+    assert.match(await page.locator(".note-editor-title").textContent(), /^New note on 0:26 to 3:05/);
+    await page.keyboard.type("The fix lands in this stretch");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+
+    let saved = savedNotes(notesFile);
+    assert.equal(saved.length, 3);
+    const [eventNote, momentNote, periodNote] = saved;
+    assert.deepEqual(eventNote.anchor, {kind: "event", offset_ms: events[failing].offset_ms, source: events[failing].source, event_kind: "tool"});
+    assert.equal(eventNote.text, hostile);
+    assert.deepEqual(eventNote.tags, ["first-run", "failure"]);
+    assert.deepEqual(momentNote.anchor, {kind: "moment", offset_ms: 113000});
+    assert.deepEqual(periodNote.anchor, {kind: "period", offset_ms: start, end_ms: end});
+
+    // After a reload all three show in the table, the Notes lane and the list.
+    await page.goto(url);
+    const block = page.locator(`#events [data-index="${failing}"]`).locator("xpath=../following-sibling::*[1]");
+    assert.equal(await block.getAttribute("class"), "note-block");
+    assert.equal(await block.locator(".note-text").textContent(), hostile);
+    assert.equal(await page.locator("#events img").count(), 0);
+    assert.equal(await page.evaluate(() => window.pwned), undefined);
+    assert.equal(await page.locator("#events .note-row").count(), 2);
+    assert.match(await page.locator("#events .note-row").nth(0).textContent(), /^0:26\.0.*NoteCovers0:26 to 3:05/);
+    assert.match(await page.locator("#count").textContent(), / · 3 notes$/);
+    assert.equal(await chart.evaluate(chart => chart.clientHeight), 131);
+    assert.deepEqual(await page.evaluate(() => noteHits.map(hit => Boolean(hit.period))).then(hits => hits.sort()), [false, false, true]);
+    await page.locator("#notes-tab").click();
+    assert.equal(await page.locator("#notes-tab-count").textContent(), "3");
+    assert.deepEqual(await page.locator("#notes-view .note-item-head .mono").allTextContents(), ["0:20.4", "0:26 to 3:05", "1:53.0"]);
+
+    // Hovering a mark in the lane names the note; clicking it jumps there.
+    Object.assign(box, await chart.boundingBox());
+    const lane = box.y + 12 + 5 * 17;
+    await page.mouse.move(x(113000), lane);
+    assert.match(await page.locator(".note-tip").textContent(), /^The brief changes here\n1:53\.0 · /);
+    await page.mouse.click(x(113000), lane);
+    const momentCard = page.locator(`.note-card[data-note="${momentNote.id}"]`);
+    assert.equal(await momentCard.evaluate(card => card === document.activeElement && card.classList.contains("note-flash")), true);
+
+    // Edit one, delete another.
+    await momentCard.getByRole("button", {name: "Edit"}).click();
+    await page.locator(".note-editor textarea").fill("The brief changes here: keep insertion order");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    const periodCard = page.locator(`.note-card[data-note="${periodNote.id}"]`);
+    await periodCard.getByRole("button", {name: "Delete"}).click();
+    await periodCard.getByRole("button", {name: "Delete"}).click();
+    await page.waitForFunction(id => !document.querySelector(`.note-card[data-note="${id}"]`), periodNote.id);
+    saved = savedNotes(notesFile);
+    assert.deepEqual(saved.map(note => note.id), [eventNote.id, momentNote.id]);
+    assert.equal(saved[1].text, "The brief changes here: keep insertion order");
+
+    // A note added from the command line while the page is open survives a save from the page.
+    const cli = execFileSync(recap, ["note", "add", demo, "--notes", notesFile, "--at", "0:30", "--author", "Automated check", "From the command line"]).toString().trim();
+    const output = events.findIndex(e => e.kind === "output" && e.offset_ms > 300000);
+    await page.locator(`#events [data-index="${output}"]`).focus();
+    await page.keyboard.press("n");
+    await page.keyboard.type("Saved after the command line note");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    saved = savedNotes(notesFile);
+    assert.equal(saved.length, 4);
+    assert.ok(saved.some(note => note.id === cli) && saved.some(note => note.text === "Saved after the command line note"));
+    assert.equal(await page.locator(`.note-card[data-note="${cli}"] .note-author`).textContent(), "Automated check");
+    await page.locator("#notes-tab").click();
+    await page.locator("#notes-view select[aria-label='Author']").selectOption("Automated check");
+    assert.deepEqual(await page.locator("#notes-view li:not([hidden]) .note-item-text").allTextContents(), ["From the command line"]);
+    await page.locator("#notes-view select[aria-label='Author']").selectOption("");
+
+    // Keyboard: Esc on typed text asks first, then discards; an empty editor closes at once.
+    const quiet = events.findIndex(e => e.kind === "thinking");
+    await page.locator(`#events [data-index="${quiet}"]`).focus();
+    await page.keyboard.press("n");
+    await page.keyboard.type("Not yet");
+    await page.keyboard.press("Escape");
+    assert.match(await page.locator(".note-editor-message").textContent(), /^Discard what you wrote\?/);
+    assert.equal(await page.locator(".note-editor textarea").inputValue(), "Not yet");
+    await page.keyboard.press("Escape");
+    await editorClosed(page);
+    assert.equal(await page.locator(`#events [data-index="${quiet}"]`).evaluate(row => row === document.activeElement), true);
+    await page.keyboard.press("n");
+    await page.keyboard.press("Escape");
+    await editorClosed(page);
+    assert.equal(savedNotes(notesFile).length, 4);
+    // The page saved on a stale revision, was refused once, took the new list and saved again.
+    const conflict = "Failed to load resource: the server responded with a status of 409 (Conflict)";
+    assert.equal(errors.filter(error => error === conflict).length, 1);
+    errors.splice(errors.indexOf(conflict), 1);
+    await testNoteFilters(page, events, header);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+    server.kill();
+  }
+}
+
+// Notes hide and show with the chosen file, the period, the kinds filter and search.
+async function testNoteFilters(page, events, header) {
+  await page.goto(page.url().split("#")[0]);
+  const shown = () => page.locator("#events .note-card:visible").evaluateAll(cards => cards.map(card => card.querySelector(".note-text").textContent));
+  const all = await shown();
+  assert.equal(all.length, 4);
+  await page.locator("#kind-filter").selectOption("note");
+  assert.deepEqual(await shown(), all);
+  const rows = await page.locator("#events .event:not([hidden]) .row-button").count();
+  assert.equal(rows, 2, "Notes shows only the events that carry notes");
+  await page.locator("#kind-filter").selectOption("tool");
+  assert.deepEqual(await shown(), [all.find(text => text.startsWith("Fails before"))]);
+  await page.locator("#kind-filter").selectOption("");
+  await page.locator("#search").fill("insertion order");
+  await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
+  assert.deepEqual(await shown(), ["The brief changes here: keep insertion order"]);
+  await page.locator("#search").fill("first-run");
+  await page.waitForFunction(() => /^1 of .* · 1 note$/.test(document.querySelector("#count").textContent) &&
+    document.querySelector("#events .note-block:not([hidden]) .note-text")?.textContent.startsWith("Fails before"));
+  assert.deepEqual(await shown(), [all.find(text => text.startsWith("Fails before"))]);
+  await page.locator("#search").fill("");
+  await page.waitForFunction(() => / · 4 notes$/.test(document.querySelector("#count").textContent));
+  await page.locator("#files .file-pick").first().click();
+  assert.deepEqual(await shown(), []);
+  await page.locator("#file-chip-clear").click();
+  await page.goto(page.url().split("#")[0] + "#range=100000-200000");
+  assert.deepEqual(await shown(), ["The brief changes here: keep insertion order"]);
+  // Jumping from the list clears what hides the note.
+  await page.locator("#notes-tab").click();
+  await page.locator("#notes-view .note-item", {hasText: "From the command line"}).click();
+  assert.equal(await page.evaluate(() => location.hash), "");
+  assert.equal(await page.locator(".note-card", {hasText: "From the command line"}).isVisible(), true);
+}
+
+// A static file keeps notes in this browser, and its download imports into the notes file.
+async function testStaticNotes(browser, recap) {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-static-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  execFileSync(recap, ["trace", demo, "--notes", notesFile, ...clockFlags, "--out", html]);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  await page.goto(pathToFileURL(html).href);
+  const {events} = JSON.parse(await page.locator("#trace-data").textContent());
+  await page.locator("#notes-tab").click();
+  assert.match(await page.locator(".notes-local").textContent(), /^Notes here live in this browser only\. Run recap trace <session> --serve to save them to the notes file\.$/);
+  const read = events.findIndex(e => e.call?.name === "Read");
+  await page.locator(`#events [data-index="${read}"]`).focus();
+  await page.keyboard.press("n");
+  assert.equal(await page.locator(".note-editor-message").textContent(), "Saved in this browser only.");
+  await page.keyboard.type("Reads the test first\nthen the code");
+  await page.keyboard.press("Control+Enter");
+  await editorClosed(page);
+  await page.goto(pathToFileURL(html).href + "#range=60000-90000");
+  await page.locator("#note-period").click();
+  await page.keyboard.type("A quiet stretch");
+  await page.keyboard.press("Control+Enter");
+  await editorClosed(page);
+  await page.goto(pathToFileURL(html).href);
+  assert.deepEqual(await page.locator("#events .note-text").allTextContents(), ["Reads the test first\nthen the code", "A quiet stretch"]);
+  assert.equal(await page.locator("#events .note-author").first().textContent(), "This browser");
+  await page.locator("#notes-tab").click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#notes-download").click()]);
+  const file = join(dir, "download.json");
+  await download.saveAs(file);
+  const imported = execFileSync(recap, ["note", "import", demo, file, "--notes", notesFile]).toString();
+  assert.equal(imported, "Imported 2 notes. Skipped 0 already saved.\n");
+  const trace = JSON.parse(execFileSync(recap, ["trace", demo, "--notes", notesFile, "--format", "json"]));
+  assert.deepEqual(trace.notes.map(note => [note.anchor.kind, note.event_id ?? null, note.text]), [
+    ["event", events[read].id, "Reads the test first\nthen the code"], ["period", null, "A quiet stretch"]]);
+  assert.ok(trace.notes.every(note => note.author.trim() && !note.orphaned));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const started = Date.now();
-  const [url, longURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
+  const [url, longURL] = process.argv.slice(2, 4).map(file => pathToFileURL(resolve(file)).href);
+  const recap = process.argv[4] && resolve(process.argv[4]);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
+    if (recap) {
+      await testServedNotes(browser, recap);
+      await testStaticNotes(browser, recap);
+    }
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {
     await browser.close();

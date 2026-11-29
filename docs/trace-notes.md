@@ -11,11 +11,12 @@ recap note add session.jsonl --range 113s-2:05 "Investigate this interval"
 recap note list session.jsonl --format json
 recap note edit session.jsonl NOTE_ID --author "Automated check" "Updated text"
 recap note rm session.jsonl NOTE_ID
+recap note import session.jsonl downloaded-notes.json
 ```
 
 Replace the transcript path with `--latest [--tool claude|codex]` to use a local session. For event notes, take the event ID from a current JSON trace of that session. Put `--` before positional text that starts with a hyphen. Times are measured from the start of the trace. Use integer milliseconds, seconds with an `s` suffix, or `minutes:seconds` with two digits for seconds. Seconds can have up to three decimal places. A period must end after it starts.
 
-`add` requires text and one anchor. `edit` accepts new text, a new anchor, `--author`, and repeated `--tag` flags to replace the tag list. Use `--clear-tags` to empty the list. The default author is the OS user's display name or username, with `unknown` as a fallback. `list` defaults to text. JSON lists include the revision and use the same shape as the served API responses below. Successful mutations print the note ID. Exit codes are 0 for success, 1 for transcript or storage errors, 2 for invalid commands or notes, 3 for unknown note IDs, and 4 for stale revisions or a busy notes file.
+`add` requires text and one anchor. `edit` accepts new text, a new anchor, `--author`, and repeated `--tag` flags to replace the tag list. Use `--clear-tags` to empty the list. The default author is the OS user's display name or username, with `unknown` as a fallback. `import` merges a file in the notes file format, such as the **Download notes** file from a static trace page, into the session's notes file. The file's `tool` must match the session. Its `session_id` must match too, or be empty, which a page writes for a transcript without a session ID. Recap checks every note the way it checks the notes file. Notes whose `id` is already saved are skipped, so importing the same file twice is safe. A note with an empty `author`, as written in a browser, gets the default author. `import` prints how many notes it added and skipped, and an import that adds nothing leaves the file and its revision alone. `list` defaults to text. JSON lists include the revision and use the same shape as the served API responses below. Successful mutations print the note ID. Exit codes are 0 for success, 1 for transcript or storage errors, 2 for invalid commands or notes, 3 for unknown note IDs, and 4 for stale revisions or a busy notes file.
 
 ## Location and file format
 
@@ -46,6 +47,18 @@ The event's source reference stores its physical JSONL line (one-based), the par
 Recap first matches line, part, fingerprint, and event kind. If the record moved, recap accepts a unique match for the same part, fingerprint, and kind elsewhere. Native IDs are retained as evidence when inspecting anchors. If the source changed, went away, or cannot be identified uniquely after moving, the saved note stays in the file and exports with `orphaned: true` at its original offset. An untimed orphan has a null offset and appears at the end of the terminal timeline.
 
 Each resolved note has a top-level `offset_ms` that gives its display time. A resolved event note also has the current export's `event_id`. The file stores the original anchor even when the event's export ID or offset changes.
+
+## Notes on the trace page
+
+The HTML page shows every note in three places. An event's notes sit under its row. Moment and period notes are their own rows at their time, with the kind **Note**, and a period note says how long it covers and can select that period again. The timeline gains a **Notes** lane with a diamond for an event or moment note and a bar for a period. Hover a mark to read its first line, or click it to jump to the note. The **Notes** tab beside **Files** lists every note with a text filter and filters for tag and author. Clicking a note scrolls to it, clearing only the filters that hide it, and highlights it briefly. An orphaned note stays at its recorded time with a line saying its event was not found.
+
+Notes follow the page's filters. The kinds filter has **Notes**, which shows the moment and period notes and the events that carry notes. Search matches note text, tags and authors. With a file chosen or a period selected, notes outside it hide like other rows.
+
+To write a note, hover an event and choose **Add note**, use **Note this moment** beside the timeline cursor time, or select a period and choose **Note this period**. N writes a note on the focused event, or else on the selected period, or else at the cursor time when the timeline has focus. The editor opens in place. Tags are optional words separated by spaces. Ctrl or Cmd plus Enter saves. Esc cancels, and asks first if you typed something. Note text is plain text and keeps its line breaks.
+
+A served page saves through `notes_api`. If someone else saved first, for example with `recap note add`, the page reloads the list, keeps what you typed, and saves again. If saving fails, the editor stays open with your text and says why.
+
+A static page still shows the notes that were in the notes file when it was written, and lets you write new ones. New notes are kept in this browser's storage for that session and the page says so. Notes from the file are read only there. **Download notes** in the Notes tab saves a file in the notes file format. Run `recap note import` with it, or serve the page with `recap trace session.jsonl --serve` to save to the notes file directly. The page sends nothing anywhere except to the `notes_api` address of a served page.
 
 ## Serving a trace
 

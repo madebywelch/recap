@@ -78,7 +78,11 @@ recap note rm session.jsonl NOTE_ID
 recap trace session.jsonl --serve
 ```
 
-`--serve` prints a private loopback URL for the trace and its notes API. Notes show in terminal and JSON traces. [Storage, command options, and the served API](docs/trace-notes.md)
+`--serve` prints a private loopback URL for the trace page, which can then save notes. Hover an event and choose **Add note**, choose **Note this moment** beside the timeline cursor, or select a period and choose **Note this period**. N does the same from the keyboard, and Ctrl or Cmd plus Enter saves. Notes sit under their event or as rows at their time, in a **Notes** lane on the timeline, and in a **Notes** tab beside **Files** that you can filter by text, tag, and author. Search, the kinds filter, a chosen file, and a selected period hide notes like other rows.
+
+![The demo session with a period note selected on the timeline, its Notes lane, and the Notes tab open](docs/images/trace-notes.png)
+
+A page written to a file can show and add notes too, but new notes stay in that browser. Use **Download notes** and `recap note import session.jsonl FILE` to add them to the notes file. Notes also show in terminal and JSON traces. [Storage, command options, the page, and the served API](docs/trace-notes.md)
 
 ## What the transcript can show
 

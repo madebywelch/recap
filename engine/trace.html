@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
 <meta name="color-scheme" content="light dark">
 <title>Session trace · recap</title>
 <style>
@@ -303,6 +303,151 @@ summary { cursor: pointer; }
   }
   .row-button time, .kind, .summary.mono { font-size: 11px; }
 }
+/* Notes: a person's own words on an event, a moment or a period. Their colour is not a lane colour. */
+:root { --note: #ad3170; --note-soft: #fbf0f5; --note-rule: #ecc9da; }
+@media (prefers-color-scheme: dark) {
+  :root { --note: #f29cc4; --note-soft: #33273a; --note-rule: #5c4058; }
+}
+.kind.note { color: var(--note); }
+#chart.with-notes { height: 131px; }
+.note-tip {
+  position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, 0); max-width: 320px;
+  padding: 4px 7px; border-radius: 5px; background: var(--ink); color: var(--paper);
+  font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 2px 6px #0003;
+}
+.note-tip[hidden] { display: none; }
+.note-moment {
+  min-height: 20px; padding: 0 6px; border-color: var(--rule); color: var(--muted); font-size: 11px; align-self: center;
+}
+.note-moment:hover:not(:disabled), #note-period:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); }
+#chart-cursor:empty + .note-moment { display: none; }
+#note-period { min-height: 26px; padding: 4px 8px; font-size: 12px; color: var(--note); white-space: nowrap; }
+#clear-range[hidden] + #note-period { display: none; }
+.note-add {
+  position: absolute; z-index: 1; right: 40px; display: none;
+  min-height: 24px; padding: 2px 8px; font-size: 11px; color: var(--muted); background: var(--sheet); border-color: var(--rule);
+}
+.note-add.shown { display: block; }
+.note-add:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); background: var(--sheet); }
+.note-add:focus-visible { outline-offset: 1px; }
+.note-block, .note-row {
+  display: grid; grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
+  gap: 6px 12px; padding: 0 14px; border-bottom: 1px solid var(--rule);
+}
+.note-block { padding-bottom: 9px; }
+.note-block[hidden], .note-row[hidden] { display: none; }
+.event:has(+ .note-block:not([hidden])) { border-bottom-color: transparent; }
+.event.open:has(+ .note-block:not([hidden])) { border-bottom-color: var(--rule); }
+.event.open + .note-block { padding-top: 9px; }
+.note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 3 / 5; }
+.note-row { align-items: start; padding-block: 8px; }
+.note-row > .row-times, .note-row > .kind { margin-top: 8px; }
+#events .note-block, #events .note-row { scroll-margin-top: var(--pinned-height, 290px); }
+.note-card {
+  background: var(--note-soft); border-left: 2px solid var(--note); border-radius: 0 6px 6px 0;
+  padding: 7px 10px 6px 11px; min-width: 0;
+}
+.note-card:focus { outline: none; }
+.note-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+.note-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 3px; color: var(--muted); font-size: 11px; }
+.note-scope .mono { font-size: 11px; color: var(--note); }
+.note-orphan { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px; color: var(--muted); font-size: 11px; }
+.note-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.note-author { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.note-tag {
+  border: 1px solid var(--note-rule); border-radius: 3px; padding: 0 5px; line-height: 15px;
+  color: var(--note); overflow-wrap: anywhere;
+}
+.note-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.note-actions button, .note-scope button {
+  min-height: 22px; padding: 1px 6px; border: 0; background: transparent; color: var(--accent); font-size: 11px;
+}
+.note-actions button:hover:not(:disabled), .note-scope button:hover:not(:disabled) { background: var(--sheet); }
+.note-actions .note-danger { color: var(--remove-ink); }
+.note-readonly { margin-left: auto; }
+.note-flash { animation: note-flash 1.8s ease-out; }
+@keyframes note-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--note-rule); } 100% { box-shadow: 0 0 0 3px transparent; } }
+.note-editor {
+  display: grid; gap: 6px; min-width: 0; padding: 8px 10px;
+  background: var(--sheet); border: 1px solid var(--note); border-radius: 6px;
+}
+.note-editor-title { color: var(--muted); font-size: 11px; }
+.note-editor textarea {
+  display: block; width: 100%; min-height: 66px; max-height: 40vh; resize: vertical;
+  border: 1px solid var(--strong-rule); border-radius: 5px; background: var(--sheet); color: var(--ink);
+  padding: 6px 8px; font: inherit; font-size: 13px; line-height: 1.5;
+}
+.note-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.note-editor-bar input { flex: 1 1 140px; min-width: 0; min-height: 29px; padding: 4px 8px; font-size: 12px; }
+.note-editor-bar button { min-height: 29px; padding: 4px 10px; font-size: 12px; }
+.note-hint { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.note-editor .note-save { background: var(--accent); border-color: var(--accent); color: var(--sheet); font-weight: 600; }
+.note-editor .note-save:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.note-editor-message { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 12px; }
+.note-editor-message:empty { display: none; }
+.note-editor-message.error { color: var(--remove-ink); }
+.note-editor-message button { min-height: 24px; padding: 1px 8px; font-size: 12px; }
+.side-tabs { display: flex; align-items: center; gap: 2px; margin-left: -8px; }
+.side-tabs button {
+  min-height: 30px; padding: 3px 8px; border: 0; border-radius: 5px; background: transparent;
+  color: var(--muted); font-size: 15px; font-weight: 650; letter-spacing: -.02em;
+}
+.side-tabs button[aria-selected="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--accent); border-radius: 5px 5px 0 0; }
+.side-tabs .tab-count { margin-left: 5px; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.side-tabs .tab-count:empty { display: none; }
+.files-panel.show-notes > #files, .files-panel.show-notes > .files-tools, .files-panel.show-notes #files-count { display: none; }
+.files-panel:not(.show-notes) #notes-view, .files-panel:not(.show-notes) #notes-download { display: none; }
+#notes-download { min-height: 26px; margin-left: auto; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
+#notes-view { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+.notes-local {
+  flex: none; margin: 0 12px 8px; padding: 6px 9px; border-radius: 5px; background: var(--soft);
+  color: var(--muted); font-size: 12px; line-height: 1.45;
+}
+.notes-local code { font-family: var(--mono); font-size: 11px; color: var(--ink); overflow-wrap: anywhere; }
+.notes-tools { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.notes-tools input { flex: 1 1 100%; min-width: 0; }
+.notes-tools select { flex: 1 1 0; min-width: 0; }
+.notes-tools input, .notes-tools select { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+.notes-tools [hidden] { display: none; }
+.note-list {
+  list-style: none; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; min-height: 0;
+  border-top: 1px solid var(--rule); border-radius: 0 0 9px 9px;
+}
+.note-list li[hidden] { display: none; }
+.note-item {
+  display: grid; gap: 3px; width: 100%; min-height: 0; padding: 7px 12px 8px; border: 0; border-radius: 0;
+  border-bottom: 1px solid var(--rule); background: transparent; text-align: left;
+}
+.note-item:focus-visible { outline-offset: -2px; }
+.note-item-head { display: flex; align-items: baseline; gap: 7px; min-width: 0; font-size: 11px; color: var(--muted); }
+.note-item-head .mono { color: var(--note); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note-item-head span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-item-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+  font-size: 12px; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere;
+}
+.note-item-meta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#notes-view .empty { font-size: 12px; line-height: 1.45; }
+.note-toast {
+  position: fixed; z-index: 4; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px;
+  max-width: min(420px, calc(100vw - 32px)); padding: 7px 8px 7px 12px; border-radius: 7px;
+  border: 1px solid var(--strong-rule); background: var(--sheet); box-shadow: 0 4px 12px #0003; font-size: 12px;
+}
+.note-toast[hidden] { display: none; }
+.note-toast.error { border-color: var(--remove-ink); color: var(--remove-ink); }
+.note-toast button { min-height: 22px; padding: 0 6px; border: 0; background: transparent; color: inherit; font-size: 14px; line-height: 1; }
+@media (max-width: 780px) {
+  .note-block, .note-row { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 6px 7px; padding-inline: 9px; }
+  .note-add { right: 26px; }
+}
+@media (max-width: 420px) {
+  .note-block, .note-row { grid-template-columns: 104px 84px minmax(0, 1fr) 8px; gap: 6px; }
+  .note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 1 / -1; }
+  .note-add { right: 23px; }
+  .note-hint { display: none; }
+}
 </style>
 </head>
 <body>
@@ -411,7 +556,7 @@ summary { cursor: pointer; }
 <script id="trace-data" type="application/json"><!-- TRACE_DATA --></script>
 <script>
 "use strict";
-const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels} = JSON.parse(document.getElementById("trace-data").textContent);
+const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels, notes: pageNotes = [], notes_api: notesAPI} = JSON.parse(document.getElementById("trace-data").textContent);
 const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
@@ -612,7 +757,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   matching = [];
   visible = [];
   events.forEach((e, i) => {
-    let show = !kind || kind === e.kind;
+    let show = !kind || kind === e.kind || (kind === "note" && noteEvents.has(i));
     if (show && query) {
       if (!searchText.has(i)) {
         const {call, write, tokens, ...fields} = e;
@@ -620,6 +765,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
         const label = eventLabels[e.id];
         if (label) values.push(label.summary, label.paths.join("\n"));
         for (const nested of [call, write, tokens]) if (nested) values.push(...Object.values(nested));
+        values.push(...noteSearchValues(i));
         searchText.set(i, values.join("\n").toLowerCase());
       }
       show = searchText.get(i).includes(query);
@@ -632,6 +778,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   empty.hidden = visible.length > 0;
   expandDiffs.disabled = collapseDiffs.disabled = !visible.some(i => hasDiff(events[i]));
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
+  updateNoteRows(query, kind);
   setCursor(visible.includes(preferred) ? preferred : visible[0] ?? -1, false);
   if (resetScroll && pinned.getBoundingClientRect().top <= 0) scrollToEvent(visible[0]);
   updateFiles();
@@ -1168,7 +1315,7 @@ const cursorLine = byID("cursor-line");
 const domain = Math.max(header.duration_ms ?? 0, 1);
 const minSpan = Math.min(domain, 250);
 const margin = 76, right = 12, yStart = 12, rowHeight = 17;
-const chartBottom = yStart + (lanes.length - 1) * rowHeight + 12;
+let chartBottom = yStart + (lanes.length - 1) * rowHeight + 12;
 cursorLine.style.height = chartBottom + "px";
 let left = 0, span = domain, width = 0, plotWidth = 1;
 let marks = lanes.map(() => []);
@@ -1368,6 +1515,7 @@ function drawChart() {
     pen.fillStyle = color(kind);
     pen.fillText(labels[kind], 3, y);
   });
+  if (noteLaneShown) drawNoteLane(color);
   const bounds = drag?.preview ?? range;
   const pixel = x => Math.round(x * scale) / scale;
   if (bounds && bounds[1] >= left && bounds[0] <= left + span) {
@@ -1395,6 +1543,7 @@ function drawChart() {
     marks[lane].push({a, b, i});
   }
   pen.globalAlpha = 1;
+  if (noteLaneShown) drawNoteMarks(color);
   if (bounds) {
     pen.fillStyle = color("accent");
     for (const edge of bounds) {
@@ -1621,6 +1770,915 @@ document.addEventListener("keydown", event => {
     clearRange();
   }
 });
+
+// Notes: words a person or a check writes on an event, a moment or a period. They sit on top of
+// the session and never change it (docs/trace-notes.md). A served page saves through notes_api,
+// the only address the page ever sends to. A static page keeps new notes in this browser.
+const noteLocal = !notesAPI;
+const noteStoreKey = "recap-notes:" + header.tool + ":" + (header.session_id || header.cwd + "@" + header.start);
+const noteEvents = new Map(), noteBlocks = new Map(), noteNodes = new Map();
+const noteMac = /Mac|iPhone|iPad/.test(navigator.platform);
+const notesPanel = byID("files-panel");
+let noteRevision = notesAPI?.revision ?? 0;
+let notes = [], noteRows = [], noteHits = [], noteEditor = null, noteAddRow = -1, noteHover, noteToastTimer;
+let noteSources, noteLaneShown = false, noteBusy = false;
+
+const noteTime = ms => ms == null ? "Untimed" : elapsed(ms);
+const noteEnd = note => note.anchor.kind === "period" ? note.anchor.end_ms : note.offset_ms;
+const noteEventIndex = note => note.event_id && !note.orphaned ? eventIndex.get(note.event_id) : undefined;
+const notePlace = note => note.anchor.kind === "period" ?
+  elapsed(note.anchor.offset_ms, 0) + " to " + elapsed(note.anchor.end_ms, 0) : noteTime(note.offset_ms);
+const noteFirstLine = text => {
+  const line = text.trim().split("\n")[0];
+  return line.length > 90 ? line.slice(0, 89) + "…" : line;
+};
+
+function noteInRange(note, bounds) {
+  if (!bounds) return true;
+  if (note.offset_ms == null) return false;
+  return note.offset_ms <= bounds[1] && noteEnd(note) >= bounds[0];
+}
+
+function noteMatches(note, query) {
+  if (!query) return true;
+  return [note.text, note.author || "This browser", ...(note.tags ?? [])].join("\n").toLowerCase().includes(query);
+}
+
+function noteSearchValues(i) {
+  return (noteEvents.get(i) ?? []).flatMap(note => [note.text, note.author || "This browser", ...(note.tags ?? [])]);
+}
+
+// Find an event note's event the way recap does: the same record, or a unique moved copy of it.
+function resolveLocalNote(note) {
+  const item = {...note, offset_ms: note.anchor.offset_ms ?? null, local: true};
+  if (note.anchor.kind !== "event") return item;
+  const key = (s, kind, line = s.line) => [line, s.part, s.fingerprint, kind].join("\n");
+  if (!noteSources) {
+    noteSources = {exact: new Map(), moved: new Map()};
+    events.forEach((e, i) => {
+      if (!e.source) return;
+      noteSources.exact.set(key(e.source, e.kind), i);
+      if (e.source.line !== 0) {
+        const moved = key(e.source, e.kind, 0);
+        noteSources.moved.set(moved, noteSources.moved.has(moved) ? -1 : i);
+      }
+    });
+  }
+  const source = note.anchor.source;
+  let i = source && noteSources.exact.get(key(source, note.anchor.event_kind));
+  if (i == null && source && source.line !== 0) i = noteSources.moved.get(key(source, note.anchor.event_kind, 0));
+  if (i == null || i < 0) item.orphaned = true;
+  else {
+    item.event_id = events[i].id;
+    item.offset_ms = events[i].offset_ms ?? null;
+  }
+  return item;
+}
+
+function readLocalNotes() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(noteStoreKey) || "null");
+    return Array.isArray(saved?.notes) ? saved.notes.filter(note => note?.id && note.anchor && typeof note.text === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalNotes(list) {
+  try {
+    localStorage.setItem(noteStoreKey, JSON.stringify({schema: 1, notes: list}));
+  } catch {
+    throw new Error("This browser would not store the note. Run recap trace with --serve to save it to the notes file.");
+  }
+}
+
+function loadNotes(saved, refilter = true) {
+  const fromFile = saved.map(note => ({...note, readonly: noteLocal}));
+  notes = [...fromFile, ...(noteLocal ? readLocalNotes().map(resolveLocalNote) : [])];
+  notes.sort((a, b) => (a.offset_ms ?? Infinity) - (b.offset_ms ?? Infinity) || a.created_at.localeCompare(b.created_at));
+  renderNotes(refilter);
+}
+
+function noteID() {
+  return "n" + [...crypto.getRandomValues(new Uint8Array(16))].map(n => n.toString(16).padStart(2, "0")).join("");
+}
+
+function storedAnchor(target) {
+  if (target.kind === "moment") return {kind: "moment", offset_ms: target.offset_ms};
+  if (target.kind === "period") return {kind: "period", offset_ms: target.offset_ms, end_ms: target.end_ms};
+  const e = events[eventIndex.get(target.event_id)];
+  return {kind: "event", offset_ms: e.offset_ms ?? null, source: e.source, event_kind: e.kind};
+}
+
+// Every change returns the id of the note it touched, or throws with a message to show.
+async function changeNote(method, id, fields) {
+  if (noteLocal) {
+    const list = readLocalNotes();
+    const now = new Date().toISOString();
+    const at = list.findIndex(note => note.id === id);
+    if (method === "POST") {
+      id = noteID();
+      list.push({id, anchor: storedAnchor(fields.anchor), text: fields.text, tags: fields.tags, author: "", created_at: now, updated_at: now});
+    } else if (at < 0) {
+      throw new Error("This note is no longer in this browser.");
+    } else if (method === "PATCH") {
+      Object.assign(list[at], {text: fields.text, tags: fields.tags, updated_at: now});
+    } else {
+      list.splice(at, 1);
+    }
+    for (const note of list) if (!note.tags?.length) delete note.tags;
+    writeLocalNotes(list);
+    loadNotes(pageNotes);
+    return id;
+  }
+  const before = new Set(notes.map(note => note.id));
+  const path = notesAPI.url + (id ? "/" + encodeURIComponent(id) : "");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const reply = await notesRequest(method, path, {...fields, revision: noteRevision});
+    if (reply.ok) {
+      applyNotesDoc(reply.data);
+      return id ?? notes.find(note => !before.has(note.id))?.id;
+    }
+    if (reply.status !== 409) throw new Error(reply.data?.message || "Saving failed with HTTP " + reply.status + ".");
+    // Someone else saved first, perhaps recap note on the command line. Take their notes, then apply this change again.
+    await refreshNotes();
+    if (id && !notes.some(note => note.id === id)) throw new Error("This note was deleted somewhere else.");
+  }
+  throw new Error("The notes file kept changing. Try again.");
+}
+
+async function notesRequest(method, path, body) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method, cache: "no-store", credentials: "same-origin",
+      headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined
+    });
+  } catch {
+    throw new Error("Could not reach recap. Check that recap trace --serve is still running.");
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {}
+  return {ok: response.ok, status: response.status, data};
+}
+
+async function refreshNotes() {
+  const reply = await notesRequest("GET", notesAPI.url);
+  if (!reply.ok) throw new Error(reply.data?.message || "Could not load the notes.");
+  applyNotesDoc(reply.data);
+}
+
+function applyNotesDoc(doc) {
+  noteRevision = doc.revision;
+  loadNotes(doc.notes);
+}
+
+function showNoteToast(text, error = false) {
+  const toast = byID("note-toast");
+  clearTimeout(noteToastTimer);
+  toast.firstChild.textContent = text;
+  toast.classList.toggle("error", error);
+  toast.hidden = false;
+  noteToastTimer = setTimeout(() => toast.hidden = true, error ? 12000 : 1800);
+}
+
+function flashNote(id) {
+  const card = noteNodes.get(id)?.card;
+  if (!card) return;
+  card.classList.remove("note-flash");
+  void card.offsetWidth;
+  card.classList.add("note-flash");
+}
+
+function eventName(i) {
+  return labels[events[i].kind] + " at " + noteTime(events[i].offset_ms);
+}
+
+function noteCaption(target, note) {
+  const prefix = note ? "Edit note" : "New note";
+  if (target.kind === "event") {
+    const i = eventIndex.get(target.event_id);
+    return prefix + " on " + (i == null ? "an event that was not found" : eventName(i));
+  }
+  if (target.kind === "period") {
+    return prefix + " on " + elapsed(target.offset_ms, 0) + " to " + elapsed(target.end_ms, 0) + " (" + duration(target.end_ms - target.offset_ms) + ")";
+  }
+  return prefix + " at " + elapsed(target.offset_ms);
+}
+
+function noteWhen(note) {
+  const date = new Date(note.updated_at || note.created_at);
+  if (Number.isNaN(date.getTime())) return "";
+  const text = date.toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  return note.updated_at && note.updated_at !== note.created_at ? "edited " + text : text;
+}
+
+function noteCard(note) {
+  const card = element("div", "note-card");
+  card.tabIndex = -1;
+  card.dataset.note = note.id;
+  if (note.anchor.kind === "period" && noteEventIndex(note) == null) {
+    const scope = element("p", "note-scope");
+    scope.append(element("span", "", "Covers"), element("span", "mono", notePlace(note)),
+      element("span", "", duration(note.anchor.end_ms - note.anchor.offset_ms)));
+    const select = element("button", "", "Select period");
+    select.type = "button";
+    select.addEventListener("click", () => {
+      setRange([note.anchor.offset_ms, Math.min(note.anchor.end_ms, header.duration_ms ?? note.anchor.end_ms)], cursor, false);
+      jumpToNote(note.id);
+    });
+    scope.append(select);
+    card.append(scope);
+  }
+  card.append(element("p", "note-text", note.text));
+  if (note.orphaned) card.append(element("p", "note-orphan", "The event this note was written on was not found in this session. It is shown at its recorded time."));
+  const meta = element("div", "note-meta");
+  const info = element("span", "note-info");
+  info.append(element("span", "note-author", note.author || "This browser"));
+  const when = noteWhen(note);
+  if (when) {
+    const stamp = element("span", "", when);
+    stamp.title = "Written " + note.created_at + (note.updated_at !== note.created_at ? ", changed " + note.updated_at : "");
+    info.append(stamp);
+  }
+  for (const tag of note.tags ?? []) info.append(element("span", "note-tag", tag));
+  meta.append(info);
+  if (note.readonly) {
+    const fixed = element("span", "note-readonly", "In the notes file");
+    fixed.title = "Serve the page with recap trace --serve to change notes saved in the notes file.";
+    meta.append(fixed);
+  } else {
+    const actions = element("span", "note-actions");
+    const action = (label, run, className) => {
+      const button = element("button", className, label);
+      button.type = "button";
+      button.addEventListener("click", run);
+      actions.append(button);
+      return button;
+    };
+    const showActions = () => {
+      actions.replaceChildren();
+      action("Edit", () => openNoteEditor(noteTarget(note), note));
+      action("Delete", () => {
+        actions.replaceChildren(element("span", "", "Delete this note?"));
+        action("Keep", () => {
+          showActions();
+          actions.firstChild.focus();
+        });
+        action("Delete", () => removeNote(note), "note-danger").focus();
+      });
+    };
+    showActions();
+    meta.append(actions);
+  }
+  card.append(meta);
+  return card;
+}
+
+async function removeNote(note) {
+  if (noteBusy) return;
+  noteBusy = true;
+  try {
+    await changeNote("DELETE", note.id, {});
+    showNoteToast(noteLocal ? "Deleted from this browser" : "Deleted");
+  } catch (error) {
+    showNoteToast("Could not delete the note. " + error.message, true);
+  } finally {
+    noteBusy = false;
+  }
+}
+
+function noteTarget(note) {
+  if (note.anchor.kind === "event") return {kind: "event", event_id: note.event_id};
+  if (note.anchor.kind === "period") return {kind: "period", offset_ms: note.anchor.offset_ms, end_ms: note.anchor.end_ms};
+  return {kind: "moment", offset_ms: note.anchor.offset_ms};
+}
+
+function noteRow(note, slot) {
+  const row = element("div", "note-row");
+  const times = element("span", "row-times");
+  times.append(element("span", "mono", noteTime(note.offset_ms)));
+  if (note.offset_ms != null && header.start) times.append(element("time", "", rangeWallTime(note.offset_ms)));
+  row.append(times, element("span", "kind note", "Note"), slot);
+  return row;
+}
+
+// The editor opens where the note will appear, keeps line breaks, and saves plain text.
+function openNoteEditor(target, note) {
+  if (noteEditor) {
+    if (noteEditor.note === note && JSON.stringify(noteEditor.target) === JSON.stringify(target)) {
+      noteEditor.text.focus();
+      return;
+    }
+    if (noteDirty()) {
+      noteMessage("Save or cancel this note first.", true);
+      noteEditor.text.focus();
+      return;
+    }
+    noteEditor = null;
+  }
+  const form = element("form", "note-editor");
+  form.noValidate = true;
+  const title = element("p", "note-editor-title", noteCaption(target, note));
+  const text = element("textarea");
+  text.rows = 3;
+  text.placeholder = "Write a note…";
+  text.setAttribute("aria-label", "Note text");
+  text.value = note?.text ?? "";
+  const tags = element("input");
+  tags.type = "text";
+  tags.autocomplete = "off";
+  tags.placeholder = "Tags (optional)";
+  tags.setAttribute("aria-label", "Tags, separated by spaces");
+  tags.value = (note?.tags ?? []).join(" ");
+  const cancel = element("button", "", "Cancel");
+  cancel.type = "button";
+  const save = element("button", "note-save", "Save");
+  save.type = "submit";
+  const bar = element("div", "note-editor-bar");
+  bar.append(tags, element("span", "note-hint", (noteMac ? "⌘" : "Ctrl") + "+Enter saves"), cancel, save);
+  const message = element("p", "note-editor-message");
+  message.setAttribute("role", "status");
+  form.append(title, text, bar, message);
+  noteEditor = {form, text, tags, save, message, target, note, original: [text.value, tags.value].join("\n")};
+  if (noteLocal) noteMessage("Saved in this browser only.");
+  const grow = () => {
+    text.style.height = "auto";
+    text.style.height = text.scrollHeight + 2 + "px";
+  };
+  text.addEventListener("input", () => {
+    grow();
+    if (noteEditor?.confirming) noteMessage("");
+  });
+  tags.addEventListener("input", () => noteEditor?.confirming && noteMessage(""));
+  form.addEventListener("keydown", event => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      form.requestSubmit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelNoteEditor();
+    }
+  });
+  cancel.addEventListener("click", cancelNoteEditor);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    submitNote();
+  });
+  renderNotes();
+  grow();
+  const node = noteEditor.form.closest(".note-row, .note-block");
+  const box = node.getBoundingClientRect();
+  if (box.top < pinned.getBoundingClientRect().bottom || box.bottom > innerHeight) scrollToNoteNode(node);
+  text.focus({preventScroll: true});
+  text.setSelectionRange(text.value.length, text.value.length);
+}
+
+function noteDirty() {
+  return noteEditor && [noteEditor.text.value, noteEditor.tags.value].join("\n") !== noteEditor.original;
+}
+
+function noteMessage(text, error = false, buttons = []) {
+  if (!noteEditor) return;
+  const {message} = noteEditor;
+  noteEditor.confirming = false;
+  message.replaceChildren(text, ...buttons);
+  message.classList.toggle("error", error);
+  if (!text && noteLocal) message.textContent = "Saved in this browser only.";
+}
+
+function cancelNoteEditor() {
+  if (!noteEditor) return;
+  if (noteDirty() && !noteEditor.confirming) {
+    const discard = element("button", "", "Discard");
+    const keep = element("button", "", "Keep writing");
+    discard.type = keep.type = "button";
+    discard.addEventListener("click", closeNoteEditor);
+    keep.addEventListener("click", () => {
+      noteMessage("");
+      noteEditor.text.focus();
+    });
+    noteMessage("Discard what you wrote? Press Esc again to discard.", false, [discard, keep]);
+    noteEditor.confirming = true;
+    return;
+  }
+  closeNoteEditor();
+}
+
+function closeNoteEditor() {
+  const target = noteEditor?.target;
+  const hadFocus = noteEditor?.form.contains(document.activeElement);
+  noteEditor = null;
+  renderNotes();
+  if (!hadFocus) return;
+  const i = target?.kind === "event" ? eventIndex.get(target.event_id) : undefined;
+  if (i != null && !rows[i].hidden) rows[i].firstChild.focus({preventScroll: true});
+  else chart.focus({preventScroll: true});
+}
+
+async function submitNote() {
+  const editor = noteEditor;
+  if (!editor || noteBusy) return;
+  const text = editor.text.value;
+  if (!text.trim()) {
+    noteMessage("Write something first, or press Esc to cancel.", true);
+    editor.text.focus();
+    return;
+  }
+  const tags = [...new Set(editor.tags.value.split(/[\s,]+/).map(tag => tag.replace(/^#/, "")).filter(Boolean))];
+  noteBusy = true;
+  editor.save.disabled = true;
+  editor.save.textContent = "Saving…";
+  try {
+    const id = editor.note ?
+      await changeNote("PATCH", editor.note.id, {text, tags}) :
+      await changeNote("POST", null, {anchor: editor.target, text, tags});
+    if (noteEditor === editor) {
+      const hadFocus = editor.form.contains(document.activeElement);
+      noteEditor = null;
+      renderNotes();
+      if (hadFocus) noteNodes.get(id)?.card.focus({preventScroll: true});
+    }
+    flashNote(id);
+    showNoteToast(noteLocal ? "Saved in this browser" : "Saved");
+  } catch (error) {
+    if (noteEditor === editor) noteMessage("Not saved. " + error.message + " Your text is still here.", true);
+    else showNoteToast("Not saved. " + error.message, true);
+  } finally {
+    noteBusy = false;
+    editor.save.disabled = false;
+    editor.save.textContent = "Save";
+  }
+}
+
+// Rebuild the notes in the table: under their event, or as their own rows at their time.
+function renderNotes(refilter = true) {
+  const active = noteEditor?.form.contains(document.activeElement) ? document.activeElement : null;
+  const selection = active && [active.selectionStart, active.selectionEnd];
+  for (const node of list.querySelectorAll(".note-block, .note-row")) node.remove();
+  noteEvents.clear();
+  noteBlocks.clear();
+  noteNodes.clear();
+  searchText.clear();
+  noteRows = [];
+  const editing = noteEditor?.note;
+  const loose = [];
+  for (const note of notes) {
+    const i = noteEventIndex(note);
+    if (i == null) loose.push(note);
+    else {
+      if (!noteEvents.has(i)) noteEvents.set(i, []);
+      noteEvents.get(i).push(note);
+    }
+  }
+  const pending = noteEditor && !editing ? noteEditor.target : null;
+  const pendingEvent = pending?.kind === "event" ? eventIndex.get(pending.event_id) : undefined;
+  for (const [i, attached] of [...noteEvents, ...(pendingEvent != null && !noteEvents.has(pendingEvent) ? [[pendingEvent, []]] : [])]) {
+    const block = element("div", "note-block");
+    for (const note of attached) {
+      const card = note === editing ? noteEditor.form : noteCard(note);
+      noteNodes.set(note.id, {node: block, card});
+      block.append(card);
+    }
+    if (i === pendingEvent) block.append(noteEditor.form);
+    noteBlocks.set(i, block);
+    rows[i].after(block);
+  }
+  if (pending && pending.kind !== "event") {
+    loose.push({pending: true, offset_ms: pending.offset_ms, anchor: pending, created_at: "~"});
+    loose.sort((a, b) => (a.offset_ms ?? Infinity) - (b.offset_ms ?? Infinity) || a.created_at.localeCompare(b.created_at));
+  }
+  for (const note of loose) {
+    const slot = note.pending || note === editing ? noteEditor.form : noteCard(note);
+    const row = noteRow(note, slot);
+    if (!note.pending) noteNodes.set(note.id, {node: row, card: slot});
+    noteRows.push({note, node: row});
+    const next = note.offset_ms == null ? -1 : events.findIndex(e => e.offset_ms != null && e.offset_ms > note.offset_ms);
+    (next < 0 ? empty : rows[next]).before(row);
+  }
+  if (active) {
+    active.focus({preventScroll: true});
+    if (selection[0] != null) active.setSelectionRange(...selection);
+  }
+  const lane = notes.length > 0;
+  if (lane !== noteLaneShown) {
+    noteLaneShown = lane;
+    chart.classList.toggle("with-notes", lane);
+    chartBottom = yStart + (lanes.length - (lane ? 0 : 1)) * rowHeight + 12;
+    cursorLine.style.height = chartBottom + "px";
+  }
+  let option = kindFilter.querySelector("option[value='note']");
+  if (lane && !option) {
+    option = element("option", "", "Notes");
+    option.value = "note";
+    kindFilter.append(option);
+  } else if (!lane && option) {
+    if (kindFilter.value === "note") kindFilter.value = "";
+    option.remove();
+  }
+  byID("notes-tab-count").textContent = notes.length ? number(notes.length) : "";
+  filesToggle.setAttribute("aria-label", lane ? "Files and notes" : "Files");
+  renderNotesList();
+  if (refilter) applyFilters(cursor, false);
+}
+
+// Called by applyFilters: a note hides with its event, or by its own time, kind and text.
+function updateNoteRows(query, kind) {
+  let shown = 0;
+  for (const [i, block] of noteBlocks) {
+    block.hidden = rows[i].hidden;
+    for (const note of noteEvents.get(i) ?? []) {
+      note.shown = !block.hidden;
+      if (note.shown) shown++;
+    }
+  }
+  for (const {note, node} of noteRows) {
+    const show = note.pending || (!kind || kind === "note") && noteMatches(note, query) && noteInRange(note, range) && !selectedFile;
+    node.hidden = !show;
+    note.shown = show;
+    if (show && !note.pending) shown++;
+  }
+  if (notes.length) byID("count").textContent += " · " + number(shown) + " " + noun(shown, "note");
+  empty.hidden = visible.length > 0 || noteRows.some(({node}) => !node.hidden);
+  placeNoteAdd(noteAddRow);
+}
+
+function scrollToNoteNode(node) {
+  list.style.minHeight = "";
+  naturalScrollEnd = undefined;
+  const top = list.getBoundingClientRect().top + window.scrollY + node.offsetTop - pinned.offsetHeight;
+  const maxTop = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+  if (top > maxTop) {
+    list.style.minHeight = Math.ceil(list.getBoundingClientRect().height + top - maxTop) + "px";
+    naturalScrollEnd = maxTop;
+  }
+  window.scrollTo(0, top);
+  jumpTop = window.scrollY;
+}
+
+// Show a note in the table, clearing only the filters that hide it, and highlight it briefly.
+function jumpToNote(id) {
+  const note = notes.find(item => item.id === id);
+  if (!note) return;
+  toggleFiles(false);
+  const i = noteEventIndex(note);
+  if (i != null) {
+    if (!matching.includes(i)) {
+      clearTimeout(searchDelay);
+      search.value = "";
+      kindFilter.value = "";
+      writesOnly.setAttribute("aria-pressed", "false");
+    }
+    if (selectedFile && !selectedFile.events.has(i)) setFile(null);
+    if (!inRange(events[i], range)) setRange(null, i, false);
+    else if (rows[i].hidden) applyFilters(i, false);
+    scrollToNoteNode(rows[i].classList.contains("open") ? noteBlocks.get(i) : rows[i]);
+    setCursor(i, true);
+  } else {
+    const entry = noteRows.find(item => item.note === note);
+    if (entry.node.hidden) {
+      const query = search.value.trim().toLowerCase();
+      const kind = writesOnly.getAttribute("aria-pressed") === "true" ? "write" : kindFilter.value;
+      if ((kind && kind !== "note") || !noteMatches(note, query)) {
+        clearTimeout(searchDelay);
+        search.value = "";
+        kindFilter.value = "";
+        writesOnly.setAttribute("aria-pressed", "false");
+      }
+      if (selectedFile) setFile(null);
+      setRange(noteInRange(note, range) ? range : null, cursor, false);
+    }
+    scrollToNoteNode(entry.node);
+  }
+  const card = noteNodes.get(id)?.card;
+  if (card?.classList.contains("note-card")) card.focus({preventScroll: true});
+  flashNote(id);
+}
+
+// One quiet "Add note" button follows the hovered or focused event row.
+const noteAdd = element("button", "note-add", "Add note");
+noteAdd.type = "button";
+list.append(noteAdd);
+
+function placeNoteAdd(i) {
+  noteAddRow = i;
+  const row = rows[i];
+  const show = Boolean(row) && !row.hidden;
+  noteAdd.classList.toggle("shown", show);
+  if (!show) return;
+  noteAdd.style.top = row.offsetTop + 9 + "px";
+  noteAdd.setAttribute("aria-label", "Add a note on " + eventName(i));
+}
+
+list.addEventListener("pointerover", event => {
+  if (event.target === noteAdd) return;
+  const button = event.target.closest(".event > .row-button");
+  if (button) placeNoteAdd(Number(button.dataset.index));
+});
+list.addEventListener("pointerleave", () => {
+  const focused = document.activeElement?.closest?.(".event > .row-button");
+  if (document.activeElement !== noteAdd) placeNoteAdd(focused ? Number(focused.dataset.index) : -1);
+});
+list.addEventListener("focusin", event => {
+  if (event.target.matches(".event > .row-button")) placeNoteAdd(Number(event.target.dataset.index));
+});
+list.addEventListener("focusout", event => {
+  if (event.relatedTarget !== noteAdd && !event.relatedTarget?.matches?.(".event > .row-button") && !list.matches(":hover")) placeNoteAdd(-1);
+});
+noteAdd.addEventListener("click", () => {
+  if (events[noteAddRow]) openNoteEditor({kind: "event", event_id: events[noteAddRow].id});
+});
+
+const noteMoment = element("button", "note-moment", "Note this moment");
+noteMoment.type = "button";
+byID("chart-cursor").after(noteMoment);
+noteMoment.addEventListener("click", () => {
+  const at = events[cursor]?.offset_ms;
+  if (at != null) openNoteEditor({kind: "moment", offset_ms: at});
+});
+const notePeriod = element("button", "", "Note this period");
+notePeriod.type = "button";
+notePeriod.id = "note-period";
+byID("clear-range").after(notePeriod);
+notePeriod.addEventListener("click", () => {
+  if (range) openNoteEditor({kind: "period", offset_ms: range[0], end_ms: range[1]});
+});
+
+// N writes a note on the focused event, else the selected period, else the moment at the cursor.
+document.addEventListener("keydown", event => {
+  if ((event.key !== "n" && event.key !== "N") || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+  if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  const focused = event.target === noteAdd ? noteAddRow : Number(event.target.closest?.(".event > .row-button")?.dataset.index ?? -1);
+  let target;
+  if (events[focused]) target = {kind: "event", event_id: events[focused].id};
+  else if (range) target = {kind: "period", offset_ms: range[0], end_ms: range[1]};
+  else if (event.target === chart && events[cursor]?.offset_ms != null) target = {kind: "moment", offset_ms: events[cursor].offset_ms};
+  else if (events[cursor]) target = {kind: "event", event_id: events[cursor].id};
+  if (!target) return;
+  event.preventDefault();
+  openNoteEditor(target);
+});
+
+for (const [key, text] of [["N", "Write a note here"], ["Ctrl or Cmd + Enter", "Save the note"]]) {
+  byID("chart-shortcuts").append(element("dt", "", key), element("dd", "", text));
+}
+
+// The Notes lane: a diamond for an event or moment note, a bar for a period.
+const noteLaneY = () => yStart + lanes.length * rowHeight;
+
+function drawNoteLane(color) {
+  const y = noteLaneY();
+  pen.fillStyle = color("soft");
+  pen.fillRect(margin, y - 7, plotWidth, 14);
+  pen.fillStyle = color("note");
+  pen.fillText("Notes", 3, y);
+}
+
+function drawNoteMarks(color) {
+  noteHits = [];
+  const y = noteLaneY();
+  pen.fillStyle = color("note");
+  for (const note of notes) {
+    if (note.offset_ms == null || noteEnd(note) < left || note.offset_ms > left + span) continue;
+    pen.globalAlpha = note.shown === false ? 0.3 : 1;
+    if (note.anchor.kind === "period" && noteEventIndex(note) == null) {
+      const a = Math.max(margin, xFor(note.offset_ms)), b = Math.min(width - right, Math.max(a + 3, xFor(noteEnd(note))));
+      pen.globalAlpha *= 0.26;
+      pen.fillRect(a, y - 3, b - a, 6);
+      pen.globalAlpha = note.shown === false ? 0.3 : 1;
+      pen.fillRect(a, y - 5, 1.5, 10);
+      pen.fillRect(b - 1.5, y - 5, 1.5, 10);
+      noteHits.push({a, b, note, period: true});
+    } else {
+      const x = clamp(xFor(note.offset_ms), margin + 4, width - right - 4);
+      pen.beginPath();
+      pen.moveTo(x, y - 5);
+      pen.lineTo(x + 5, y);
+      pen.lineTo(x, y + 5);
+      pen.lineTo(x - 5, y);
+      pen.closePath();
+      pen.fill();
+      noteHits.push({a: x - 5, b: x + 5, note});
+    }
+  }
+  pen.globalAlpha = 1;
+}
+
+function noteAt(event) {
+  if (!noteLaneShown) return undefined;
+  const box = chart.getBoundingClientRect();
+  const x = event.clientX - box.left;
+  if (Math.abs(event.clientY - box.top - noteLaneY()) > 8 || x < margin - 6) return undefined;
+  let best, distance = 6;
+  for (const hit of noteHits) {
+    const d = Math.max(hit.a - x, x - hit.b, 0) + (hit.period ? 0.5 : 0);
+    if (d <= distance) {
+      best = hit;
+      distance = d;
+    }
+  }
+  return best;
+}
+
+const noteTip = element("div", "note-tip");
+noteTip.setAttribute("role", "tooltip");
+noteTip.hidden = true;
+chart.parentElement.append(noteTip);
+
+function showNoteTip(hit) {
+  noteHover = hit;
+  noteTip.hidden = !hit;
+  if (!hit) return;
+  const note = hit.note;
+  noteTip.textContent = noteFirstLine(note.text) + "\n" + notePlace(note) + " · " + (note.author || "This browser");
+  const half = noteTip.offsetWidth / 2;
+  noteTip.style.left = clamp((hit.a + hit.b) / 2, half + 2, chart.clientWidth - half - 2) + "px";
+  noteTip.style.top = noteLaneY() + 10 + "px";
+}
+
+chart.addEventListener("pointermove", event => {
+  if (drag?.moved) return showNoteTip(undefined);
+  const hit = noteAt(event);
+  if (hit?.note !== noteHover?.note) showNoteTip(hit);
+  if (hit) chart.style.cursor = "pointer";
+});
+chart.addEventListener("pointerleave", () => showNoteTip(undefined));
+// A click on a note mark jumps to the note instead of the nearest event.
+chart.parentElement.addEventListener("pointerup", event => {
+  if (!drag || drag.pointer !== event.pointerId || drag.moved || Math.abs(chartX(event) - drag.x) > 4) return;
+  const hit = noteAt(event);
+  if (!hit) return;
+  event.stopPropagation();
+  finishDrag();
+  showNoteTip(undefined);
+  jumpToNote(hit.note.id);
+}, true);
+
+// The right column's second tab lists every note to jump from.
+const sideTabs = element("div", "side-tabs");
+sideTabs.setAttribute("role", "tablist");
+const filesTab = element("button", "", "Files");
+const notesTab = element("button", "", "Notes");
+notesTab.append(element("span", "tab-count"));
+notesTab.lastChild.id = "notes-tab-count";
+filesTab.id = "files-tab";
+notesTab.id = "notes-tab";
+for (const [tab, view] of [[filesTab, "files"], [notesTab, "notes-view"]]) {
+  tab.type = "button";
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-controls", view);
+  tab.addEventListener("click", () => showSideTab(tab === notesTab));
+}
+byID("files-title").replaceWith(sideTabs);
+sideTabs.append(filesTab, notesTab);
+notesPanel.setAttribute("aria-label", "Files and notes");
+notesPanel.removeAttribute("aria-labelledby");
+const notesView = element("div");
+notesView.id = "notes-view";
+notesView.setAttribute("role", "tabpanel");
+if (noteLocal) {
+  const local = element("p", "notes-local", "Notes here live in this browser only. Run ");
+  local.append(element("code", "", "recap trace <session> --serve"), " to save them to the notes file.");
+  notesView.append(local);
+  const download = element("button", "", "Download notes");
+  download.type = "button";
+  download.id = "notes-download";
+  download.title = "A file in the notes file's format, for recap note import";
+  download.addEventListener("click", downloadNotes);
+  byID("files-count").after(download);
+}
+const notesTools = element("div", "notes-tools");
+const notesFilter = element("input");
+notesFilter.type = "search";
+notesFilter.autocomplete = "off";
+notesFilter.placeholder = "Filter notes";
+notesFilter.setAttribute("aria-label", "Filter notes");
+const notesTag = element("select");
+notesTag.setAttribute("aria-label", "Tag");
+const notesAuthor = element("select");
+notesAuthor.setAttribute("aria-label", "Author");
+notesTools.append(notesFilter, notesTag, notesAuthor);
+const notesList = element("ol", "note-list");
+const notesEmpty = element("p", "empty");
+notesView.append(notesTools, notesList, notesEmpty);
+notesPanel.append(notesView);
+for (const control of [notesFilter, notesTag, notesAuthor]) control.addEventListener("input", filterNotesList);
+notesList.addEventListener("click", event => {
+  const item = event.target.closest(".note-item");
+  if (item) jumpToNote(item.dataset.note);
+});
+
+function showSideTab(showNotes) {
+  notesPanel.classList.toggle("show-notes", showNotes);
+  filesTab.setAttribute("aria-selected", String(!showNotes));
+  notesTab.setAttribute("aria-selected", String(showNotes));
+  filesTab.tabIndex = showNotes ? -1 : 0;
+  notesTab.tabIndex = showNotes ? 0 : -1;
+}
+showSideTab(false);
+sideTabs.addEventListener("keydown", event => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  const next = event.target === filesTab ? notesTab : filesTab;
+  showSideTab(next === notesTab);
+  next.focus();
+});
+
+function fillChoice(select, all, values) {
+  const current = select.value;
+  select.replaceChildren(element("option", "", all));
+  select.firstChild.value = "";
+  for (const value of values) {
+    const option = element("option", "", value);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = values.includes(current) ? current : "";
+}
+
+function renderNotesList() {
+  const tags = [...new Set(notes.flatMap(note => note.tags ?? []))].sort((a, b) => a.localeCompare(b));
+  const authors = [...new Set(notes.map(note => note.author || "This browser"))].sort((a, b) => a.localeCompare(b));
+  fillChoice(notesTag, "All tags", tags);
+  fillChoice(notesAuthor, "All authors", authors);
+  notesTag.hidden = tags.length === 0;
+  notesAuthor.hidden = authors.length < 2;
+  notesTools.hidden = notes.length === 0;
+  const fragment = document.createDocumentFragment();
+  for (const note of notes) {
+    const item = element("li");
+    const button = element("button", "note-item");
+    button.type = "button";
+    button.dataset.note = note.id;
+    const head = element("span", "note-item-head");
+    const i = noteEventIndex(note);
+    let where = note.anchor.kind === "period" ? "Period · " + duration(note.anchor.end_ms - note.anchor.offset_ms) :
+      note.anchor.kind === "moment" ? "Moment" : i != null ? labels[events[i].kind] : "Event not found";
+    head.append(element("span", "mono", notePlace(note)), element("span", "", where));
+    const meta = [note.author || "This browser", ...(note.tags ?? [])].join(" · ");
+    button.append(head, element("span", "note-item-text", note.text), element("span", "note-item-meta", meta));
+    item.append(button);
+    item.note = note;
+    fragment.append(item);
+  }
+  notesList.replaceChildren(fragment);
+  filterNotesList();
+}
+
+function filterNotesList() {
+  const query = notesFilter.value.trim().toLowerCase();
+  let shown = 0;
+  for (const item of notesList.children) {
+    const note = item.note;
+    const show = noteMatches(note, query) && (!notesTag.value || (note.tags ?? []).includes(notesTag.value)) &&
+      (!notesAuthor.value || (note.author || "This browser") === notesAuthor.value);
+    item.hidden = !show;
+    if (show) shown++;
+  }
+  notesList.hidden = shown === 0;
+  notesEmpty.hidden = shown > 0;
+  notesEmpty.textContent = notes.length ? "No notes match these filters." :
+    "No notes yet. Hover an event and choose Add note, select a period, or press N.";
+}
+
+function downloadNotes() {
+  const stored = notes.map(note => ({
+    id: note.id, anchor: note.anchor, text: note.text, ...(note.tags?.length ? {tags: note.tags} : {}),
+    author: note.author ?? "", created_at: note.created_at, updated_at: note.updated_at
+  }));
+  const doc = {schema: 1, revision: 0, tool: header.tool, session_id: header.session_id ?? "", notes: stored};
+  const link = element("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2) + "\n"], {type: "application/json"}));
+  link.download = header.tool + "-" + (header.session_id || "session") + "-notes.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+const noteToast = element("div", "note-toast");
+noteToast.id = "note-toast";
+noteToast.setAttribute("role", "status");
+noteToast.hidden = true;
+const noteToastClose = element("button", "", "×");
+noteToastClose.type = "button";
+noteToastClose.setAttribute("aria-label", "Dismiss");
+noteToastClose.addEventListener("click", () => noteToast.hidden = true);
+noteToast.append(element("span"), noteToastClose);
+document.body.append(noteToast);
+
+for (const control of [clockFormat, clockZone]) control.addEventListener("change", () => renderNotes());
+if (notesAPI) {
+  // Pick up notes written elsewhere, for example with recap note, when the page comes back into view.
+  window.addEventListener("focus", () => {
+    if (!noteBusy) refreshNotes().catch(() => {});
+  });
+} else {
+  window.addEventListener("storage", event => {
+    if (event.key === noteStoreKey) loadNotes(pageNotes);
+  });
+}
+loadNotes(pageNotes, false);
 
 new ResizeObserver(requestDraw).observe(chart);
 new ResizeObserver(() => {
