@@ -2,7 +2,7 @@
 
 `recap` scans recent Claude Code, Codex, Pi, and Gemini CLI transcripts for moments where you asked about something unfamiliar. It sends the highest-scoring exchanges to your inference CLI and writes a short Markdown brief. A typical brief explains four to six concepts you might have skimmed while an agent was working, with a rule of thumb for each.
 
-See the [README](../README.md#quick-start) to build recap. The brief also needs at least one of `claude` (Claude Code), `codex` (Codex), or `pi` on your `$PATH`. [Pi](https://pi.dev)
+See the [README](../README.md#quick-start) to build recap. The brief also needs at least one of `claude` (Claude Code), `codex` (Codex), `pi`, or `gemini` (Gemini CLI) on your `$PATH`. [Pi](https://pi.dev)
 
 ## How it works
 
@@ -21,18 +21,18 @@ See the [README](../README.md#quick-start) to build recap. The brief also needs 
                imperative/long/slash demotion, assistant depth)
               │
               ▼
-   top N  →  dedup, pipe JSON + system prompt into `claude -p`, `codex exec -` or `pi -p`
+   top N  →  dedup, pipe JSON + system prompt into `claude -p`, `codex exec -`, `pi -p`, or `gemini --output-format text`
               │
               ▼
    stdout + ~/.claude/morning-recap/recap-YYYY-MM-DD.md
 ```
 
-Recap needs no separate API key or SDK. Inference goes through whichever official CLI you already use (`claude`, `codex` or `pi`), so it inherits your auth, your model selection, and your billing.
+Recap needs no separate API key or SDK. Inference goes through whichever official CLI you already use (`claude`, `codex`, `pi`, or `gemini`), so it inherits your auth, your model selection, and your billing.
 
 ## Usage
 
 ```sh
-recap                           # past 1 day, every tool, auto-pick inference CLI (claude, then codex, then pi)
+recap                           # past 1 day, every tool, auto-pick inference CLI (claude, then codex, pi, and gemini)
 recap --days 3                  # 3-day window
 recap --since 2026-04-30        # absolute start date
 recap --tool claude             # only mine Claude Code sessions
@@ -43,6 +43,7 @@ recap --tool both               # Claude Code + Codex, the default before Pi sup
 recap --sources                 # print each tool's session directory and session counts as JSON
 recap --inference codex         # force Codex as the inference engine
 recap --inference pi            # force Pi (runs `pi -p --no-session --no-tools`)
+recap --inference gemini        # force Gemini CLI (piped headless text output)
 recap --raw                     # skip inference, print the scan envelope (scored candidates, structured signals) as JSON
 recap --top 50                  # send more candidates to inference (default 30)
 recap --no-archive              # don't write the dated markdown file
@@ -154,7 +155,7 @@ The app runs the same Go engine as a bundled executable and stores its data in a
 
 ```
 main.go        flag parsing, orchestration, stderr phase events, archive
-inference.go   shell out to claude/codex/pi via stdin
+inference.go   shell out to claude/codex/pi/gemini via stdin
 prompt.go      the system prompt sent to the inference CLI
 engine/        the importable pipeline package (engine.Collect / engine.Score)
   engine.go    Options, scan envelope, version, public API

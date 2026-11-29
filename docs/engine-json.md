@@ -110,7 +110,7 @@ During a generation run (`recap --days N` without `--raw`), the engine additiona
 {"event":"inference_start","cli":"claude","timeout_s":240}
 ```
 
-`scan_done` reports the scan counts; `inference_start` fires just before the inference CLI is launched; `cli` is `claude`, `codex`, `pi`, or a custom path. Treat the events as optional — an older engine emits none, and they never appear on stdout or inside the JSON envelope. `--raw` runs emit no events; the envelope already carries the counts.
+`scan_done` reports the scan counts; `inference_start` fires just before the inference CLI is launched; `cli` is `claude`, `codex`, `pi`, `gemini`, or a custom path. Treat the events as optional — an older engine emits none, and they never appear on stdout or inside the JSON envelope. `--raw` runs emit no events; the envelope already carries the counts.
 
 ## Generation output and source linkage
 

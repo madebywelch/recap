@@ -10,7 +10,7 @@ import (
 )
 
 // inferenceCLIs are the CLIs "auto" tries, in order.
-var inferenceCLIs = []string{"claude", "codex", "pi"}
+var inferenceCLIs = []string{"claude", "codex", "pi", "gemini"}
 
 // detectInferenceCLI returns the first of inferenceCLIs on PATH, honoring
 // an explicit preference if set. A preference containing a path separator
@@ -60,6 +60,9 @@ func runInference(ctx context.Context, cli, prompt string, timeout time.Duration
 		// ~/.pi/agent/sessions (and so out of tomorrow's scan); --no-tools
 		// makes it a pure text completion.
 		cmd = exec.Command("pi", "-p", "--no-session", "--no-tools")
+	case cli == "gemini":
+		// Gemini CLI enters headless mode when its input is piped.
+		cmd = exec.Command("gemini", "--output-format", "text")
 	default:
 		return "", fmt.Errorf("unknown inference cli: %s", cli)
 	}

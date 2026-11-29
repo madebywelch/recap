@@ -33,7 +33,7 @@ func main() {
 		days       = flag.Int("days", 1, "how many days back to scan")
 		sinceFlag  = flag.String("since", "", "absolute date YYYY-MM-DD (overrides --days)")
 		toolFlag   = flag.String("tool", "all", "session source: claude | codex | pi | gemini | both (claude+codex) | all")
-		inferFlag  = flag.String("inference", "auto", "inference CLI: claude | codex | pi | auto | /path/to/cli")
+		inferFlag  = flag.String("inference", "auto", "inference CLI: claude | codex | pi | gemini | auto | /path/to/cli")
 		sources    = flag.Bool("sources", false, "print each session source's directory and session counts as JSON, then exit")
 		rawFlag    = flag.Bool("raw", false, "skip inference; print scored candidates as JSON")
 		minScore   = flag.Int("min-score", 2, "minimum candidate score to keep")

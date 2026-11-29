@@ -1,6 +1,6 @@
 # Gemini CLI session files
 
-Recap's reference is Gemini CLI v0.71.1, commit [7059de513d5987eba0f3a89932ff5cb8d66aa8f0](https://github.com/google-gemini/gemini-cli/tree/7059de513d5987eba0f3a89932ff5cb8d66aa8f0). The release was run with a loopback Google API stand-in and a dummy key. The saved session contained a user prompt, a thought, a scheduled and completed `read_file` call, the returned text, and a final reply.
+Recap's reference is Gemini CLI v0.71.1, commit [7059de513d5987eba0f3a89932ff5cb8d66aa8f0](https://github.com/google-gemini/gemini-cli/tree/7059de513d5987eba0f3a89932ff5cb8d66aa8f0). The release was run with a loopback Google API stand-in and a dummy key. The saved session contained a user prompt, a thought, a failed shell command, a file write and edit, a file read, and a final reply.
 
 ## Location
 
@@ -32,3 +32,7 @@ Use `recap --raw --tool gemini` to inspect scored Gemini CLI exchanges without i
 ## Trace
 
 Use `recap trace --latest --tool gemini` or pass a session path. The trace shows the effective history after replaying updates, warnings and errors, usage once per response, and file diffs when the CLI saved them. Pass a nested subagent session directly to inspect it. [Trace schema](trace-json.md) · [Notes](trace-notes.md)
+
+## Inference
+
+`recap --inference gemini` pipes the selected exchanges and prompt into `gemini --output-format text`. Piped stdin selects headless mode, and Gemini CLI uses its existing auth and model settings. Automatic selection tries Claude Code, Codex and Pi first. [Gemini CLI headless mode](https://github.com/google-gemini/gemini-cli/blob/7059de513d5987eba0f3a89932ff5cb8d66aa8f0/docs/cli/headless.md)

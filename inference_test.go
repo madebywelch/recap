@@ -101,8 +101,7 @@ func TestRunInferenceTimeoutKillsProcessGroup(t *testing.T) {
 }
 
 // Each CLI gets its own non-interactive invocation with the prompt on
-// stdin, and auto walks claude, codex, pi in order: with only pi on PATH,
-// auto picks pi and runs it as `pi -p --no-session --no-tools`.
+// stdin, and auto walks claude, codex, pi, and gemini in order.
 func TestDetectAndRunEachInferenceCLI(t *testing.T) {
 	for _, tc := range []struct {
 		name, args string
@@ -110,6 +109,7 @@ func TestDetectAndRunEachInferenceCLI(t *testing.T) {
 		{"claude", "-p"},
 		{"codex", "exec -"},
 		{"pi", "-p --no-session --no-tools"},
+		{"gemini", "--output-format text"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -134,10 +134,42 @@ func TestDetectAndRunEachInferenceCLI(t *testing.T) {
 	}
 
 	t.Setenv("PATH", t.TempDir())
-	if _, err := detectInferenceCLI("auto"); err == nil || !strings.Contains(err.Error(), "no inference CLI found on PATH (tried claude, codex, pi)") {
+	if _, err := detectInferenceCLI("auto"); err == nil || !strings.Contains(err.Error(), "no inference CLI found on PATH (tried claude, codex, pi, gemini)") {
 		t.Errorf("empty PATH: got %v", err)
 	}
 	if _, err := detectInferenceCLI("pi"); err == nil || err.Error() != "pi CLI not found on PATH" {
 		t.Errorf("explicit pi missing: got %v", err)
+	}
+	if _, err := detectInferenceCLI("gemini"); err == nil || err.Error() != "gemini CLI not found on PATH" {
+		t.Errorf("explicit gemini missing: got %v", err)
+	}
+}
+
+func TestGeminiInferencePriorityAndFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	order := []string{"claude", "codex", "pi", "gemini"}
+	for _, name := range order {
+		stub := "#!/bin/sh\nprintf 'mock CLI failure\\n' >&2\nexit 7\n"
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chosen, err := detectInferenceCLI("gemini")
+	if err != nil || chosen != "gemini" {
+		t.Fatalf("explicit Gemini: %s, %v", chosen, err)
+	}
+	if _, err := runInference(context.Background(), chosen, "the prompt", 5*time.Second); err == nil ||
+		!strings.Contains(err.Error(), "gemini failed: exit status 7\nstderr: mock CLI failure") {
+		t.Fatalf("Gemini failure: %v", err)
+	}
+	for _, want := range order {
+		chosen, err := detectInferenceCLI("auto")
+		if err != nil || chosen != want {
+			t.Fatalf("auto picked %q (%v), want %s", chosen, err, want)
+		}
+		if err := os.Remove(filepath.Join(dir, want)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
