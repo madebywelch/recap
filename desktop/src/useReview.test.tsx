@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Candidate } from "./fixtures";
 import { seedState } from "./review";
@@ -36,6 +37,24 @@ afterEach(() => {
 });
 
 describe("useReview", () => {
+  it("reveals with Space as soon as the card is committed", async () => {
+    let pressed = false;
+    await act(async () => {
+      render(
+        <Profiler id="review" onRender={() => {
+          if (pressed || !screen.queryByRole("button", { name: /Show answer/ })) return;
+          pressed = true;
+          // Dispatch after the card commits, before passive effects run.
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", cancelable: true }));
+        }}>
+          <Review store={store} onNavigate={vi.fn()} />
+        </Profiler>,
+      );
+    });
+
+    expect(screen.getByText("First answer")).toBeTruthy();
+  });
+
   it.each([
     ["1", "got-it"],
     ["2", "fuzzy"],
