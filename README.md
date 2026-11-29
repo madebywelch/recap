@@ -92,7 +92,7 @@ Then `cat ~/.claude/morning-recap/recap-$(date +%F).md` over coffee.
 
 ## `recap trace`
 
-Inspect one Claude Code or Codex session locally. The default is a self-contained HTML timeline with a zoomable overview, searchable events, and links from each file to its writes.
+Inspect one Claude Code or Codex session locally. The default is a self-contained HTML timeline with a zoomable overview, searchable events, and colored diffs you can open from disk writes, tool calls, or the Files panel.
 
 ```sh
 recap trace path/to/session.jsonl                 # prints the path to session.trace.html
@@ -100,8 +100,11 @@ recap trace --latest                            # most recently modified Claude 
 recap trace --latest --tool codex --out run.html
 recap trace path/to/session.jsonl --format text | less -R
 recap trace path/to/session.jsonl --format text --verbose
+recap trace path/to/session.jsonl --tz utc --clock 24
 recap trace path/to/session.jsonl --format json
 ```
+
+Wall-clock times default to 12-hour US Eastern (`America/New_York`), with EST in winter and EDT in summer. Set `--tz` to an IANA time zone name, `utc`, or `local` for the machine's time zone. Set `--clock` to `12` or `24`. The flags override `RECAP_TZ` and `RECAP_CLOCK`. In HTML, you can switch clocks or view times in UTC or the browser's time zone. In terminal output, `--verbose` shows wall-clock times per event and includes diffs.
 
 Transcript secrets are redacted by default. Pass `--no-redact` to keep the original text. File tools provide recorded writes. Shell commands provide possible writes inferred from their arguments. Thinking text and token counts appear when the transcript provides them. [Trace JSON schema](docs/trace-json.md)
 
