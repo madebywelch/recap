@@ -125,6 +125,14 @@ func TestTraceCLITextAndHTML(t *testing.T) {
 	if err != nil || !bytes.Contains(html, []byte(`id="trace-data"`)) || out.String() != target+"\n" {
 		t.Fatalf("HTML missing from specified output: %v", err)
 	}
+	for _, control := range []string{
+		`id="pinned"`, `id="chart" tabindex="0"`, `id="zoom-selection"`, `id="clear-range"`,
+		`id="range-times"`, `id="range-summary"`, `id="files-toggle"`, `id="events"`,
+	} {
+		if !bytes.Contains(html, []byte(control)) {
+			t.Errorf("HTML trace is missing %s", control)
+		}
+	}
 	if err := runTrace([]string{path, "--out", path}, &out, &stderr); err == nil {
 		t.Fatal("CLI allowed overwriting input")
 	}
