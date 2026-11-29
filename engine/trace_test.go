@@ -1,0 +1,300 @@
+package engine
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func readTraceFixture(t *testing.T, source string, noRedact bool) Trace {
+	t.Helper()
+	file, err := os.Open(filepath.Join("..", "testdata", "trace-"+source+".jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	trace, err := ParseTrace(file, noRedact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trace
+}
+
+func traceEventsOf(trace Trace, kind string) []TraceEvent {
+	var events []TraceEvent
+	for _, event := range trace.Events {
+		if event.Kind == kind {
+			events = append(events, event)
+		}
+	}
+	return events
+}
+
+func requireTraceNumber(t *testing.T, n *int64, want int64) {
+	t.Helper()
+	if n == nil || *n != want {
+		t.Fatalf("got %v, want %d", n, want)
+	}
+}
+
+func checkTraceOrder(t *testing.T, trace Trace, wantDuration int64) {
+	t.Helper()
+	requireTraceNumber(t, trace.Header.DurationMS, wantDuration)
+	var previous int64
+	for _, e := range trace.Events {
+		if e.Timestamp == nil || e.OffsetMS == nil || e.Timestamp.Sub(*trace.Header.Start).Milliseconds() != *e.OffsetMS || *e.OffsetMS < previous {
+			t.Fatalf("bad offset/order after %d ms: %+v", previous, e)
+		}
+		if e.ID == "" || e.Agent == "" {
+			t.Fatalf("missing identity: %+v", e)
+		}
+		previous = *e.OffsetMS
+	}
+}
+
+func TestClaudeTrace(t *testing.T) {
+	trace := readTraceFixture(t, "claude", false)
+	checkTraceOrder(t, trace, 72700)
+	h := trace.Header
+	if h.Tool != "claude" || h.Turns != 2 || h.FilesWritten != 4 || h.PossibleFiles != 1 || h.MalformedLines != 1 {
+		t.Fatalf("unexpected header: %+v", h)
+	}
+	requireTraceNumber(t, h.Tokens.Input, 704)
+	requireTraceNumber(t, h.Tokens.Output, 1375)
+	requireTraceNumber(t, h.Tokens.Cached, 0)
+	requireTraceNumber(t, h.Tokens.CacheWrite, 9240)
+	if h.Tokens.Reasoning != nil || !reflect.DeepEqual(h.Models, []string{"claude-sonnet-example"}) {
+		t.Fatalf("unexpected model usage: %+v", h)
+	}
+
+	inputs := traceEventsOf(trace, "input")
+	if len(inputs) != 3 || inputs[0].Injected || !inputs[1].Injected || !strings.Contains(inputs[1].Text, "<system-reminder>") {
+		t.Fatalf("unexpected inputs: %+v", inputs)
+	}
+	requireTraceNumber(t, inputs[0].OffsetMS, 420)
+	outputs := traceEventsOf(trace, "output")
+	if len(outputs) != 4 || outputs[1].Agent != "reviewer" {
+		t.Fatalf("subagent output missing: %+v", outputs)
+	}
+	thinking := traceEventsOf(trace, "thinking")
+	if len(thinking) != 2 || thinking[0].Thinking != "text" || !strings.Contains(thinking[0].Text, "creation time") ||
+		thinking[1].Thinking != "encrypted" || thinking[1].Text != "" || thinking[1].Tokens != nil {
+		t.Fatalf("unexpected thinking events: %+v", thinking)
+	}
+	other := traceEventsOf(trace, "other")
+	if len(other) != 1 || other[0].RecordType != "future_record" || len(traceEventsOf(trace, "compaction")) != 1 {
+		t.Fatalf("structural records missing: %+v", other)
+	}
+
+	calls := traceEventsOf(trace, "tool")
+	read, write, failed := calls[0].Call, calls[1].Call, calls[len(calls)-1].Call
+	if read.Output == nil || !strings.Contains(*read.Output, "package internal") || read.Error == nil || *read.Error ||
+		write.ResultAt == nil || write.Output == nil || *write.Output != "Created internal/export.go" || failed.Error == nil || !*failed.Error {
+		t.Fatalf("calls not paired: %+v %+v %+v", read, write, failed)
+	}
+	requireTraceNumber(t, read.DurationMS, 1400)
+	requireTraceNumber(t, write.DurationMS, 2260)
+	writes := traceEventsOf(trace, "write")
+	if len(writes) != 6 {
+		t.Fatalf("want five recorded writes and one possible write, got %d", len(writes))
+	}
+	for i, want := range []struct {
+		path, tool, content, diff string
+		added, removed            int64
+	}{
+		{"internal/export.go", "Write", "func Export", "", 5, 0},
+		{"cmd/notes/main.go", "Edit", "", "+    exportNotes()", 4, 2},
+		{"README.md", "MultiEdit", "", "+Listing and exporting notes", 3, 2},
+		{"examples/notes.ipynb", "NotebookEdit", "!notes export\n", "Cell export-demo", 1, 0},
+	} {
+		e, w := writes[i], writes[i].Write
+		if w.Path != want.path || w.Tool != want.tool || w.Certainty != "recorded" || w.CallID == "" || w.CallEvent == "" ||
+			!strings.Contains(w.Content, want.content) || !strings.Contains(w.Diff, want.diff) {
+			t.Fatalf("unexpected write: %+v", w)
+		}
+		requireTraceNumber(t, w.LinesAdded, want.added)
+		requireTraceNumber(t, w.LinesRemoved, want.removed)
+		if i == 0 {
+			requireTraceNumber(t, e.OffsetMS, 10460)
+			if w.CallEvent != calls[1].ID {
+				t.Fatalf("write points to %q, want %q", w.CallEvent, calls[1].ID)
+			}
+		}
+	}
+	w := writes[4].Write
+	if w.Certainty != "possible" || w.Path != "reports/test.log" || w.LinesAdded != nil || !strings.Contains(w.Content, "tee") {
+		t.Fatalf("unexpected shell write: %+v", w)
+	}
+}
+
+func TestCodexTrace(t *testing.T) {
+	trace := readTraceFixture(t, "codex", false)
+	checkTraceOrder(t, trace, 21000)
+	h := trace.Header
+	if h.Tool != "codex" || h.Turns != 1 || h.FilesWritten != 4 || h.PossibleFiles != 3 || h.MalformedLines != 1 {
+		t.Fatalf("unexpected header: %+v", h)
+	}
+	requireTraceNumber(t, h.Tokens.Input, 320)
+	requireTraceNumber(t, h.Tokens.Output, 54)
+	requireTraceNumber(t, h.Tokens.Cached, 128)
+	requireTraceNumber(t, h.Tokens.Reasoning, 21)
+	usage := traceEventsOf(trace, "usage")
+	if len(usage) != 2 || usage[0].RecordType != "event_msg.token_count" || usage[1].RecordType != "token_usage_record" ||
+		usage[1].Model != "codex-example" {
+		t.Fatalf("usage duplicate or unavailable: %+v", usage)
+	}
+
+	inputs := traceEventsOf(trace, "input")
+	if len(inputs) != 3 || !inputs[0].Injected || !inputs[1].Injected || inputs[2].Injected {
+		t.Fatalf("unexpected inputs: %+v", inputs)
+	}
+	outputs := traceEventsOf(trace, "output")
+	if len(outputs) != 2 || outputs[1].Agent != "example-helper" {
+		t.Fatalf("subagent output missing: %+v", outputs)
+	}
+	thinking := traceEventsOf(trace, "thinking")
+	if len(thinking) != 4 {
+		t.Fatalf("want four reasoning events: %+v", thinking)
+	}
+	for i, status := range []string{"text", "summary", "encrypted", "empty"} {
+		if e := thinking[i]; e.Thinking != status || (e.Text == "") != (i > 1) {
+			t.Errorf("unexpected reasoning: %+v", e)
+		}
+	}
+	requireTraceNumber(t, thinking[2].Tokens.Reasoning, 5)
+	if thinking[3].Tokens != nil {
+		t.Fatalf("fabricated empty reasoning count: %+v", thinking[3].Tokens)
+	}
+
+	calls := traceEventsOf(trace, "tool")
+	if len(calls) != 5 || calls[0].Call.Output == nil || *calls[0].Call.Output != "Success. Updated files." ||
+		calls[1].Call.Error == nil || *calls[1].Call.Error || calls[2].Call.Error == nil || !*calls[2].Call.Error ||
+		calls[4].Call.Name != "shell" || calls[4].Call.Output == nil || *calls[4].Call.Output != "" {
+		t.Fatalf("unexpected tool pairing: %+v", calls)
+	}
+	requireTraceNumber(t, calls[0].Call.DurationMS, 1250)
+	requireTraceNumber(t, calls[4].OffsetMS, 12400)
+	requireTraceNumber(t, calls[4].Call.DurationMS, 400)
+
+	writes := traceEventsOf(trace, "write")
+	if len(writes) != 7 {
+		t.Fatalf("want four patch writes and three shell writes, got %d", len(writes))
+	}
+	for i, want := range []struct{ path, operation string }{
+		{"export.txt", "add"}, {"README.md", "edit"}, {"notes.txt", "move"}, {"legacy.txt", "delete"},
+	} {
+		e, w := writes[i], writes[i].Write
+		if w.Path != want.path || w.Operation != want.operation || w.Certainty != "recorded" || w.CallEvent != calls[0].ID || w.Diff == "" {
+			t.Fatalf("unexpected patch write: %+v", w)
+		}
+		requireTraceNumber(t, e.OffsetMS, 7250)
+	}
+	if w := writes[0].Write; w.Content != "One note\nSecond note\n" {
+		t.Fatalf("patch addition is wrong: %+v", w)
+	}
+	requireTraceNumber(t, writes[0].Write.LinesAdded, 2)
+	requireTraceNumber(t, writes[1].Write.LinesRemoved, 1)
+	if writes[2].Write.FromPath != "notes.old" || writes[3].Write.LinesRemoved != nil {
+		t.Fatalf("unexpected move/delete counts: %+v %+v", writes[2].Write, writes[3].Write)
+	}
+	if w := writes[6].Write; w.Certainty != "possible" || w.Path != "reports/complete" || w.CallEvent != calls[4].ID {
+		t.Fatalf("unexpected nested command write: %+v", w)
+	}
+}
+
+func TestTraceShellWrites(t *testing.T) {
+	cases := []struct {
+		command string
+		paths   []string
+	}{
+		{`printf "%s" value > "out file.txt"; echo again >> log.txt`, []string{"out file.txt", "log.txt"}},
+		{`test-runner 2>errors.log | tee -a output.log`, []string{"errors.log", "output.log"}},
+		{`sed -i 's/foo/bar/' file.txt`, []string{"file.txt"}},
+		{`mv before.txt after.txt && cp a.txt b.txt && rm -rf tmp`, []string{"after.txt", "before.txt", "b.txt", "tmp"}},
+		{`git apply example.patch`, []string{""}},
+		{`cat file.txt; echo ">" x; cat < input.txt 2>&1; git apply --check example.patch; sed -i`, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.command, func(t *testing.T) {
+			var got []string
+			for _, w := range shellWrites(c.command) {
+				got = append(got, w.Path)
+				if w.Certainty != "possible" || w.Content != c.command || w.LinesAdded != nil || w.LinesRemoved != nil {
+					t.Fatalf("unsupported shell inference: %+v", w)
+				}
+			}
+			if !reflect.DeepEqual(got, c.paths) {
+				t.Fatalf("paths = %v, want %v", got, c.paths)
+			}
+		})
+	}
+}
+
+func TestTraceRedactionAndHTMLEscaping(t *testing.T) {
+	const key = "sk_example_0123456789abcdef"
+	const password = "plainfixture0123456789"
+	const attack = "</script><script>window.traceInjected = true</script>"
+	for _, raw := range []bool{false, true} {
+		trace := readTraceFixture(t, "codex", raw)
+		jsonData, err := json.Marshal(trace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var html, terminal bytes.Buffer
+		if err := WriteTraceHTML(&html, trace); err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteTraceText(&terminal, trace, true, false); err != nil {
+			t.Fatal(err)
+		}
+		for _, output := range [][]byte{jsonData, html.Bytes(), terminal.Bytes()} {
+			for _, secret := range []string{key, password} {
+				if bytes.Contains(output, []byte(secret)) != raw {
+					t.Errorf("unexpected exposure for raw=%t", raw)
+				}
+			}
+			if bytes.Contains(output, []byte("[REDACTED]")) == raw {
+				t.Errorf("redaction marker does not match raw=%t", raw)
+			}
+		}
+		if strings.Contains(html.String(), attack) || strings.Count(html.String(), "</script>") != 2 {
+			t.Fatal("transcript content can close the data script")
+		}
+		_, after, ok := strings.Cut(html.String(), `<script id="trace-data" type="application/json">`)
+		firstScript, _, closed := strings.Cut(after, "</script>")
+		var decoded Trace
+		if !ok || !closed || json.Unmarshal([]byte(firstScript), &decoded) != nil {
+			t.Fatal("embedded JSON cannot be decoded")
+		}
+		if calls := traceEventsOf(decoded, "tool"); calls[1].Call.Output == nil || !strings.Contains(*calls[1].Call.Output, attack) {
+			t.Fatal("escaped transcript markup did not round-trip")
+		}
+	}
+}
+
+func TestTraceMissingTimestampsAndOrphanResults(t *testing.T) {
+	input := `{"type":"session_meta","payload":{"id":"test"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"orphan","output":"message"}}
+{"type":"response_item","payload":{"type":"function_call","name":"wait","call_id":"unfinished"}}
+`
+	trace, err := ParseTrace(strings.NewReader(input), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if trace.Header.Start != nil || trace.Header.DurationMS != nil || len(trace.Events) != 3 {
+		t.Fatalf("unexpected timestamps or events: %+v", trace)
+	}
+	for _, e := range trace.Events {
+		if e.OffsetMS != nil || e.Timestamp != nil {
+			t.Fatalf("invented time: %+v", e)
+		}
+	}
+	if trace.Events[1].Kind != "tool_result" || !strings.Contains(trace.Events[1].Text, "message") ||
+		trace.Events[2].Call.Output != nil || trace.Events[2].Call.Error != nil {
+		t.Fatalf("unmatched tool lifecycle lost: %+v", trace.Events)
+	}
+}

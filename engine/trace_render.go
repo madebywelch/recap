@@ -1,0 +1,298 @@
+package engine
+
+import (
+	"bufio"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+)
+
+//go:embed trace.html
+var traceHTML string
+
+// WriteTraceHTML writes a self-contained timeline. json.Marshal escapes '<',
+// '>' and '&', so transcript text cannot close the data script element.
+func WriteTraceHTML(w io.Writer, trace Trace) error {
+	data, err := json.Marshal(trace)
+	if err != nil {
+		return err
+	}
+	before, after, _ := strings.Cut(traceHTML, "<!-- TRACE_DATA -->")
+	out := bufio.NewWriter(w)
+	out.WriteString(before)
+	out.Write(data)
+	out.WriteString(after)
+	return out.Flush()
+}
+
+func traceSummary(e TraceEvent) string {
+	switch e.Kind {
+	case "session_start":
+		return "Session started"
+	case "turn_context":
+		if e.Model != "" {
+			return "Model · " + e.Model
+		}
+		return "Turn context"
+	case "turn_start":
+		return "Turn started"
+	case "turn_end":
+		if e.RecordType == "event_msg.turn_aborted" {
+			return "Turn interrupted"
+		}
+		return "Turn ended"
+	case "compaction":
+		if e.Text == "" {
+			return "Context compacted"
+		}
+	case "thinking":
+		if e.Thinking == "empty" || e.Thinking == "encrypted" {
+			s := "No thinking text recorded"
+			if e.Thinking == "encrypted" {
+				s = "Encrypted reasoning · no readable text"
+			}
+			if e.Tokens != nil {
+				s += fmt.Sprintf(" · %d reasoning tokens", *e.Tokens.Reasoning)
+			}
+			return s
+		}
+		if e.Thinking == "summary" {
+			return "Summary · " + traceFirstLine(e.Text)
+		}
+	case "tool":
+		call := e.Call
+		key := traceToolKey(call.Input)
+		s := call.Name
+		if key != "" {
+			s += " · " + key
+		}
+		if call.Error != nil && *call.Error {
+			s += " · error"
+		}
+		if call.DurationMS != nil {
+			s += " · " + traceDuration(call.DurationMS)
+		}
+		return s
+	case "write":
+		w := e.Write
+		s := w.Path
+		if s == "" {
+			s = "Path unavailable"
+		}
+		if w.FromPath != "" {
+			s = w.FromPath + " → " + s
+		}
+		for _, side := range []struct {
+			sign string
+			n    *int64
+		}{{"+", w.LinesAdded}, {"−", w.LinesRemoved}} {
+			if side.n != nil {
+				s += fmt.Sprintf(" %s%d", side.sign, *side.n)
+			}
+		}
+		return s + " · " + w.Certainty
+	case "usage":
+		s := traceTokenSummary(*e.Tokens)
+		if e.Model != "" {
+			s = e.Model + " · " + s
+		}
+		return s
+	}
+	if e.Text != "" {
+		return traceFirstLine(e.Text)
+	}
+	return e.RecordType
+}
+
+func traceToolKey(input string) string {
+	var args map[string]json.RawMessage
+	if json.Unmarshal([]byte(input), &args) == nil {
+		for _, key := range []string{"command", "cmd", "file_path", "notebook_path", "path", "pattern", "query", "url", "description"} {
+			if s := traceCommand(args[key]); s != "" {
+				return traceFirstLine(s)
+			}
+		}
+		if len(args) != 0 {
+			keys := make([]string, 0, len(args))
+			for key := range args {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			return strings.Join(keys, ", ")
+		}
+	}
+	if strings.HasPrefix(input, "*** Begin Patch\n") {
+		input = strings.TrimPrefix(input, "*** Begin Patch\n")
+	}
+	return traceFirstLine(input)
+}
+
+func traceFirstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func traceDuration(ms *int64) string {
+	if ms == nil {
+		return "—"
+	}
+	t := time.Duration(*ms) * time.Millisecond
+	if t < time.Minute {
+		return t.String()
+	}
+	return t.Round(time.Second).String()
+}
+
+func traceTokenSummary(tokens TraceTokens) string {
+	var parts []string
+	for _, item := range []struct {
+		name string
+		n    *int64
+	}{
+		{"input", tokens.Input}, {"output", tokens.Output}, {"cached", tokens.Cached},
+		{"cache write", tokens.CacheWrite}, {"reasoning", tokens.Reasoning}, {"total", tokens.Total},
+	} {
+		if item.n != nil {
+			parts = append(parts, fmt.Sprintf("%d %s", *item.n, item.name))
+		}
+	}
+	if len(parts) == 0 {
+		return "unavailable"
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (b *traceBuilder) redactEvent(e *TraceEvent) {
+	if !b.Header.Redacted {
+		return
+	}
+	for _, part := range []*string{&e.Agent, &e.RecordType, &e.Model, &e.Text} {
+		*part = redact(*part)
+	}
+	if c := e.Call; c != nil {
+		for _, part := range []*string{&c.ID, &c.Name, &c.Input, c.Output} {
+			if part != nil {
+				*part = redact(*part)
+			}
+		}
+	}
+	if w := e.Write; w != nil {
+		for _, part := range []*string{&w.Path, &w.FromPath, &w.CallID, &w.Tool, &w.Operation, &w.Content, &w.Diff} {
+			*part = redact(*part)
+		}
+	}
+}
+
+var traceLabels = map[string]string{
+	"input": "IN", "output": "OUT", "thinking": "THINK", "tool": "TOOL", "tool_result": "RESULT",
+	"write": "WRITE", "usage": "USAGE", "session_start": "START", "compaction": "COMPACT",
+	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "OTHER",
+}
+var traceColors = map[string]string{
+	"input": "34", "output": "32", "thinking": "35", "tool": "36", "write": "33",
+}
+
+func WriteTraceText(w io.Writer, trace Trace, verbose, color bool) error {
+	out := bufio.NewWriter(w)
+	h := trace.Header
+	prompt := "Codex"
+	if h.Tool == "claude" {
+		prompt = "Claude Code"
+	}
+	start := "unavailable"
+	if h.Start != nil {
+		start = h.Start.Format(time.RFC3339Nano)
+	}
+	models := strings.Join(h.Models, ", ")
+	if models == "" {
+		models = "unavailable"
+	}
+	cwd := h.Cwd
+	if cwd == "" {
+		cwd = "unavailable"
+	}
+	fmt.Fprintf(out, "recap trace · %s · %s\n", prompt, traceTerminal(models))
+	fmt.Fprintf(out, "%s · %s · %s\n", start, traceDuration(h.DurationMS), traceTerminal(cwd))
+	fmt.Fprintf(out, "%d turns · %d files written · %d possible files · %d malformed lines skipped\n", h.Turns, h.FilesWritten, h.PossibleFiles, h.MalformedLines)
+	names := make([]string, 0, len(h.ToolCalls))
+	for name := range h.ToolCalls {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var tools []string
+	for _, name := range names {
+		tools = append(tools, fmt.Sprintf("%s ×%d", traceTerminal(name), h.ToolCalls[name]))
+	}
+	if len(tools) == 0 {
+		tools = append(tools, "none")
+	}
+	fmt.Fprintf(out, "Tools  %s\nTokens %s\n\n", strings.Join(tools, " · "), traceTokenSummary(h.Tokens))
+	for _, e := range trace.Events {
+		label := fmt.Sprintf("%-7s", traceLabels[e.Kind])
+		if color {
+			if code := traceColors[e.Kind]; code != "" {
+				label = "\x1b[" + code + "m" + label + "\x1b[0m"
+			}
+		}
+		offset := "—"
+		if e.OffsetMS != nil {
+			offset = fmt.Sprintf("+%.3fs", float64(*e.OffsetMS)/1000)
+		}
+		var tags string
+		if e.Injected {
+			tags += "[injected] "
+		}
+		if e.Agent != "main" {
+			tags += "[" + e.Agent + "] "
+		}
+		fmt.Fprintf(out, "%11s  %s  %s\n", offset, label, traceTerminal(traceFirstLine(tags+e.Summary)))
+		if verbose {
+			if e.Text != "" {
+				traceTextBody(out, "", e.Text)
+			}
+			if e.Kind == "thinking" && e.Tokens != nil {
+				traceTextBody(out, "Tokens", traceTokenSummary(*e.Tokens))
+			}
+			if c := e.Call; c != nil {
+				traceTextBody(out, "Input", c.Input)
+				if c.Output == nil {
+					traceTextBody(out, "Output", "No tool result recorded")
+				} else {
+					traceTextBody(out, "Output", *c.Output)
+				}
+			}
+			if w := e.Write; w != nil {
+				if w.Content != "" {
+					traceTextBody(out, "Content", w.Content)
+				}
+				if w.Diff != "" {
+					traceTextBody(out, "Diff", w.Diff)
+				}
+			}
+		}
+	}
+	return out.Flush()
+}
+
+func traceTextBody(w io.Writer, label, text string) {
+	if label != "" {
+		fmt.Fprintf(w, "%23s\n", label)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		fmt.Fprintf(w, "                        %s\n", traceTerminal(line))
+	}
+}
+
+func traceTerminal(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\t' {
+			return '�'
+		}
+		return r
+	}, text)
+}
