@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
-const {resolve} = require("node:path");
+const {execFileSync, spawn} = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const {join, resolve} = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
@@ -392,6 +395,347 @@ async function testFiles(browser, url) {
   await page.close();
 }
 
+
+// Notes on the real served page: write, reload, edit, delete, and survive a note added from the command line.
+const demo = resolve(__dirname, "../testdata/trace-demo.jsonl");
+const clockFlags = ["--tz", "America/New_York", "--clock", "12"];
+
+function watch(page) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  return errors;
+}
+
+async function serve(recap, notesFile) {
+  const server = spawn(recap, ["trace", demo, "--serve", "--notes", notesFile, ...clockFlags], {stdio: ["ignore", "pipe", "inherit"]});
+  const url = await new Promise((done, fail) => {
+    let out = "";
+    server.stdout.on("data", chunk => {
+      out += chunk;
+      if (out.includes("\n")) done(out.split("\n")[0].trim());
+    });
+    server.on("exit", code => fail(new Error("recap trace --serve exited with " + code)));
+  });
+  return {server, url};
+}
+
+// The timeline's lanes from the top, checked for even gaps, the axis right under the last lane,
+// and a canvas no taller than the lanes and the axis labels need.
+async function checkLanes(page) {
+  const {bands, bottom, height} = await page.evaluate(() => {
+    const bands = lanes.map((kind, i) => [labels[kind], yStart + i * rowHeight - laneHeight / 2, yStart + i * rowHeight + laneHeight / 2]);
+    if (hasContextSize) bands.push(["Context size", contextY - 7, contextY + 11]);
+    if (noteLaneShown) bands.push(["Notes", noteLaneY() - laneHeight / 2, noteLaneY() + laneHeight / 2]);
+    return {bands, bottom: chartBottom, height: document.querySelector("#chart").clientHeight};
+  });
+  const gaps = bands.slice(1).map((band, i) => band[1] - bands[i][2]);
+  assert.ok(gaps.every(gap => gap > 0 && gap === gaps[0]), "even lane gaps " + gaps);
+  assert.equal(bottom - bands.at(-1)[2], gaps[0] + 2, "the axis sits under the last lane");
+  assert.ok(height - bottom <= 22, "canvas is " + (height - bottom) + "px taller than the axis");
+  return bands.map(band => band[0]);
+}
+
+const savedNotes = file => JSON.parse(fs.readFileSync(file, "utf8")).notes;
+const editorClosed = page => page.waitForFunction(() => !document.querySelector(".note-editor"));
+
+async function testServedNotes(browser, recap) {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const {server, url} = await serve(recap, notesFile);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  try {
+    await page.goto(url);
+    const {events, header, notes_api: api} = JSON.parse(await page.locator("#trace-data").textContent());
+    assert.equal(api.revision, 0);
+    assert.equal(await page.locator(".note-card").count(), 0);
+    const rows = events.filter(e => e.kind !== "usage").length;
+    assert.equal(await page.locator("#count").textContent(), rows + " of " + events.length + " events");
+    assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size"], "no notes, no Notes lane");
+
+    // An event note through the row's Add note control. The text is the person's own, markup included.
+    const failing = events.findIndex(e => e.call?.error && e.call.input.includes("go test ./..."));
+    const hostile = "Fails before HTTP </script><img src=x onerror=\"window.pwned=1\">\nsecond line kept";
+    await page.locator(`#events [data-index="${failing}"]`).hover();
+    await page.locator("#events .note-add").click();
+    await page.locator(".note-editor textarea").fill(hostile);
+    await page.locator(".note-editor input").fill("first-run  #failure");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    assert.match(await page.locator("#note-toast").textContent(), /^Saved/);
+
+    // A moment note at the cursor's time, through "Note this moment". Clicking the axis sets the cursor.
+    const chart = page.locator("#chart");
+    const box = await chart.boundingBox();
+    const margin = await page.evaluate(() => margin);
+    const x = ms => box.x + margin + ms / header.duration_ms * (box.width - margin - 12);
+    await page.mouse.click(x(113000), box.y + await page.evaluate(() => chartBottom + 8));
+    assert.equal(await page.locator("#chart-cursor").textContent(), "at 1:53.0");
+    await page.locator(".note-moment").click();
+    await page.locator(".note-editor textarea").fill("The brief changes here");
+    await page.locator(".note-save").click();
+    await editorClosed(page);
+
+    // A period note: select on the timeline, then N.
+    await page.mouse.move(x(26000), box.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(x(185000), box.y + 30, {steps: 8});
+    await page.mouse.up();
+    const [start, end] = /range=(\d+)-(\d+)/.exec(await page.evaluate(() => location.hash)).slice(1).map(Number);
+    assert.equal(await page.locator("#note-period").isVisible(), true);
+    await page.keyboard.press("n");
+    assert.match(await page.locator(".note-editor-title").textContent(), /^New note on 0:26 to 3:05/);
+    await page.keyboard.type("The fix lands in this stretch");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+
+    let saved = savedNotes(notesFile);
+    assert.equal(saved.length, 3);
+    const [eventNote, momentNote, periodNote] = saved;
+    assert.deepEqual(eventNote.anchor, {kind: "event", offset_ms: events[failing].offset_ms, source: events[failing].source, event_kind: "tool"});
+    assert.equal(eventNote.text, hostile);
+    assert.deepEqual(eventNote.tags, ["first-run", "failure"]);
+    assert.deepEqual(momentNote.anchor, {kind: "moment", offset_ms: 113000});
+    assert.deepEqual(periodNote.anchor, {kind: "period", offset_ms: start, end_ms: end});
+
+    // After a reload all three show in the table, the Notes lane and the list.
+    await page.goto(url);
+    const block = page.locator(`#events [data-index="${failing}"]`).locator("xpath=../following-sibling::*[1]");
+    assert.equal(await block.getAttribute("class"), "note-block");
+    assert.equal(await block.locator(".note-text").textContent(), hostile);
+    assert.equal(await page.locator("#events img").count(), 0);
+    assert.equal(await page.evaluate(() => window.pwned), undefined);
+    assert.equal(await page.locator("#events .note-row").count(), 2);
+    assert.match(await page.locator("#events .note-row").nth(0).textContent(), /^0:26\.0.*NoteCovers0:26 to 3:05/);
+    assert.match(await page.locator("#count").textContent(), / · 3 notes$/);
+    assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Notes"]);
+    assert.deepEqual(await page.evaluate(() => noteHits.map(hit => Boolean(hit.period))).then(hits => hits.sort()), [false, false, true]);
+    await page.locator("#notes-tab").click();
+    assert.equal(await page.locator("#notes-tab-count").textContent(), "3");
+    assert.deepEqual(await page.locator("#notes-view .note-item-head .mono").allTextContents(), ["0:20.4", "0:26 to 3:05", "1:53.0"]);
+
+    // Hovering a mark in the lane names the note; clicking it jumps there.
+    Object.assign(box, await chart.boundingBox());
+    const lane = box.y + await page.evaluate(() => noteLaneY());
+    await page.mouse.move(x(113000), lane);
+    assert.match(await page.locator(".note-tip").textContent(), /^The brief changes here\n1:53\.0 · /);
+    await page.mouse.click(x(113000), lane);
+    const momentCard = page.locator(`.note-card[data-note="${momentNote.id}"]`);
+    assert.equal(await momentCard.evaluate(card => card === document.activeElement && card.classList.contains("note-flash")), true);
+
+    // Edit one, delete another.
+    await momentCard.getByRole("button", {name: "Edit"}).click();
+    await page.locator(".note-editor textarea").fill("The brief changes here: keep insertion order");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    const periodCard = page.locator(`.note-card[data-note="${periodNote.id}"]`);
+    await periodCard.getByRole("button", {name: "Delete"}).click();
+    await periodCard.getByRole("button", {name: "Delete"}).click();
+    await page.waitForFunction(id => !document.querySelector(`.note-card[data-note="${id}"]`), periodNote.id);
+    saved = savedNotes(notesFile);
+    assert.deepEqual(saved.map(note => note.id), [eventNote.id, momentNote.id]);
+    assert.equal(saved[1].text, "The brief changes here: keep insertion order");
+
+    // A note added from the command line while the page is open survives a save from the page.
+    const cli = execFileSync(recap, ["note", "add", demo, "--notes", notesFile, "--at", "0:30", "--author", "Automated check", "From the command line"]).toString().trim();
+    const output = events.findIndex(e => e.kind === "output" && e.offset_ms > 300000);
+    await page.locator(`#events [data-index="${output}"]`).focus();
+    await page.keyboard.press("n");
+    await page.keyboard.type("Saved after the command line note");
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    saved = savedNotes(notesFile);
+    assert.equal(saved.length, 4);
+    assert.ok(saved.some(note => note.id === cli) && saved.some(note => note.text === "Saved after the command line note"));
+    assert.equal(await page.locator(`.note-card[data-note="${cli}"] .note-author`).textContent(), "Automated check");
+    await page.locator("#notes-tab").click();
+    await page.locator("#notes-view select[aria-label='Author']").selectOption("Automated check");
+    assert.deepEqual(await page.locator("#notes-view li:not([hidden]) .note-item-text").allTextContents(), ["From the command line"]);
+    await page.locator("#notes-view select[aria-label='Author']").selectOption("");
+
+    // Keyboard: Esc on typed text asks first, then discards; an empty editor closes at once.
+    const quiet = events.findIndex(e => e.kind === "thinking");
+    await page.locator(`#events [data-index="${quiet}"]`).focus();
+    await page.keyboard.press("n");
+    await page.keyboard.type("Not yet");
+    await page.keyboard.press("Escape");
+    assert.match(await page.locator(".note-editor-message").textContent(), /^Discard what you wrote\?/);
+    assert.equal(await page.locator(".note-editor textarea").inputValue(), "Not yet");
+    await page.keyboard.press("Escape");
+    await editorClosed(page);
+    assert.equal(await page.locator(`#events [data-index="${quiet}"]`).evaluate(row => row === document.activeElement), true);
+    await page.keyboard.press("n");
+    await page.keyboard.press("Escape");
+    await editorClosed(page);
+    assert.equal(savedNotes(notesFile).length, 4);
+    // The page saved on a stale revision, was refused once, took the new list and saved again.
+    const conflict = "Failed to load resource: the server responded with a status of 409 (Conflict)";
+    assert.equal(errors.filter(error => error === conflict).length, 1);
+    errors.splice(errors.indexOf(conflict), 1);
+    await testNoteFilters(page, events, header);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+    server.kill();
+  }
+}
+
+// Notes hide and show with the chosen file, the period, the kinds filter and search.
+async function testNoteFilters(page, events, header) {
+  await page.goto(page.url().split("#")[0]);
+  const shown = () => page.locator("#events .note-card:visible").evaluateAll(cards => cards.map(card => card.querySelector(".note-text").textContent));
+  const all = await shown();
+  assert.equal(all.length, 4);
+  await page.locator("#kind-filter").selectOption("note");
+  assert.deepEqual(await shown(), all);
+  const rows = await page.locator("#events .event:not([hidden]) .row-button").count();
+  assert.equal(rows, 2, "Notes shows only the events that carry notes");
+  await page.locator("#kind-filter").selectOption("tool");
+  assert.deepEqual(await shown(), [all.find(text => text.startsWith("Fails before"))]);
+  await page.locator("#kind-filter").selectOption("");
+  await page.locator("#search").fill("insertion order");
+  await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
+  assert.deepEqual(await shown(), ["The brief changes here: keep insertion order"]);
+  await page.locator("#search").fill("first-run");
+  await page.waitForFunction(() => /^1 of .* · 1 note$/.test(document.querySelector("#count").textContent) &&
+    document.querySelector("#events .note-block:not([hidden]) .note-text")?.textContent.startsWith("Fails before"));
+  assert.deepEqual(await shown(), [all.find(text => text.startsWith("Fails before"))]);
+  await page.locator("#search").fill("");
+  await page.waitForFunction(() => / · 4 notes$/.test(document.querySelector("#count").textContent));
+  await page.locator("#files .file-pick").first().click();
+  assert.deepEqual(await shown(), []);
+  await page.locator("#file-chip-clear").click();
+  await page.goto(page.url().split("#")[0] + "#range=100000-200000");
+  assert.deepEqual(await shown(), ["The brief changes here: keep insertion order"]);
+  // Jumping from the list clears what hides the note.
+  await page.locator("#notes-tab").click();
+  await page.locator("#notes-view .note-item", {hasText: "From the command line"}).click();
+  assert.equal(await page.evaluate(() => location.hash), "");
+  assert.equal(await page.locator(".note-card", {hasText: "From the command line"}).isVisible(), true);
+}
+
+// A static file keeps notes in this browser, and its download imports into the notes file.
+async function testStaticNotes(browser, recap) {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-static-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  execFileSync(recap, ["trace", demo, "--notes", notesFile, ...clockFlags, "--out", html]);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  await page.goto(pathToFileURL(html).href);
+  const {events} = JSON.parse(await page.locator("#trace-data").textContent());
+  await page.locator("#notes-tab").click();
+  assert.match(await page.locator(".notes-local").textContent(), /^Notes here live in this browser only\. Run recap trace <session> --serve to save them to the notes file\.$/);
+  const read = events.findIndex(e => e.call?.name === "Read");
+  await page.locator(`#events [data-index="${read}"]`).focus();
+  await page.keyboard.press("n");
+  assert.equal(await page.locator(".note-editor-message").textContent(), "Saved in this browser only.");
+  await page.keyboard.type("Reads the test first\nthen the code");
+  await page.keyboard.press("Control+Enter");
+  await editorClosed(page);
+  await page.goto(pathToFileURL(html).href + "#range=60000-90000");
+  await page.locator("#note-period").click();
+  await page.keyboard.type("A quiet stretch");
+  await page.keyboard.press("Control+Enter");
+  await editorClosed(page);
+  await page.goto(pathToFileURL(html).href);
+  assert.deepEqual(await page.locator("#events .note-text").allTextContents(), ["Reads the test first\nthen the code", "A quiet stretch"]);
+  assert.equal(await page.locator("#events .note-author").first().textContent(), "This browser");
+  await page.locator("#notes-tab").click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#notes-download").click()]);
+  const file = join(dir, "download.json");
+  await download.saveAs(file);
+  const imported = execFileSync(recap, ["note", "import", demo, file, "--notes", notesFile]).toString();
+  assert.equal(imported, "Imported 2 notes. Skipped 0 already saved.\n");
+  const trace = JSON.parse(execFileSync(recap, ["trace", demo, "--notes", notesFile, "--format", "json"]));
+  assert.deepEqual(trace.notes.map(note => [note.anchor.kind, note.event_id ?? null, note.text]), [
+    ["event", events[read].id, "Reads the test first\nthen the code"], ["period", null, "A quiet stretch"]]);
+  assert.ok(trace.notes.every(note => note.author.trim() && !note.orphaned));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+// Notes on the rows main's fidelity fixture adds: a folded "Context added" row, a queue row,
+// and a response carrying its token line.
+async function testJoinedNotes(browser, recap) {
+  const fidelity = resolve(__dirname, "../testdata/trace-claude-fidelity.jsonl");
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-joined-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  const add = (where, text) => execFileSync(recap, ["note", "add", fidelity, "--notes", notesFile, ...where, text]);
+  add(["--event", "e3"], "On the folded row");
+  add(["--event", "e6"], "On the attached file");
+  add(["--event", "e12"], "On the queue");
+  add(["--event", "e13"], "On the response");
+  add(["--event", "e21"], "On a token row");
+  execFileSync(recap, ["trace", fidelity, "--notes", notesFile, "--out", html]);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  await page.goto(pathToFileURL(html).href);
+  const {events} = JSON.parse(await page.locator("#trace-data").textContent());
+  const at = id => events.findIndex(e => e.id === id);
+  const row = id => page.locator(`#events .event > [data-index="${at(id)}"]`).locator("..");
+  const card = text => page.locator(".note-card", {hasText: text});
+  assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Notes"]);
+
+  // Closed, the folded row keeps its own note under it and says it holds the inner one.
+  const folded = row("e3");
+  assert.match(await folded.textContent(), /7 context additions.*Holds 1 note/);
+  assert.equal(await folded.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
+  assert.equal(await card("On the folded row").isVisible(), true);
+  assert.equal(await card("On the attached file").isVisible(), false);
+  assert.match(await page.locator("#count").textContent(), / · 5 notes$/);
+  // Token rows stay folded, except one that carries a note.
+  assert.equal(await row("e21").isVisible(), true);
+  assert.equal(await row("e11").isVisible(), false);
+  // Open, the inner note shows under its addition, and the row's own note stays.
+  await folded.locator(".row-button").click();
+  const addition = folded.locator(`details[data-index="${at("e6")}"]`);
+  assert.equal(await addition.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
+  assert.equal(await card("On the attached file").isVisible(), true);
+  assert.equal(await card("On the folded row").isVisible(), true);
+  await folded.locator(".row-button").click();
+  assert.equal(await card("On the attached file").isVisible(), false);
+  assert.equal(await card("On the folded row").isVisible(), true);
+
+  // A response's note sits under the whole row, below its token line.
+  const response = row("e13");
+  const metric = await response.locator(".row-metric").boundingBox();
+  assert.match(await response.locator(".row-metric").textContent(), /^Read 75k tokens/);
+  const callout = await card("On the response").boundingBox();
+  assert.ok(callout.y >= metric.y + metric.height + 8, "the note clears the token line");
+  assert.equal(await response.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
+  assert.equal(await card("On the queue").isVisible(), true);
+
+  // The kinds filter offers both Notes and Token rows; search reaches an inner note on its own.
+  const options = await page.locator("#kind-filter option").allTextContents();
+  assert.ok(options.includes("Notes") && options.includes("Token rows"), options.join());
+  await page.locator("#kind-filter").selectOption("note");
+  const shownRows = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(buttons => buttons.map(b => Number(b.dataset.index)));
+  assert.deepEqual(await shownRows(), [at("e3"), at("e12"), at("e13"), at("e21")]);
+  await page.locator("#kind-filter").selectOption("usage");
+  assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On a token row"]);
+  await page.locator("#kind-filter").selectOption("");
+  await page.locator("#search").fill("attached file");
+  await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
+  assert.deepEqual(await shownRows(), [at("e6")]);
+  assert.equal(await card("On the attached file").isVisible(), true);
+  await page.locator("#search").fill("");
+  await page.goto(pathToFileURL(html).href + "#range=13500-15500");
+  assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On the queue", "On the response"]);
+
+  // The key names notes and their marks.
+  await page.locator("#key summary").click();
+  for (const term of ["Note", "Note dots", "Note bars", "Diamond marks", "Context size"]) {
+    assert.equal(await page.locator("#key dt", {hasText: new RegExp("^" + term + "$")}).isVisible(), true, term);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function testFidelity(browser, url) {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}});
   const errors = [];
@@ -456,12 +800,18 @@ async function testFidelity(browser, url) {
 
 async function main() {
   const started = Date.now();
-  const [url, longURL, fidelityURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
+  const [url, longURL, fidelityURL] = process.argv.slice(2, 5).map(file => pathToFileURL(resolve(file)).href);
+  const recap = process.argv[5] && resolve(process.argv[5]);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
     if (fidelityURL) await testFidelity(browser, fidelityURL);
+    if (recap) {
+      await testServedNotes(browser, recap);
+      await testStaticNotes(browser, recap);
+      await testJoinedNotes(browser, recap);
+    }
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {
     await browser.close();
