@@ -130,6 +130,8 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
   border-top: 0; border-radius: 0 0 10px 10px;
 }
 .event { border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
+/* An open row lays out at its real height, so jumps never measure a stale placeholder. */
+.event.open { content-visibility: visible; }
 #events button, #events summary, #events [tabindex] { scroll-margin-top: var(--pinned-height, 290px); }
 .row-button {
   width: 100%; min-height: 42px; border: 0; border-radius: 0; background: transparent; text-align: left;
@@ -155,12 +157,12 @@ pre {
   font-size: 12px; line-height: 1.55; tab-size: 4;
 }
 summary { cursor: pointer; }
-.event-detail, .file-write { margin-top: 7px; }
-.event-detail > summary, .file-write > summary {
+.event-detail { margin-top: 7px; }
+.event-detail > summary {
   border: 1px solid var(--rule); border-radius: 5px; padding: 7px 9px; font-size: 12px;
   font-weight: 600; background: var(--soft); overflow-wrap: anywhere;
 }
-.event-detail[open] > summary, .file-write[open] > summary { margin-bottom: 5px; }
+.event-detail[open] > summary { margin-bottom: 5px; }
 .diff-path, .diff-counts { font: 12px var(--mono); }
 .diff-counts { display: inline-block; margin-left: 8px; white-space: nowrap; }
 .diff-counts .add { color: var(--add-ink); }
@@ -178,12 +180,92 @@ summary { cursor: pointer; }
 .diff-gutter { color: var(--muted); text-align: right; padding-right: 5px; width: 6ch; user-select: none; }
 .diff-note { padding: 5px 0; color: var(--muted); font-size: 12px; }
 .diff-more { margin-top: 5px; font-size: 12px; }
-.files-panel { position: absolute; top: 6px; left: calc(100% + 14px); width: var(--files-width); }
-#files { max-height: calc(100dvh - 58px); overflow: auto; border-radius: 0 0 9px 9px; }
+.files-panel {
+  position: absolute; top: 6px; left: calc(100% + 14px); width: var(--files-width);
+  display: flex; flex-direction: column; max-height: calc(100dvh - 20px);
+}
+.files-panel > .panel-head { flex: none; }
+#files-count { margin-left: auto; }
+.files-tools { display: flex; gap: 6px; padding: 0 12px 8px; flex: none; }
+.files-tools[hidden] { display: none; }
+.files-tools input { flex: 1 1 0; min-width: 0; }
+.files-tools input, .files-tools select { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+#files {
+  --strip-left: 12px; --strip-right: 44px;
+  position: relative; overflow: auto; overscroll-behavior: contain; min-height: 0;
+  border-top: 1px solid var(--rule); border-radius: 0 0 9px 9px;
+}
 #files-toggle { display: none; }
-.file { padding: 10px 13px; border-top: 1px solid var(--rule); }
-.file > summary { font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
-.file-write time { font-weight: 400; }
+.files-axis {
+  position: sticky; top: 0; z-index: 2; height: 22px; padding: 0 var(--strip-right) 0 var(--strip-left);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--soft); border-bottom: 1px solid var(--rule);
+  color: var(--muted); font: 10px/1 var(--mono); font-variant-numeric: tabular-nums;
+}
+.files-axis span:last-child { text-align: right; }
+.file-list { list-style: none; margin: 0; padding: 0; }
+.file-group {
+  position: sticky; top: 22px; z-index: 1; padding: 7px 12px 3px;
+  background: var(--sheet); color: var(--muted); font: 600 11px var(--mono);
+  display: flex; gap: 8px; justify-content: space-between;
+}
+.file-group span:last-child { font-weight: 400; font-family: inherit; }
+.file-group[hidden], .file[hidden] { display: none; }
+.file { position: relative; border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto 46px; }
+.file-pick {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: baseline;
+  width: 100%; min-height: 0; padding: 6px 12px 7px; border: 0; border-radius: 0;
+  background: transparent; text-align: left;
+}
+.file-pick:focus-visible { outline-offset: -2px; }
+.file-pick:hover:not(:disabled) { background: var(--soft); }
+.file-pick[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.file-label { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.file-name { font: 600 12px var(--mono); overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.file-dir {
+  color: var(--muted); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis;
+  direction: rtl; text-align: left; flex: 0 1000 auto; min-width: 2ch;
+}
+.grouped .file-dir { display: none; }
+.file-lines, .file-writes { font: 11px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.file-lines { color: var(--muted); }
+.file-lines .add { color: var(--add-ink); }
+.file-lines .remove { color: var(--remove-ink); }
+.file-lines .possible { color: var(--muted); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-style: italic; }
+.file-track { height: 12px; }
+.file-writes { color: var(--muted); line-height: 12px; }
+.file-lines, .file-writes { justify-self: end; }
+.file-strip {
+  position: absolute; left: var(--strip-left); right: var(--strip-right); bottom: 7px; height: 12px;
+  background: linear-gradient(var(--strong-rule), var(--strong-rule)) 0 50% / 100% 1px no-repeat;
+}
+.file-strip.hot { cursor: pointer; }
+.strip-range { position: absolute; top: -2px; bottom: -2px; background: var(--accent); opacity: .16; border-radius: 1px; }
+.strip-range[hidden] { display: none; }
+.tick { position: absolute; top: 0; width: 2px; height: 12px; margin-left: -1px; background: var(--write); border-radius: 1px; }
+.tick.possible { background: transparent; box-shadow: inset 0 0 0 1px var(--write); width: 4px; margin-left: -2px; height: 8px; top: 2px; }
+.tick.out { opacity: .28; }
+.tick.lit { background: var(--accent); box-shadow: 0 0 0 1px var(--sheet); z-index: 1; }
+.tick.possible.lit { background: var(--sheet); box-shadow: inset 0 0 0 1px var(--accent); }
+.file.idle .file-pick > * { opacity: .45; }
+.file.idle .file-strip { opacity: .55; }
+.file-tip {
+  position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, 6px);
+  padding: 4px 7px; border-radius: 5px; background: var(--ink); color: var(--paper);
+  font: 11px/1.45 var(--mono); white-space: pre; box-shadow: 0 2px 6px #0003;
+}
+.file-tip[hidden] { display: none; }
+.file-chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 29px; max-width: min(280px, 100%);
+  padding: 0 2px 0 8px; border: 1px solid var(--accent); border-radius: 5px;
+  background: var(--accent-soft); color: var(--accent); font-size: 12px;
+}
+.file-chip[hidden] { display: none; }
+.file-chip b { font: 600 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.filters .file-chip button {
+  min-height: 23px; min-width: 23px; padding: 0 5px; border: 0; background: transparent; color: inherit; font-size: 14px; line-height: 1;
+}
+.filters .file-chip button:hover { background: var(--sheet); }
 .event-link {
   color: var(--accent); font-family: var(--mono); font-size: 11px; min-height: 26px;
   padding: 3px 6px; background: var(--soft); border-color: var(--rule); margin-top: 6px;
@@ -192,9 +274,11 @@ summary { cursor: pointer; }
 @media (max-width: 1200px) {
   .workspace { padding-right: 0; }
   #files-toggle { display: inline-block; margin-left: auto; }
-  .files-panel { display: none; top: 100%; left: auto; right: 0; width: min(100%, 380px); }
-  .files-panel.open { display: block; }
-  #files { max-height: max(90px, calc(100dvh - var(--pinned-height, 290px) - 62px)); }
+  .files-panel {
+    display: none; top: 100%; left: auto; right: 0; width: min(100%, 380px);
+    max-height: max(160px, calc(100dvh - var(--pinned-height, 290px) - 12px)); box-shadow: 0 8px 24px #0003;
+  }
+  .files-panel.open { display: flex; }
 }
 @media (max-width: 780px) {
   .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
@@ -280,7 +364,7 @@ summary { cursor: pointer; }
                     <dt>Shift + wheel</dt><dd>Pan when zoomed in</dd>
                     <dt>Scroll sideways</dt><dd>Pan when zoomed in</dd>
                     <dt>Ctrl or Cmd + wheel</dt><dd>Zoom around the pointer</dd>
-                    <dt>Esc</dt><dd>Clear the range</dd>
+                    <dt>Esc</dt><dd>Clear the file, then the range</dd>
                   </dl>
                 </details>
               </div>
@@ -296,6 +380,7 @@ summary { cursor: pointer; }
             <p id="range-summary"></p>
           </div>
           <div class="filters" role="search" aria-label="Filter events">
+            <span class="file-chip" id="file-chip" hidden><span>File</span><b id="file-chip-name"></b><button id="file-chip-clear" type="button" aria-label="Show all files">×</button></span>
             <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
             <select id="kind-filter" aria-label="Event kind"><option value="">All kinds</option></select>
             <button id="writes-only" type="button" aria-pressed="false">Disk writes only</button>
@@ -309,7 +394,14 @@ summary { cursor: pointer; }
         </div>
         <aside class="panel files-panel" id="files-panel" aria-labelledby="files-title">
           <div class="panel-head"><h2 id="files-title">Files</h2><span id="files-count" class="muted"></span></div>
+          <div class="files-tools" id="files-tools" hidden>
+            <input id="files-filter" type="search" autocomplete="off" placeholder="Filter paths" aria-label="Filter file paths">
+            <select id="files-sort" aria-label="Sort files" autocomplete="off">
+              <option value="first">First changed</option><option value="most">Most changed</option><option value="path">Path</option>
+            </select>
+          </div>
           <div id="files"></div>
+          <div class="file-tip" id="file-tip" role="tooltip" hidden></div>
         </aside>
       </div>
       <div class="panel" id="events" role="region" aria-label="Event list"></div>
@@ -478,7 +570,7 @@ for (const e of events) {
 const eventIndex = new Map(events.map((e, i) => [e.id, i]));
 const searchText = new Map();
 let matching = [], visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
-let range, keyboardAnchor;
+let range, keyboardAnchor, selectedFile = null;
 let jumpTop, naturalScrollEnd;
 
 function rowFor(e, i) {
@@ -533,7 +625,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
       show = searchText.get(i).includes(query);
     }
     if (show) matching.push(i);
-    show = show && inRange(e, range);
+    show = show && inRange(e, range) && (!selectedFile || selectedFile.events.has(i));
     if (show) visible.push(i);
     if (rows[i].hidden === show) rows[i].hidden = !show;
   });
@@ -542,6 +634,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
   setCursor(visible.includes(preferred) ? preferred : visible[0] ?? -1, false);
   if (resetScroll && pinned.getBoundingClientRect().top <= 0) scrollToEvent(visible[0]);
+  updateFiles();
   requestDraw();
 }
 
@@ -700,11 +793,13 @@ function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
     for (const details of row.querySelectorAll(".diff-group, .event-diff")) details.open = true;
   }
   button.setAttribute("aria-expanded", String(open));
+  row.classList.toggle("open", open);
 }
 
 for (const [button, open] of [[expandDiffs, true], [collapseDiffs, false]]) {
   button.addEventListener("click", () => {
-    for (const i of visible) if (hasDiff(events[i])) expand(i, open, open);
+    // With a file chosen, open each write once rather than again under its tool call.
+    for (const i of visible) if (hasDiff(events[i]) && (!open || !selectedFile || events[i].write)) expand(i, open, open);
   });
 }
 
@@ -751,6 +846,7 @@ function jump(i) {
     kindFilter.value = "";
     writesOnly.setAttribute("aria-pressed", "false");
   }
+  if (selectedFile && !selectedFile.events.has(i)) setFile(null);
   if (!inRange(events[i], range)) setRange(null, i, false);
   else if (rows[i].hidden) applyFilters(i, false);
   toggleFiles(false);
@@ -785,36 +881,286 @@ window.addEventListener("scroll", () => {
   });
 }, {passive: true});
 
+// Files: one row per written file with a strip of its writes over the whole session.
+// Choosing a row filters the events to that file, the way the timeline filters to a range.
 const files = new Map();
 events.forEach((e, i) => {
   if (!e.write) return;
   const path = e.write.path || "";
-  if (!files.has(path)) files.set(path, []);
-  files.get(path).push(i);
+  if (!files.has(path)) {
+    const shown = displayPath(path);
+    const slash = shown.lastIndexOf("/") + 1;
+    files.set(path, {
+      path, address: shown, name: shown.slice(slash) || "Path unavailable", dir: shown.slice(0, slash),
+      writes: [], events: new Set(), added: 0, removed: 0, counted: false, possible: 0
+    });
+  }
+  const file = files.get(path);
+  file.writes.push(i);
+  file.events.add(i);
+  const call = eventIndex.get(e.write.call_event);
+  if (call != null) file.events.add(call);
+  if (e.write.certainty === "possible") file.possible++;
+  const diff = diffs[e.id];
+  if (diff.added != null || diff.removed != null) file.counted = true;
+  file.added += diff.added ?? 0;
+  file.removed += diff.removed ?? 0;
 });
-byID("files-count").textContent = number(files.size);
+const fileList = [...files.values()];
+const fileByAddress = new Map();
+for (const file of fileList) if (file.address && !fileByAddress.has(file.address)) fileByAddress.set(file.address, file);
 const filePanel = byID("files");
 const filesToggle = byID("files-toggle");
+const filesFilter = byID("files-filter");
+const filesSort = byID("files-sort");
+const fileTip = byID("file-tip");
+const fileChip = byID("file-chip");
+const sessionLength = Math.max(header.duration_ms ?? 0, 1);
+const percent = ms => (Math.min(Math.max(ms / sessionLength, 0), 1) * 100).toFixed(3) + "%";
+let fileKeys, fileView = "";
+
 function toggleFiles(open) {
   byID("files-panel").classList.toggle("open", open);
   filesToggle.setAttribute("aria-expanded", String(open));
+  if (open) revealFile(selectedFile);
 }
 filesToggle.addEventListener("click", () => toggleFiles(filesToggle.getAttribute("aria-expanded") !== "true"));
-if (files.size === 0) filePanel.append(element("p", "empty", "No file writes found."));
-for (const [path, indices] of files) {
-  filePanel.append(disclosure(pathLabel("path", path), "file", false, file => {
-    for (const i of indices) {
-      const e = events[i];
-      const label = element("span", "", elapsed(e.offset_ms) + " · ");
-      label.append(timeNode(e.timestamp));
-      if (e.write.certainty === "possible") label.append(" · Possible");
-      file.append(disclosure(label, "file-write", false, details => {
-        renderDiff(details, diffs[e.id]);
-        details.append(eventLink("Go to event", i, "event-link"));
-      }));
-    }
-  }));
+
+function lineCounts(node, added, removed, counted, possibleOnly) {
+  node.replaceChildren();
+  if (counted) node.append(element("span", added ? "add" : "", "+" + number(added)), " ", element("span", removed ? "remove" : "", "−" + number(removed)));
+  else node.append(element("span", "possible", possibleOnly ? "possible" : "no counts"));
 }
+
+function fileRow(file) {
+  const item = element("li", "file");
+  const pick = element("button", "file-pick");
+  pick.type = "button";
+  pick.tabIndex = -1;
+  pick.setAttribute("aria-pressed", "false");
+  pick.title = file.path || "Path unavailable";
+  const label = element("span", "file-label");
+  const dir = element("span", "file-dir");
+  dir.append(element("bdi", "", file.dir));
+  label.append(element("span", "file-name", file.name), dir);
+  const lines = element("span", "file-lines");
+  const writes = element("span", "file-writes");
+  pick.append(label, lines, element("span", "file-track"), writes);
+  const strip = element("div", "file-strip");
+  strip.setAttribute("aria-hidden", "true");
+  const band = element("span", "strip-range");
+  band.hidden = true;
+  strip.append(band);
+  const ticks = [];
+  for (const i of file.writes) {
+    const at = events[i].offset_ms;
+    if (at == null) continue;
+    const tick = element("span", "tick" + (events[i].write.certainty === "possible" ? " possible" : ""));
+    tick.style.left = percent(at);
+    strip.append(tick);
+    ticks.push({i, at, tick});
+  }
+  item.append(pick, strip);
+  Object.assign(file, {item, pick, lines, writesNode: writes, band, ticks, view: ""});
+  pick.addEventListener("click", () => chooseFile(selectedFile === file ? null : file));
+  strip.addEventListener("pointermove", event => hoverTick(file, event));
+  strip.addEventListener("pointerleave", () => hoverTick(file, null));
+  strip.addEventListener("click", event => {
+    const hit = tickAt(file, event);
+    if (hit) jump(hit.i);
+    else pick.click();
+  });
+  return item;
+}
+
+function tickAt(file, event) {
+  const box = event.currentTarget.getBoundingClientRect();
+  const x = event.clientX - box.left;
+  let best, distance = 6;
+  for (const hit of file.ticks) {
+    const d = Math.abs(hit.at / sessionLength * box.width - x);
+    if (d <= distance) { best = hit; distance = d; }
+  }
+  return best;
+}
+
+let litTick;
+function hoverTick(file, event) {
+  const hit = event && tickAt(file, event);
+  if (litTick?.tick !== hit?.tick) {
+    litTick?.tick.classList.remove("lit");
+    hit?.tick.classList.add("lit");
+  }
+  litTick = hit;
+  file.item.querySelector(".file-strip").classList.toggle("hot", Boolean(hit));
+  fileTip.hidden = !hit;
+  if (!hit) return;
+  const e = events[hit.i], diff = diffs[e.id];
+  const order = file.writes.indexOf(hit.i) + 1;
+  let text = "Write " + order + " of " + file.writes.length;
+  if (diff.added != null || diff.removed != null) text += " · +" + (diff.added ?? 0) + " −" + (diff.removed ?? 0);
+  if (e.write.certainty === "possible") text += " · possible";
+  text += "\n" + elapsed(e.offset_ms) + " · " + wallTime(e.timestamp);
+  fileTip.textContent = text;
+  const panel = byID("files-panel").getBoundingClientRect();
+  const tick = hit.tick.getBoundingClientRect();
+  const half = fileTip.offsetWidth / 2;
+  fileTip.style.left = clamp(tick.left + tick.width / 2 - panel.left, half + 4, panel.width - half - 4) + "px";
+  fileTip.style.top = tick.bottom - panel.top + "px";
+}
+
+const fileItems = element("ol", "file-list");
+const fileGroups = new Map();
+if (fileList.length === 0) filePanel.append(element("p", "empty", "No file writes found."));
+else {
+  const axis = element("div", "files-axis");
+  axis.setAttribute("aria-hidden", "true");
+  axis.append(element("span", "", elapsed(0, 0)), element("span", "", elapsed(header.duration_ms ?? 0, 0)));
+  filePanel.append(axis, fileItems);
+  for (const file of fileList) {
+    fileItems.append(fileRow(file));
+    if (!fileGroups.has(file.dir)) {
+      const group = element("li", "file-group");
+      group.setAttribute("aria-hidden", "true");
+      group.append(element("span", "", file.dir || "./"), element("span"));
+      fileGroups.set(file.dir, {node: group, files: []});
+    }
+    fileGroups.get(file.dir).files.push(file);
+  }
+  fileList[0].pick.tabIndex = 0;
+}
+byID("files-tools").hidden = fileList.length < 8;
+
+function sortFiles() {
+  const by = filesSort.value;
+  const order = [...fileList];
+  const first = file => events[file.writes[0]].offset_ms ?? Infinity;
+  if (by === "most") order.sort((a, b) => b.added + b.removed - a.added - a.removed || b.writes.length - a.writes.length || first(a) - first(b));
+  // Folders stay together, files in the working directory first, paths outside it last.
+  else if (by === "path") order.sort((a, b) => a.dir.startsWith("/") - b.dir.startsWith("/") ||
+    a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name));
+  else order.sort((a, b) => first(a) - first(b));
+  const fragment = document.createDocumentFragment();
+  let dir;
+  for (const file of order) {
+    if (by === "path" && file.dir !== dir) fragment.append(fileGroups.get(dir = file.dir).node);
+    fragment.append(file.item);
+  }
+  fileItems.replaceChildren(fragment);
+  filePanel.classList.toggle("grouped", by === "path");
+  updateFiles();
+}
+
+filesSort.addEventListener("change", sortFiles);
+filesFilter.addEventListener("input", () => updateFiles());
+
+// Refresh counts and the range band, then show the rows that match the path filter
+// and, with a range, only the files written in it. The chosen file always stays.
+function updateFiles() {
+  if (!fileList.length) return;
+  const key = range ? range.join("-") : "";
+  const band = range && [percent(range[0]), percent(range[1] - range[0])];
+  if (fileKeys !== key) for (const file of fileList) {
+    let writes = 0, added = 0, removed = 0, counted = false, first, last;
+    for (const i of file.writes) {
+      const e = events[i];
+      if (!inRange(e, range)) continue;
+      const diff = diffs[e.id];
+      writes++;
+      added += diff.added ?? 0;
+      removed += diff.removed ?? 0;
+      counted ||= diff.added != null || diff.removed != null;
+      first ??= e.offset_ms;
+      last = e.offset_ms ?? last;
+    }
+    for (const {tick, i} of file.ticks) tick.classList.toggle("out", !inRange(events[i], range));
+    file.touched = writes > 0;
+    file.item.classList.toggle("idle", !writes);
+    file.band.hidden = !band;
+    if (band) [file.band.style.left, file.band.style.width] = band;
+    if (writes) lineCounts(file.lines, added, removed, counted, file.possible === file.writes.length);
+    else file.lines.replaceChildren();
+    file.writesNode.textContent = "×" + number(writes);
+    const scope = range ? " in the range" : "";
+    let label = (file.address || "Path unavailable") + ", " + number(writes) + " " + noun(writes, "write") + scope;
+    if (counted) label += ", " + number(added) + " " + noun(added, "line") + " added, " + number(removed) + " removed";
+    if (file.possible) label += ", " + number(file.possible) + " possible";
+    if (writes) label += ", first at " + elapsed(first, 0) + (writes > 1 ? ", last at " + elapsed(last, 0) : "");
+    file.pick.setAttribute("aria-label", label);
+  }
+  fileKeys = key;
+  const query = filesFilter.value.trim().toLowerCase();
+  let touched = 0, shown = 0;
+  for (const file of fileList) {
+    file.pick.setAttribute("aria-pressed", String(file === selectedFile));
+    if (file.touched) touched++;
+    const hidden = file !== selectedFile && (!file.touched || Boolean(query) && !file.address.toLowerCase().includes(query));
+    if (file.item.hidden !== hidden) file.item.hidden = hidden;
+    if (!hidden) shown++;
+  }
+  for (const {node, files} of fileGroups.values()) {
+    const listed = files.filter(file => !file.item.hidden).length;
+    node.hidden = listed === 0;
+    node.lastChild.textContent = (listed < files.length ? number(listed) + " of " : "") + number(files.length) + " " + noun(files.length, "file");
+  }
+  let count = number(fileList.length);
+  if (shown < touched || range) count = number(shown) + " of " + count;
+  byID("files-count").textContent = count + (range ? " in range" : "");
+}
+
+function setFile(file, write = true) {
+  selectedFile = file;
+  fileChip.hidden = !file;
+  if (file) {
+    byID("file-chip-name").textContent = file.address || file.name;
+    fileChip.title = file.path || "Path unavailable";
+    byID("file-chip-clear").setAttribute("aria-label", "Show all files, not only " + (file.address || file.name));
+  }
+  if (write) writeHash();
+}
+
+function chooseFile(file) {
+  setFile(file);
+  if (file) {
+    for (const other of fileList) other.pick.tabIndex = other === file ? 0 : -1;
+  }
+  if (file && filesToggle.offsetWidth && filesToggle.getAttribute("aria-expanded") === "true") {
+    toggleFiles(false);
+    filesToggle.focus({preventScroll: true});
+  }
+  resetFilters();
+}
+
+function revealFile(file) {
+  if (!file) return;
+  for (const other of fileList) other.pick.tabIndex = other === file ? 0 : -1;
+  const top = file.item.offsetTop - filePanel.clientHeight / 3;
+  if (top > 0) filePanel.scrollTop = top;
+}
+
+byID("file-chip-clear").addEventListener("click", () => {
+  const file = selectedFile;
+  chooseFile(null);
+  if (file && !filesToggle.offsetWidth) file.pick.focus({preventScroll: true});
+});
+
+fileItems.addEventListener("keydown", event => {
+  const moves = {ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity};
+  if (!(event.key in moves) || !event.target.matches(".file-pick")) return;
+  event.preventDefault();
+  const picks = [...fileItems.querySelectorAll(".file:not([hidden]) > .file-pick")];
+  const at = picks.indexOf(event.target);
+  const next = picks[clamp(at + moves[event.key], 0, picks.length - 1)];
+  if (!next) return;
+  event.target.tabIndex = -1;
+  next.tabIndex = 0;
+  next.focus();
+});
+fileItems.addEventListener("focusin", event => {
+  if (!event.target.matches(".file-pick")) return;
+  for (const pick of fileItems.querySelectorAll(".file-pick[tabindex='0']")) if (pick !== event.target) pick.tabIndex = -1;
+  event.target.tabIndex = 0;
+});
 
 const chart = byID("chart");
 const pen = chart.getContext("2d");
@@ -840,11 +1186,34 @@ function cursorTime() {
   return range && at != null ? Math.max(at, range[0]) : at;
 }
 
-function readRange() {
-  const match = /^#range=(\d+)-(\d+)$/.exec(location.hash);
-  if (!match) return null;
-  const start = Number(match[1]), end = Number(match[2]);
-  return start < end && end <= header.duration_ms ? [start, end] : null;
+// The address keeps the view as #range=START-END&file=PATH. Unknown or bad parts are ignored.
+function readHash() {
+  const view = {range: null, file: null};
+  for (const part of location.hash.slice(1).split("&")) {
+    const [key, value = ""] = part.split("=", 2);
+    if (key === "range") {
+      const match = /^(\d+)-(\d+)$/.exec(value);
+      const start = Number(match?.[1]), end = Number(match?.[2]);
+      if (match && start < end && end <= header.duration_ms) view.range = [start, end];
+    } else if (key === "file") {
+      let path;
+      try {
+        path = decodeURIComponent(value);
+      } catch {
+        continue;
+      }
+      view.file = fileByAddress.get(path) ?? null;
+    }
+  }
+  return view;
+}
+
+function writeHash() {
+  const parts = [];
+  if (range) parts.push("range=" + range.join("-"));
+  if (selectedFile?.address) parts.push("file=" + encodeURIComponent(selectedFile.address));
+  const hash = parts.length ? "#" + parts.join("&") : "";
+  if (hash !== location.hash) history.replaceState(null, "", hash || location.href.split("#")[0]);
 }
 
 function rangeWallTime(ms) {
@@ -898,8 +1267,7 @@ function updateRangeSummary() {
 function setRange(bounds, preferred = cursor, resetScroll = true) {
   if (drag) finishDrag();
   range = bounds;
-  const hash = range ? "#range=" + range.join("-") : "";
-  if (hash !== location.hash) history.replaceState(null, "", hash || location.href.split("#")[0]);
+  writeHash();
   updateRangeSummary();
   applyFilters(preferred, resetScroll);
 }
@@ -918,7 +1286,9 @@ byID("clear-range").addEventListener("click", () => {
 window.addEventListener("hashchange", () => {
   if (drag) finishDrag();
   keyboardAnchor = undefined;
-  range = readRange();
+  const view = readHash();
+  range = view.range;
+  setFile(view.file, false);
   updateRangeSummary();
   applyFilters();
 });
@@ -1020,7 +1390,7 @@ function drawChart() {
     const b = Math.min(width - right, Math.max(a + 3, xFor(end)));
     const y = yStart + lane * rowHeight;
     pen.fillStyle = laneColors[lane];
-    pen.globalAlpha = inRange(e, bounds) ? 1 : 0.22;
+    pen.globalAlpha = inRange(e, bounds) && (!selectedFile || selectedFile.events.has(i)) ? 1 : 0.22;
     pen.fillRect(a, y - 4, b - a, 8);
     marks[lane].push({a, b, i});
   }
@@ -1240,6 +1610,12 @@ document.addEventListener("keydown", event => {
     toggleFiles(false);
     filesToggle.focus({preventScroll: true});
   }
+  if (event.target === filesFilter && filesFilter.value) return;
+  if (selectedFile) {
+    event.preventDefault();
+    chooseFile(null);
+    return;
+  }
   if (range || drag) {
     event.preventDefault();
     clearRange();
@@ -1252,9 +1628,12 @@ new ResizeObserver(() => {
 }).observe(pinned);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", requestDraw);
 setWindow(0, domain);
-range = readRange();
+const view = readHash();
+range = view.range;
+setFile(view.file, false);
 updateRangeSummary();
 applyFilters();
+revealFile(selectedFile);
 </script>
 </body>
 </html>

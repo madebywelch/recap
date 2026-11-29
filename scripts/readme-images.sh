@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 demo=testdata/trace-demo.jsonl
+long=testdata/trace-long.jsonl
 images="$PWD/docs/images"
 work=$(mktemp -d)
 session="$(agent-browser session id --scope worktree --prefix recap-images)-$$"
@@ -16,6 +17,7 @@ trap cleanup EXIT
 go build -o "$work/recap" .
 trace=("$work/recap" trace "$demo" --tz America/New_York --clock 12)
 "${trace[@]}" --out "$work/trace.html"
+"$work/recap" trace "$long" --tz America/New_York --clock 12 --out "$work/trace-long.html"
 
 browser open about:blank
 browser set media light
@@ -37,14 +39,19 @@ browser eval --stdin <<'JS'
   rows[thinking].firstChild.click();
   const rowTop = rows[test].getBoundingClientRect().top + window.scrollY;
   window.scrollTo(0, rowTop - document.querySelector("#pinned").offsetHeight);
-  const file = [...document.querySelectorAll("#files .path")].find(e => e.title.endsWith("/store/list.go"));
-  file.closest("summary").click();
 }
 JS
-browser wait --fn 'document.querySelector("#files .file-write") !== null'
-browser click '#files .file-write > summary'
-browser wait --fn 'document.querySelector("#files .diff-line.add") !== null'
 browser screenshot "$work/trace-detail-dark.png"
+
+# The long session: sort Files by most changed, choose the top file, and open its changes.
+browser set media light
+browser open "file://$work/trace-long.html"
+browser select '#files-sort' most
+browser click '#files .file-pick'
+browser eval 'window.scrollTo(0, document.querySelector("#pinned").getBoundingClientRect().top + window.scrollY)'
+browser click '#expand-diffs'
+browser wait --fn 'document.querySelector("#events .event:not([hidden]) .diff-line.add") !== null'
+browser screenshot "$work/trace-files.png"
 
 # Capture stdout on a PTY so recap emits its real ANSI colors.
 (
@@ -98,6 +105,6 @@ browser set viewport 1080 680 2
 browser open "file://$work/terminal.html"
 browser screenshot "$work/trace-terminal.png"
 
-for picture in trace trace-detail-dark trace-terminal; do
+for picture in trace trace-detail-dark trace-files trace-terminal; do
   cp "$work/$picture.png" "$images/$picture.png"
 done

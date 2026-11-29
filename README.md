@@ -40,11 +40,11 @@ recap trace testdata/trace-demo.jsonl
 
 ### Output formats
 
-- **HTML** is the default. Open the self-contained page in a browser to select a time range, search events, or browse changes in the Files panel. Use `--out` to choose the output path.
+- **HTML** is the default. Open the self-contained page in a browser to select a time range, search events, or filter them to one file from the Files panel. Use `--out` to choose the output path.
 - **Terminal** with `--format text` prints the timeline to stdout. It uses color on a terminal unless `NO_COLOR` is set. Add `--verbose` for wall-clock times, full event details, and diffs. For a paged view, run `recap trace --latest --format text | less`.
 - **JSON** with `--format json` prints the trace for use by other tools. [Trace JSON schema](docs/trace-json.md)
 
-![Dark trace with a failed test expanded beneath the pinned timeline and a diff open in Files](docs/images/trace-detail-dark.png)
+![Dark trace with a failed test and the thinking after it expanded beneath the pinned timeline](docs/images/trace-detail-dark.png)
 
 ![Opening lines of the terminal trace showing session totals and colored event labels](docs/images/trace-terminal.png)
 
@@ -54,10 +54,15 @@ HTML and text default to a 12-hour US Eastern clock (EST in winter, EDT in summe
 
 Scroll the page to explore the events. The timeline and filters stay at the top. On narrower screens, use the **Files** button to open the file list.
 
+![A 37-minute session with Files sorted by most changed, one file chosen, and its changes open in the events](docs/images/trace-files.png)
+
 - Drag across the timeline to filter the events to a time range. Drag an edge to resize it or the middle to move it. A horizontal swipe selects on touch screens. A vertical swipe scrolls the page.
 - Click a time to jump to the nearest event that matches the filters. Clicking outside the range clears it first. Use **Clear range**, Escape, or a double-click on the chart to clear the range. The file URL keeps the range in its fragment so the same selection opens on reload.
 - Use **+**, **−**, **Zoom to selection**, or **Reset** to change the view. Ctrl or Cmd plus wheel zooms around the pointer. Pan a zoomed timeline with Shift+drag, Shift+wheel, or horizontal trackpad scrolling. Vertical scrolling still moves the page.
 - With the chart focused, use Left or Right Arrow to step between events, Shift+Left or Shift+Right to extend a range from the cursor, and Enter to zoom to that range.
+- The **Files** panel lists each written file once with its folder, its number of writes, and the lines added and removed. A strip under each file marks every write across the whole session, so you can see when it changed. Hollow marks are **possible** writes. Hover a mark for its time, or click it to jump to that write.
+- Click a file to show only its writes and the tool calls that made them. The other marks on the timeline dim and a chip names the file above the events. **Expand all diffs** then opens each change to that file in order. Click the file again, the chip's ×, or press Escape to show every file. The file works together with the time range, search, kind, and **Disk writes only**, and the URL fragment keeps it with the range.
+- With a range selected, the panel lists only the files written in it, with counts for the range. On longer sessions, filter the paths or sort by first changed, most changed, or path. Sorting by path groups files by folder. Up and Down Arrow move between files, and Enter chooses one.
 
 ## What the transcript can show
 

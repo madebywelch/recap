@@ -193,20 +193,212 @@ async function test(browser, url) {
   await page.goto(url + "#range=127600-128280");
   assert.match(await page.locator("#range-summary").textContent(), /\b1 tool call · 1 file written\b/);
   await page.locator("#files-toggle").click();
-  const file = page.locator("#files .file").first();
-  await file.locator(":scope > summary").click();
-  await file.locator(".file-write > summary").first().click();
-  await file.getByRole("button", {name: "Go to event"}).first().click();
+  await page.locator("#files .file:not([hidden]) .file-pick").first().click();
   assert.equal(await page.locator("#files-panel").isVisible(), false);
-  assert.equal(await page.locator("#events .current .row-button").getAttribute("aria-expanded"), "true");
+  assert.equal(await page.locator("#file-chip").isVisible(), true);
+  assert.match(await addressRange(), /^#range=127600-128280&file=internal%2Fstore%2Flist\.go$/);
+  const listWrite = events.findIndex(event => event.write?.path.endsWith("/store/list.go"));
+  await checkRows([events.findIndex(event => event.id === events[listWrite].write.call_event), listWrite]);
   assert.deepEqual(errors, []);
 }
 
+// The long staged session: about 60 files over 37 minutes, written by scripts/make-long-session.py.
+async function testFiles(browser, url) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.goto(url);
+  const {events, header, diffs, paths} = JSON.parse(await page.locator("#trace-data").textContent());
+  const shown = path => paths[path] ?? path;
+  const files = new Map();
+  events.forEach((event, i) => {
+    if (!event.write) return;
+    if (!files.has(event.write.path)) files.set(event.write.path, {path: event.write.path, writes: [], calls: new Set(), lines: 0});
+    const file = files.get(event.write.path);
+    file.writes.push(i);
+    file.calls.add(event.write.call_event);
+    file.lines += (diffs[event.id].added ?? 0) + (diffs[event.id].removed ?? 0);
+  });
+  assert.ok(files.size >= 50 && events.filter(event => event.write).length >= 150, "the long fixture is long");
+  const fileEvents = file => events.flatMap((event, i) => file.writes.includes(i) || file.calls.has(event.id) ? [i] : []);
+  const all = events.map((_, i) => i);
+  const rowsShown = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(
+    buttons => buttons.map(button => Number(button.dataset.index))
+  );
+  async function checkRows(expected) {
+    assert.deepEqual(await rowsShown(), expected);
+    assert.equal(await page.locator("#count").textContent(), expected.length + " of " + events.length + " events");
+  }
+  const listed = () => page.locator("#files .file:not([hidden]) .file-pick").evaluateAll(picks => picks.map(pick => pick.title));
+  const row = file => page.locator(`#files .file-pick[title="${file.path}"]`);
+  const chip = page.locator("#file-chip");
+  const hash = () => page.evaluate(() => location.hash);
+  const fileHash = file => "file=" + encodeURIComponent(shown(file.path));
+
+  // Every written file is listed exactly once, earliest first.
+  const titles = await listed();
+  assert.equal(titles.length, files.size);
+  assert.deepEqual(titles, [...files.keys()]);
+  assert.equal(await page.locator("#files-count").textContent(), String(files.size));
+  await checkRows(all);
+
+  // Choosing a file filters the events to its writes and the calls that made them.
+  const busiest = [...files.values()].sort((a, b) => b.writes.length - a.writes.length)[0];
+  assert.ok(busiest.writes.length >= 5);
+  await row(busiest).click();
+  await checkRows(fileEvents(busiest));
+  assert.equal(await row(busiest).getAttribute("aria-pressed"), "true");
+  assert.equal(await chip.isVisible(), true);
+  assert.equal(await page.locator("#file-chip-name").textContent(), shown(busiest.path));
+  assert.equal(await hash(), "#" + fileHash(busiest));
+
+  // Expand all opens each change to that file once, in order.
+  await page.locator("#expand-diffs").click();
+  const opened = await page.locator('#events .event:not([hidden]) .row-button[aria-expanded="true"]').evaluateAll(
+    buttons => buttons.map(button => Number(button.dataset.index))
+  );
+  assert.deepEqual(opened, busiest.writes);
+  await page.waitForFunction(count => document.querySelectorAll("#events .event:not([hidden]) .event-diff[open] .diff-view").length === count,
+    busiest.writes.length);
+  await page.locator("#collapse-diffs").click();
+
+  // The chip, the row itself, and Escape each clear it.
+  await page.locator("#file-chip-clear").click();
+  await checkRows(all);
+  assert.equal(await chip.isVisible(), false);
+  assert.equal(await hash(), "");
+  await row(busiest).click();
+  await checkRows(fileEvents(busiest));
+  await row(busiest).click();
+  await checkRows(all);
+  await row(busiest).click();
+  await page.keyboard.press("Escape");
+  await checkRows(all);
+
+  // File, range and kind combine; the panel follows the range.
+  const chart = page.locator("#chart");
+  async function point(ms) {
+    const box = await chart.boundingBox();
+    return {x: box.x + 76 + ms / header.duration_ms * (box.width - 88), y: box.y + 107};
+  }
+  const spread = [...files.values()].find(file => file.writes.length >= 3 &&
+    events[file.writes.at(-1)].offset_ms - events[file.writes[0]].offset_ms > header.duration_ms / 2);
+  assert.ok(spread, "fixture has a file written early and late");
+  await row(spread).click();
+  const a = await point(0), b = await point(header.duration_ms / 2);
+  await page.mouse.move(a.x + 2, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, {steps: 8});
+  await page.mouse.up();
+  const [start, end] = /range=(\d+)-(\d+)/.exec(await hash()).slice(1).map(Number);
+  assert.match(await hash(), new RegExp("^#range=\\d+-\\d+&" + fileHash(spread).replace(/[.]/g, "\\.") + "$"));
+  const inRange = i => events[i].offset_ms != null && events[i].offset_ms <= end &&
+    events[i].offset_ms + (events[i].call?.duration_ms ?? 0) >= start;
+  await page.locator("#kind-filter").selectOption("write");
+  const combined = fileEvents(spread).filter(i => inRange(i) && events[i].kind === "write");
+  assert.ok(combined.length > 0 && combined.length < spread.writes.length);
+  await checkRows(combined);
+  const touched = [...files.values()].filter(file => file.writes.some(inRange));
+  assert.ok(touched.length < files.size);
+  assert.equal(await page.locator("#files-count").textContent(), touched.length + " of " + files.size + " in range");
+  assert.deepEqual(new Set(await listed()), new Set(touched.map(file => file.path)));
+  assert.equal(await row(spread).locator(".file-writes").textContent(), "×" + spread.writes.filter(inRange).length);
+
+  // The view survives a reload; bad values are ignored.
+  const kept = await hash();
+  await page.reload();
+  assert.equal(await hash(), kept);
+  await checkRows(fileEvents(spread).filter(inRange));
+  assert.equal(await page.locator("#file-chip-name").textContent(), shown(spread.path));
+  for (const bad of ["#file=nope", "#file=%E0%A4%A&range=bad", "#range=5-1&file="]) {
+    await page.goto(url + bad);
+    await page.reload();
+    await checkRows(all);
+    assert.equal(await chip.isVisible(), false);
+  }
+
+  // A tick names its time on hover and jumps to its write.
+  await page.goto(url);
+  const target = [...files.values()].find(file => file.writes.length === 1 && events[file.writes[0]].write.certainty === "recorded");
+  const tick = row(target).locator("xpath=../div[contains(@class, 'file-strip')]/span[contains(@class, 'tick')]");
+  const box = await tick.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const write = events[target.writes[0]];
+  const elapsed = await page.locator(`#events .row-button[data-index="${target.writes[0]}"] .row-times .mono`).textContent();
+  assert.match(await page.locator("#file-tip").textContent(), new RegExp("^Write 1 of 1 · \\+\\d+ −\\d+\\n" + elapsed.replace(".", "\\.") + " · \\d+:\\d\\d:\\d\\d [AP]M EDT$"));
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const current = page.locator("#events .event.current .row-button");
+  assert.equal(await current.getAttribute("data-index"), String(target.writes[0]));
+  assert.equal(await current.getAttribute("aria-expanded"), "true");
+  assert.equal(write.kind, "write");
+
+  // The path filter and each sort.
+  await page.locator("#files-filter").fill("workers/");
+  const workers = [...files.keys()].filter(path => shown(path).includes("workers/"));
+  assert.ok(workers.length > 1);
+  assert.deepEqual(await listed(), workers);
+  assert.equal(await page.locator("#files-count").textContent(), workers.length + " of " + files.size);
+  await page.locator("#files-filter").fill("");
+  const first = file => events[file.writes[0]].offset_ms;
+  await page.locator("#files-sort").selectOption("most");
+  assert.deepEqual(await listed(), [...files.values()].sort((a, b) =>
+    b.lines - a.lines || b.writes.length - a.writes.length || first(a) - first(b)).map(file => file.path));
+  await page.locator("#files-sort").selectOption("path");
+  const grouped = await page.locator("#files .file-list > li:not([hidden])").evaluateAll(items => items.map(item =>
+    item.classList.contains("file-group") ? {group: item.firstChild.textContent} : {path: item.firstChild.title}));
+  const seen = new Set();
+  let folder;
+  for (const item of grouped) {
+    if (item.group) {
+      assert.ok(!seen.has(item.group), "each folder appears once");
+      seen.add(folder = item.group);
+    } else {
+      const display = shown(item.path);
+      assert.equal(display.slice(0, display.lastIndexOf("/") + 1) || "./", folder);
+    }
+  }
+  assert.equal(grouped.filter(item => item.path).length, files.size);
+  assert.equal(grouped.at(-1).path.startsWith("/"), true, "paths outside the working directory come last");
+  await page.locator("#files-sort").selectOption("first");
+  assert.deepEqual(await listed(), [...files.keys()]);
+
+  // Rows are buttons: arrows move between them and Enter chooses.
+  await page.locator("#files .file-pick").first().focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  const third = [...files.values()][2];
+  assert.equal(await page.evaluate(() => document.activeElement.title), third.path);
+  await page.keyboard.press("Enter");
+  await checkRows(fileEvents(third));
+  await page.keyboard.press("Escape");
+  await checkRows(all);
+
+  // Narrow: the Files button opens the panel, choosing a file closes it.
+  await page.setViewportSize({width: 390, height: 844});
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await page.locator("#files-toggle").click();
+  assert.equal(await page.locator("#files-panel").isVisible(), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await row(busiest).click();
+  assert.equal(await page.locator("#files-panel").isVisible(), false);
+  assert.equal(await chip.isVisible(), true);
+  await checkRows(fileEvents(busiest));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
-  const url = pathToFileURL(resolve(process.argv[2])).href;
+  const started = Date.now();
+  const [url, longURL] = process.argv.slice(2).map(file => pathToFileURL(resolve(file)).href);
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
+    if (longURL) await testFiles(browser, longURL);
+    console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {
     await browser.close();
   }
