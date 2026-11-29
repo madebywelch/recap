@@ -287,7 +287,8 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 		hasLine := len(raw) != 0
 		if raw = bytes.TrimSpace(raw); len(raw) != 0 {
 			var line traceLine
-			if json.Unmarshal(raw, &line) != nil || line.Type == "" {
+			line.unreadable = json.Unmarshal(raw, &line) != nil
+			if line.Type == "" {
 				b.Header.MalformedLines++
 			} else {
 				line.fingerprint = traceFingerprint(raw)
@@ -323,6 +324,7 @@ func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 }
 
 type traceLine struct {
+	unreadable         bool
 	order              int
 	fingerprint        string
 	Type               string          `json:"type"`
@@ -406,7 +408,10 @@ func (b *traceBuilder) parseLine(line traceLine, order int) {
 			Source: TraceSource{Line: order, Part: "record", RecordID: redact(line.UUID), Fingerprint: line.fingerprint}},
 		order: order, anchor: b.last,
 	}
-	if b.Header.Tool == "claude" {
+	if line.unreadable {
+		event.Kind, event.Text = "other", "Recorded fields were in an unsupported format."
+		b.emit(event)
+	} else if b.Header.Tool == "claude" {
 		b.claude(line, event)
 	} else {
 		b.codex(line, event)

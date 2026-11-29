@@ -167,12 +167,8 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		if call.DurationMS != nil {
 			s += " · " + traceDuration(call.DurationMS)
 		}
-		if n := call.MoreFiles; n != nil && *n > 0 {
-			if *n == 1 {
-				s += " · 1 more file changed than was recorded"
-			} else {
-				s += fmt.Sprintf(" · %d more files changed than were recorded", *n)
-			}
+		if detail := traceMoreFiles(call.MoreFiles); detail != "" {
+			s += " · " + detail
 		}
 		return s
 	case "write":
@@ -231,6 +227,16 @@ func traceKindSummary(kind string) string {
 		return "Session notice"
 	}
 	return "Session event"
+}
+
+func traceMoreFiles(n *int64) string {
+	if n == nil || *n <= 0 {
+		return ""
+	}
+	if *n == 1 {
+		return "1 more file changed than was recorded"
+	}
+	return fmt.Sprintf("%d more files changed than were recorded", *n)
 }
 
 func traceToolKey(call *TraceCall, showPath func(string) string) string {
@@ -397,13 +403,19 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		fmt.Fprintf(out, "Run settings · %s\n", traceTerminal(settings))
 	}
 	shown, folded, omitted := 0, 0, 0
-	for _, count := range h.Records {
+	var omittedTypes []string
+	for kind, count := range h.Records {
 		shown += count.Shown
 		folded += count.Folded
 		omitted += count.NotShown
+		if count.NotShown != 0 {
+			omittedTypes = append(omittedTypes, fmt.Sprintf("%s ×%d", traceTerminal(kind), count.NotShown))
+		}
 	}
 	if omitted > 0 {
-		fmt.Fprintf(out, "Records in this file · %d shown · %d folded into events · %d not shown\n", shown, folded, omitted)
+		sort.Strings(omittedTypes)
+		fmt.Fprintf(out, "Records in this file · %d shown · %d folded into events · %d not shown (%s)\n",
+			shown, folded, omitted, strings.Join(omittedTypes, ", "))
 	}
 	if n := len(trace.Notes); n != 0 {
 		fmt.Fprintf(out, "%d %s\n", n, traceNoun(n, "note"))
@@ -467,7 +479,17 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		if len(group) > 1 {
 			summary = traceContextGroup(group)
 		}
+		moreFiles := ""
+		if e.Call != nil {
+			moreFiles = traceMoreFiles(e.Call.MoreFiles)
+			if moreFiles != "" {
+				summary = strings.TrimSuffix(summary, " · "+moreFiles)
+			}
+		}
 		summary = traceTerminalSummary(tags + summary)
+		if moreFiles != "" {
+			summary += " · " + moreFiles
+		}
 		if e.Usage != nil {
 			if line := traceUsageLine(*e.Usage, h.Tool); line != "" {
 				summary += " · " + line

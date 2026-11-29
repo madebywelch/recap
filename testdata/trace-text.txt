@@ -2,7 +2,7 @@ recap trace · Codex · codex-example
 2026-02-11 4:42:00 AM EST · 21s · /workspace/example
 1 turn · 5 files written · 3 possible files · 1 malformed line skipped
 Run settings · Model · codex-example · Effort · high · Approval policy · on-request · Branch · topic/export · CLI version · 0.98.0
-Records in this file · 28 shown · 5 folded into events · 1 not shown
+Records in this file · 28 shown · 5 folded into events · 1 not shown (event_msg ×1)
 Tools  apply_patch ×2 · exec ×1 · exec_command ×2 · shell ×1
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
 

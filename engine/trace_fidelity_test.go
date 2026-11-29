@@ -68,13 +68,14 @@ func TestRecordDisposition(t *testing.T) {
 	data := `{"type":"assistant","sessionId":"example","message":{"content":[{"type":"tool_use","name":"Read","id":"read","input":{}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"read","content":"Example"}]}}
 {"type":"tools-used"}
-{"type":"future_example"}` + "\n\nmalformed\n "
+{"type":"future_example"}
+{"type":"new_format","timestamp":123}` + "\n\nmalformed\n "
 	trace, err := ParseTrace(strings.NewReader(data), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for kind, want := range map[string]TraceRecordCount{
-		"assistant": {Shown: 1}, "user": {Folded: 1}, "tools-used": {NotShown: 1}, "future_example": {Shown: 1},
+		"assistant": {Shown: 1}, "user": {Folded: 1}, "tools-used": {NotShown: 1}, "future_example": {Shown: 1}, "new_format": {Shown: 1},
 	} {
 		if got := trace.Header.Records[kind]; got != want {
 			t.Errorf("%s: got %+v, want %+v", kind, got, want)

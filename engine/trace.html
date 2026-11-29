@@ -712,10 +712,12 @@ function rowCopy(e, summary) {
     const line = element("span", "row-metric");
     const usage = e.usage ? usageLine(e.usage) : "";
     const pct = e.usage && capacityPercent(contextSize(e.usage), e.model_context_window);
-    if (usage) line.append(usage + (pct ? " · " + pct : ""));
-    if (e.stop_label && e.kind !== "turn_end") {
-      if (usage) line.append(" · ");
-      line.append(element("span", markedStop(e) ? "stop-mark" : "", e.stop_label));
+    const counts = usage ? usage + (pct ? " · " + pct : "") : "";
+    if (markedStop(e)) {
+      line.append(element("span", "stop-mark", e.stop_label));
+      if (counts) line.append(" · " + counts);
+    } else {
+      line.textContent = [counts, e.kind === "turn_end" ? "" : e.stop_label].filter(Boolean).join(" · ");
     }
     copy.append(line);
   }
@@ -940,7 +942,6 @@ function eventBody(e, allDiffs) {
   function field(label, text) {
     body.append(element("p", "detail-label", label), element("pre", "", text));
   }
-  eventFacts(e, field, body);
   if (e.thinking) {
     const explanation = {
       text: "Recorded thinking", summary: "Recorded summary · full thinking text unavailable",
@@ -956,6 +957,7 @@ function eventBody(e, allDiffs) {
     field(usageLine(usage) || "Token usage", usageDetails(usage));
   } else if (e.tokens) field("Tokens", tokenText(e.tokens));
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
+  eventFacts(e, field, body);
   if (e.call) {
     const paths = callWrites.get(e.id);
     if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
@@ -1002,7 +1004,9 @@ function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
       for (const index of group) {
         const item = events[index];
         body.append(disclosure(item.summary, "event-detail", true, details => {
-          details.append(timeNode(item.timestamp), " · " + item.record_type);
+          const record = element("p", "muted mono", elapsed(item.offset_ms) + " · ");
+          record.append(timeNode(item.timestamp), " · " + item.record_type);
+          details.append(record);
           if (item.text) details.append(element("p", "detail-label", contextDetailLabel(item)), element("pre", "", item.text));
           if (item.settings) details.append(element("p", "detail-label", "Settings"),
             element("pre", "", settingsText(item.settings).join("\n")));

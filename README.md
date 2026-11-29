@@ -36,12 +36,14 @@ recap trace testdata/trace-demo.jsonl
 - User input, agent replies, and any thinking the transcript recorded.
 - Tool calls with their inputs, results, and elapsed time when both timestamps are available.
 - File changes with the path, a link to the tool call, and a colored diff when the transcript has the changed text.
-- Token usage reported by the source.
+- What Claude Code gave the model to read, including reminders, file attachments, and tool list changes.
+- Tokens read, reused from cache, and written by each response, plus a Context size lane showing how much the model was given to read.
+- Recorded stop reasons, turn timings, and settings changes. The Tool and token breakdown lists what happened to each record type.
 
 ### Output formats
 
 - **HTML** is the default. Open the self-contained page in a browser to select a time range, search events, or filter them to one file from the Files panel. Use `--out` to choose the output path.
-- **Terminal** with `--format text` prints the timeline to stdout. It uses color on a terminal unless `NO_COLOR` is set. Add `--verbose` for wall-clock times, full event details, and diffs. For a paged view, run `recap trace --latest --format text | less`.
+- **Terminal** with `--format text` prints the timeline to stdout. It uses color on a terminal unless `NO_COLOR` is set. Add `--verbose` for wall-clock times, full event details, and diffs. Add `--usage-rows` to show standalone token rows. For a paged view, run `recap trace --latest --format text | less`.
 - **JSON** with `--format json` prints the trace for use by other tools. [Trace JSON schema](docs/trace-json.md)
 
 ![Dark trace with a failed test and the thinking after it expanded beneath the pinned timeline](docs/images/trace-detail-dark.png)
@@ -59,6 +61,7 @@ Scroll the page to explore the events. The timeline and filters stay at the top.
 - Drag across the timeline to filter the events to a time range. Drag an edge to resize it or the middle to move it. A horizontal swipe selects on touch screens. A vertical swipe scrolls the page.
 - Click a time to jump to the nearest event that matches the filters. Clicking outside the range clears it first. Use **Clear range**, Escape, or a double-click on the chart to clear the range. The file URL keeps the range in its fragment so the same selection opens on reload.
 - Use **+**, **−**, **Zoom to selection**, or **Reset** to change the view. Ctrl or Cmd plus wheel zooms around the pointer. Pan a zoomed timeline with Shift+drag, Shift+wheel, or horizontal trackpad scrolling. Vertical scrolling still moves the page.
+- The **Token rows** choice shows individual usage records. **What am I looking at** explains the row types, token terms, and timeline marks.
 - With the chart focused, use Left or Right Arrow to step between events, Shift+Left or Shift+Right to extend a range from the cursor, and Enter to zoom to that range.
 - The **Files** panel lists each written file once with its folder, its number of writes, and the lines added and removed. A strip under each file marks every write across the whole session, so you can see when it changed. Hollow marks are **possible** writes. Hover a mark for its time, or click it to jump to that write.
 - Click a file to show only its writes and the tool calls that made them. The other marks on the timeline dim and a chip names the file above the events. **Expand all diffs** then opens each change to that file in order. Click the file again, the chip's ×, or press Escape to show every file. The file works together with the time range, search, kind, and **Disk writes only**, and the URL fragment keeps it with the range.
@@ -83,9 +86,9 @@ recap trace session.jsonl --serve
 ## What the transcript can show
 
 - **Codex thinking.** Codex can save encrypted reasoning, a readable summary, or readable reasoning text. For an encrypted-only block, the trace shows when it happened if there is a timestamp. Reasoning token counts appear when the transcript reports them. Full text is unavailable for encrypted blocks.
-- **Claude Code thinking.** The trace shows readable thinking saved in the transcript, with secret redaction applied by default. Claude Code can also store redacted thinking blocks whose text is unavailable.
+- **Claude Code thinking.** The trace shows readable thinking saved in the transcript, with secret redaction applied by default. When Claude Code saves a thinking duration or token count, the trace can show those figures even when the thinking text is unavailable.
 - **File tools.** Claude Code file tools and Codex patches appear as **recorded** writes. A recorded failure suppresses the write. If the outcome or changed text is missing, the trace may have only the call or path as evidence.
-- **Shell commands.** The trace labels a redirect or another recognized write command as a **possible** write based on its arguments. It can miss writes inside scripts or commands it does not recognize. It does not check the filesystem to confirm the write.
+- **Shell commands.** Claude Code Bash results can include recorded file changes and diffs. For shell commands without recorded edits, the trace labels a redirect or another recognized write command as a **possible** write based on its arguments. It can miss writes inside scripts or commands it does not recognize. It does not check the filesystem to confirm the write.
 
 ## Daily brief
 
