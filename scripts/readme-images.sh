@@ -21,7 +21,7 @@ browser open about:blank
 browser set media light
 browser set viewport 1440 900 2
 browser open "file://$work/trace.html#range=107000-245000"
-browser wait --fn '!document.querySelector("#range-summary").hidden'
+browser wait --fn '!document.querySelector("#range-meta").hidden'
 browser screenshot "$work/trace.png"
 
 browser set media dark

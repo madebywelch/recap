@@ -13,19 +13,26 @@ import (
 	"github.com/madebywelch/recap/engine"
 )
 
-func TestTraceCLIJSONGolden(t *testing.T) {
+func TestTraceCLIGolden(t *testing.T) {
 	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
-	var out, stderr bytes.Buffer
-	err := runTrace([]string{"testdata/trace-codex.jsonl", "--format", "json"}, &out, &stderr)
-	if err != nil || stderr.Len() != 0 {
-		t.Fatalf("trace: %v, stderr: %s", err, stderr.String())
-	}
-	want, err := os.ReadFile("testdata/trace-v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(want, out.Bytes()) {
-		t.Fatal("trace JSON differs from testdata/trace-v1.json")
+	for _, tt := range []struct{ format, path string }{
+		{"json", "testdata/trace-v1.json"},
+		{"text", "testdata/trace-text.txt"},
+	} {
+		t.Run(tt.format, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			err := runTrace([]string{"testdata/trace-codex.jsonl", "--format", tt.format}, &out, &stderr)
+			if err != nil || stderr.Len() != 0 {
+				t.Fatalf("trace: %v, stderr: %s", err, stderr.String())
+			}
+			want, err := os.ReadFile(tt.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(want, out.Bytes()) {
+				t.Fatalf("trace %s differs from %s", tt.format, tt.path)
+			}
+		})
 	}
 }
 

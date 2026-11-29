@@ -65,32 +65,54 @@ dd { overflow-wrap: anywhere; }
 .metric-note { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .panel { border: 1px solid var(--strong-rule); border-radius: 10px; background: var(--sheet); min-width: 0; }
 .panel-head { padding: 6px 14px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.timeline-head { padding-block: 3px; }
 .timeline-title { display: flex; align-items: baseline; gap: 10px; }
 .chart-actions, .diff-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .chart-actions button { min-width: 29px; min-height: 29px; padding: 3px 7px; font-size: 12px; }
-.chart-wrap { padding: 0 14px 7px; border-bottom: 1px solid var(--rule); }
+.chart-wrap { padding: 0 14px 2px; border-bottom: 1px solid var(--rule); }
 .chart-plot { position: relative; }
 #chart { display: block; width: 100%; height: 114px; cursor: crosshair; border-radius: 5px; touch-action: pan-y; }
 .cursor-line { position: absolute; top: 4px; left: 0; border-left: 1px dashed var(--accent); pointer-events: none; }
 .cursor-line::after { content: ""; position: absolute; bottom: 0; left: -3px; width: 5px; height: 3px; background: var(--accent); }
-#chart-help { display: flex; flex-wrap: wrap; gap: 2px 9px; color: var(--muted); font-size: 11px; }
+.chart-guide { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 14px; }
+#chart-help { color: var(--muted); }
+#chart-help span { white-space: nowrap; }
+.hint-clear::before { content: "· "; }
+.shortcuts { position: relative; }
+.shortcuts > summary { padding: 5px 7px; border-radius: 5px; color: var(--accent); white-space: nowrap; }
+.shortcuts > summary:hover, .shortcuts[open] > summary { background: var(--soft); }
+.shortcut-list {
+  position: absolute; z-index: 1; top: calc(100% + 4px); right: 0;
+  width: max-content; max-width: calc(100vw - 40px);
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 14px;
+  border: 1px solid var(--strong-rule); border-radius: 7px; padding: 10px 12px;
+  background: var(--sheet); box-shadow: 0 4px 12px #0003; font-size: 12px; line-height: 16px;
+}
+.shortcuts:not([open]) .shortcut-list { display: none; }
+.shortcut-list dt { margin: 0; font-size: inherit; }
 #chart-cursor { color: var(--accent); white-space: nowrap; font-size: 11px; }
-details.breakdown { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+details.breakdown { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
 details.breakdown summary { cursor: pointer; width: fit-content; }
 details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .workspace { --files-width: clamp(235px, 21vw, 300px); padding-right: calc(var(--files-width) + 14px); }
-.pinned { position: sticky; top: 0; z-index: 1; background: var(--sheet); border-radius: 9px 9px 0 0; }
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 7px; }
+.pinned {
+  position: sticky; top: 0; z-index: 1; padding-top: 6px;
+  background: var(--paper); box-shadow: 0 4px 6px -4px #0005;
+}
+.pinned-main { border-radius: 10px 10px 0 0; border-bottom: 0; }
+.events-head { justify-content: flex-start; padding-block: 4px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 6px; }
 .filters input { flex: 1 1 160px; min-width: 0; }
 .filters button, .filters input, .filters select, #clear-range { min-height: 29px; padding: 4px 8px; font-size: 12px; }
-.status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; }
-#count, #range-times, #files-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+#count, #range-times, #range-summary, #files-count { font-size: 12px; font-variant-numeric: tabular-nums; }
 #range-times { color: var(--accent); }
-#clear-range { min-height: 26px; color: var(--accent); white-space: nowrap; }
-#range-summary {
-  padding: 0 14px 7px; color: var(--muted); font-size: 11px;
-  font-variant-numeric: tabular-nums; white-space: nowrap; overflow-x: auto;
+#clear-range { min-height: 26px; margin-left: auto; color: var(--accent); white-space: nowrap; }
+.range-meta {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 4px 12px; padding: 0 14px 5px;
 }
+.range-meta[hidden] { display: none; }
+#range-summary { color: var(--muted); }
 .column-head, .row-button {
   display: grid;
   grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
@@ -100,9 +122,13 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 }
 .column-head {
   background: var(--soft); color: var(--muted); border-block: 1px solid var(--rule);
+  border-bottom-color: var(--strong-rule);
   height: 27px; font-size: 11px; letter-spacing: .015em;
 }
-#events { position: relative; min-height: max(100px, calc(100dvh - var(--pinned-height, 290px) - 1px)); }
+#events {
+  position: relative; min-height: max(100px, calc(100dvh - var(--pinned-height, 290px) - 1px));
+  border-top: 0; border-radius: 0 0 10px 10px;
+}
 .event { border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
 #events button, #events summary, #events [tabindex] { scroll-margin-top: var(--pinned-height, 290px); }
 .row-button {
@@ -152,7 +178,7 @@ summary { cursor: pointer; }
 .diff-gutter { color: var(--muted); text-align: right; padding-right: 5px; width: 6ch; user-select: none; }
 .diff-note { padding: 5px 0; color: var(--muted); font-size: 12px; }
 .diff-more { margin-top: 5px; font-size: 12px; }
-.files-panel { position: absolute; top: 0; left: calc(100% + 15px); width: var(--files-width); }
+.files-panel { position: absolute; top: 6px; left: calc(100% + 14px); width: var(--files-width); }
 #files { max-height: calc(100dvh - 58px); overflow: auto; border-radius: 0 0 9px 9px; }
 #files-toggle { display: none; }
 .file { padding: 10px 13px; border-top: 1px solid var(--rule); }
@@ -178,16 +204,13 @@ summary { cursor: pointer; }
 @media (max-width: 420px) {
   main { padding-inline: 10px; }
   .clock-controls { margin-left: 0; }
-  .panel-head, .chart-wrap, .filters, #range-summary { padding-inline: 9px; }
+  .panel-head, .chart-wrap, .filters, .range-meta { padding-inline: 9px; }
   .panel-head h2 { font-size: 15px; }
   .timeline-title { display: grid; gap: 2px; }
   .chart-actions { justify-content: flex-end; }
   .chart-actions button { min-width: 25px; padding-inline: 5px; }
-  .events-head { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; }
-  .status { display: contents; }
-  #count { grid-area: 1 / 2; }
-  #clear-range { grid-area: 1 / 3; }
-  #range-times { grid-area: 2 / 1 / 3 / -1; }
+  .hint-clear { display: block; }
+  .hint-clear::before { content: none; }
   .filters input { flex-basis: 110px; }
   .column-head, .row-button { grid-template-columns: 104px 84px minmax(0, 1fr) 8px; gap: 6px; }
   .summary {
@@ -223,59 +246,73 @@ summary { cursor: pointer; }
     </details>
   </header>
   <div class="workspace">
-    <section class="panel" aria-labelledby="events-title">
+    <section aria-labelledby="events-title">
       <div class="pinned" id="pinned">
-        <section aria-labelledby="overview-title">
-          <div class="panel-head">
-            <div class="timeline-title">
-              <h2 id="overview-title">Timeline overview</h2>
-              <span id="chart-cursor" class="mono"></span>
+        <div class="panel pinned-main">
+          <section aria-labelledby="overview-title">
+            <div class="panel-head timeline-head">
+              <div class="timeline-title">
+                <h2 id="overview-title">Timeline overview</h2>
+                <span id="chart-cursor" class="mono"></span>
+              </div>
+              <div class="chart-actions">
+                <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+                <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+                <button id="zoom-selection" type="button" disabled>Zoom to selection</button>
+                <button id="reset" type="button">Reset</button>
+              </div>
             </div>
-            <div class="chart-actions">
-              <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-              <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-              <button id="zoom-selection" type="button" disabled>Zoom to selection</button>
-              <button id="reset" type="button">Reset</button>
+            <div class="chart-wrap">
+              <div class="chart-plot">
+                <canvas id="chart" tabindex="0" aria-label="Event timeline" aria-describedby="chart-help chart-keyboard-help"></canvas>
+                <p id="chart-keyboard-help" hidden>Use Left or Right Arrow to step between events. Hold Shift to extend the range. Enter zooms to the range. Escape clears it. Open Shortcuts for more controls.</p>
+                <span class="cursor-line" id="cursor-line" aria-hidden="true" hidden></span>
+              </div>
+              <div class="chart-guide">
+                <p id="chart-help"><span>Drag to select a period ·</span> <span>Click to jump to an event</span> <span class="hint-clear">Double-click to clear</span></p>
+                <details class="shortcuts" id="shortcuts">
+                  <summary>Shortcuts</summary>
+                  <dl class="shortcut-list" id="chart-shortcuts">
+                    <dt>Left or Right Arrow</dt><dd>Step between events</dd>
+                    <dt>Shift + Arrow</dt><dd>Extend the range</dd>
+                    <dt>Enter</dt><dd>Zoom to the range</dd>
+                    <dt>Shift + drag</dt><dd>Pan when zoomed in</dd>
+                    <dt>Shift + wheel</dt><dd>Pan when zoomed in</dd>
+                    <dt>Scroll sideways</dt><dd>Pan when zoomed in</dd>
+                    <dt>Ctrl or Cmd + wheel</dt><dd>Zoom around the pointer</dd>
+                    <dt>Esc</dt><dd>Clear the range</dd>
+                  </dl>
+                </details>
+              </div>
             </div>
-          </div>
-          <div class="chart-wrap">
-            <div class="chart-plot">
-              <canvas id="chart" tabindex="0" aria-label="Event timeline" aria-describedby="chart-help"></canvas>
-              <span class="cursor-line" id="cursor-line" aria-hidden="true" hidden></span>
-            </div>
-            <div id="chart-help">
-              <span>Drag to select · Click to jump (clears outside) · Esc/double-click clears</span>
-              <span>←/→ step · Shift+←/→ select · Enter zoom</span>
-              <span>Shift+drag/wheel or sideways scroll pans · Ctrl/⌘+wheel zooms</span>
-            </div>
-          </div>
-        </section>
-        <div class="panel-head events-head">
-          <h2 id="events-title">Events</h2>
-          <div class="status">
+          </section>
+          <div class="panel-head events-head">
+            <h2 id="events-title">Events</h2>
             <span id="count" class="muted" aria-live="polite"></span>
-            <span id="range-times" hidden></span>
             <button id="clear-range" type="button" hidden>Clear range</button>
           </div>
-        </div>
-        <p id="range-summary" hidden></p>
-        <div class="filters" role="search" aria-label="Filter events">
-          <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
-          <select id="kind-filter" aria-label="Event kind"><option value="">All kinds</option></select>
-          <button id="writes-only" type="button" aria-pressed="false">Disk writes only</button>
-          <div class="diff-actions">
-            <button id="expand-diffs" type="button">Expand all diffs</button>
-            <button id="collapse-diffs" type="button">Collapse all</button>
+          <div class="range-meta" id="range-meta" hidden>
+            <p id="range-times"></p>
+            <p id="range-summary"></p>
           </div>
-          <button id="files-toggle" type="button" aria-controls="files-panel" aria-expanded="false">Files</button>
+          <div class="filters" role="search" aria-label="Filter events">
+            <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
+            <select id="kind-filter" aria-label="Event kind"><option value="">All kinds</option></select>
+            <button id="writes-only" type="button" aria-pressed="false">Disk writes only</button>
+            <div class="diff-actions">
+              <button id="expand-diffs" type="button">Expand all diffs</button>
+              <button id="collapse-diffs" type="button">Collapse all</button>
+            </div>
+            <button id="files-toggle" type="button" aria-controls="files-panel" aria-expanded="false">Files</button>
+          </div>
+          <div class="column-head" aria-hidden="true"><span>Elapsed / Time</span><span>Kind</span><span>Summary</span></div>
         </div>
-        <div class="column-head" aria-hidden="true"><span>Elapsed / Time</span><span>Kind</span><span>Summary</span></div>
         <aside class="panel files-panel" id="files-panel" aria-labelledby="files-title">
           <div class="panel-head"><h2 id="files-title">Files</h2><span id="files-count" class="muted"></span></div>
           <div id="files"></div>
         </aside>
       </div>
-      <div id="events" role="region" aria-label="Event list"></div>
+      <div class="panel" id="events" role="region" aria-label="Event list"></div>
     </section>
   </div>
 </main>
@@ -295,7 +332,14 @@ const tokenText = tokens => Object.entries(tokenLabels)
   .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
 const number = n => Number(n).toLocaleString();
 const noun = (n, word) => n === 1 ? word : word + "s";
-const offset = ms => ms == null ? "Unavailable" : "+" + (ms / 1000).toFixed(3) + "s";
+
+function elapsed(ms, digits = 1) {
+  if (ms == null) return "Unavailable";
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60;
+  const pad = n => String(n).padStart(2, "0");
+  const fraction = digits ? "." + String(ms % 1000).padStart(3, "0").slice(0, digits) : "";
+  return (h ? h + ":" + pad(m) : m) + ":" + pad(s) + fraction;
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -449,7 +493,7 @@ function rowFor(e, i) {
   const summaryNode = element("span", "summary" + (e.call || e.write ? " mono" : ""), summary);
   if (label) summaryNode.title = label.paths.join("\n");
   const times = element("span", "row-times");
-  times.append(element("span", "mono", offset(e.offset_ms)), timeNode(e.timestamp));
+  times.append(element("span", "mono", elapsed(e.offset_ms)), timeNode(e.timestamp));
   button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
     summaryNode, element("span", "chevron"));
   button.lastChild.setAttribute("aria-hidden", "true");
@@ -678,7 +722,7 @@ function setCursor(i, follow) {
     cursor = i;
     if (rows[i]) rows[i].classList.add("current");
     const at = events[i]?.offset_ms;
-    byID("chart-cursor").textContent = at == null ? "" : offset(at);
+    byID("chart-cursor").textContent = at == null ? "" : "at " + elapsed(at);
   }
   const at = cursorTime();
   if (follow && at != null && (at < left || at > left + span)) setWindow(at - span / 2, span);
@@ -761,7 +805,7 @@ for (const [path, indices] of files) {
   filePanel.append(disclosure(pathLabel("path", path), "file", false, file => {
     for (const i of indices) {
       const e = events[i];
-      const label = element("span", "", offset(e.offset_ms) + " · ");
+      const label = element("span", "", elapsed(e.offset_ms) + " · ");
       label.append(timeNode(e.timestamp));
       if (e.write.certainty === "possible") label.append(" · Possible");
       file.append(disclosure(label, "file-write", false, details => {
@@ -803,12 +847,6 @@ function readRange() {
   return start < end && end <= header.duration_ms ? [start, end] : null;
 }
 
-function rangeOffset(ms, precise) {
-  const [h, m, s] = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60];
-  const pad = n => String(n).padStart(2, "0");
-  return (h ? h + ":" + pad(m) : m) + ":" + pad(s) + (precise ? "." + String(ms % 1000).padStart(3, "0") : "");
-}
-
 function rangeWallTime(ms) {
   const date = new Date(Date.parse(header.start) + ms);
   if (shiftTime) {
@@ -820,28 +858,23 @@ function rangeWallTime(ms) {
 }
 
 function updateRangeTimes() {
-  const text = byID("range-times");
-  text.hidden = !range;
   if (!range) return;
   const [start, end] = range;
-  const precise = end - start < 1000;
-  text.textContent = rangeOffset(start, precise) + " to " + rangeOffset(end, precise) +
+  byID("range-times").textContent = elapsed(start, 0) + " to " + elapsed(end, 0) +
     " (" + rangeWallTime(start) + " to " + rangeWallTime(end) + ")";
 }
 
 function updateRangeSummary() {
-  const summary = byID("range-summary");
-  summary.hidden = !range;
+  byID("range-meta").hidden = !range;
   byID("clear-range").hidden = !range;
   byID("zoom-selection").disabled = !range;
   updateRangeTimes();
   if (!range) return;
   const written = new Set(), possible = new Set();
   const tokens = {};
-  let count = 0, calls = 0, reasoning = 0, hasReasoning = false;
+  let calls = 0, reasoning = 0, hasReasoning = false;
   for (const e of events) {
     if (!inRange(e, range)) continue;
-    count++;
     if (e.call) calls++;
     if (e.write?.path) (e.write.certainty === "recorded" ? written : possible).add(e.write.path);
     if (e.kind === "usage" && e.tokens) {
@@ -854,12 +887,12 @@ function updateRangeSummary() {
   }
   for (const path of written) possible.delete(path);
   const tally = (n, word) => number(n) + " " + noun(n, word);
-  const parts = [duration(range[1] - range[0]), tally(count, "event"), tally(calls, "tool call"),
+  const parts = [duration(range[1] - range[0]), tally(calls, "tool call"),
     tally(written.size, "file") + " written" + (possible.size ? " (+" + number(possible.size) + " possible)" : "")];
   const tokenField = ["total", "output", "input", "reasoning", "cached", "cache_write"].find(field => tokens[field] != null);
   if (tokenField) parts.push(tally(tokens[tokenField], tokenLabels[tokenField] + " token"));
-  else if (hasReasoning) parts.push(number(reasoning) + " reasoning tokens");
-  summary.textContent = parts.join(" · ");
+  else if (hasReasoning) parts.push(tally(reasoning, "reasoning token"));
+  byID("range-summary").textContent = parts.join(" · ");
 }
 
 function setRange(bounds, preferred = cursor, resetScroll = true) {
@@ -917,17 +950,6 @@ function requestDraw() {
   if (!drawFrame) drawFrame = requestAnimationFrame(drawChart);
 }
 
-function axisLabel(ms) {
-  const s = ms / 1000;
-  if (span < 1000) return Math.round(ms) + "ms";
-  if (s >= 3600) return (s / 3600).toFixed(1).replace(/\.0$/, "") + "h";
-  if (s >= 60 && span >= 60000) {
-    const seconds = Math.floor(s) % 60;
-    return Math.floor(s / 60) + "m" + (seconds ? " " + seconds + "s" : "");
-  }
-  return s.toFixed(span < 10000 ? 1 : 0).replace(/\.0$/, "") + "s";
-}
-
 function drawCursor() {
   const at = cursorTime();
   cursorLine.hidden = at == null || at < left || at > left + span;
@@ -957,13 +979,14 @@ function drawChart() {
   const rough = span / Math.max(2, Math.floor(plotWidth / 90));
   const power = 10 ** Math.floor(Math.log10(rough));
   const step = Math.max(1, [1, 2, 5, 10].find(n => n * power >= rough) * power);
+  const digits = Math.max(0, 3 - Math.floor(Math.log10(step)));
   for (let t = Math.ceil(left / step) * step; t <= left + span; t += step) {
     const x = xFor(t);
     pen.beginPath();
     pen.moveTo(x, 5);
     pen.lineTo(x, bottom);
     pen.stroke();
-    const label = axisLabel(t);
+    const label = elapsed(t, digits);
     const labelWidth = pen.measureText(label).width;
     pen.fillText(label, Math.min(x - labelWidth / 2, width - labelWidth), bottom + 14);
   }
@@ -1051,7 +1074,7 @@ function updateChartHover(index) {
   hovered = index;
   const e = events[index];
   const label = e && eventLabels[e.id];
-  chart.title = e ? labels[e.kind] + " · " + offset(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + (label?.summary ?? e.summary) : "";
+  chart.title = e ? labels[e.kind] + " · " + elapsed(e.offset_ms) + " · " + wallTime(e.timestamp) + " · " + (label?.summary ?? e.summary) : "";
   if (label && label.summary !== e.summary) chart.title += "\n" + label.paths.join("\n");
 }
 function dragMode(event) {
@@ -1202,8 +1225,17 @@ chart.addEventListener("keydown", event => {
   setCursor(next, true);
 });
 
+const shortcuts = byID("shortcuts");
+document.addEventListener("click", event => {
+  if (shortcuts.open && !shortcuts.contains(event.target)) shortcuts.open = false;
+});
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
+  if (shortcuts.open) {
+    shortcuts.open = false;
+    shortcuts.firstElementChild.focus({preventScroll: true});
+    return;
+  }
   if (filesToggle.getAttribute("aria-expanded") === "true" && filesToggle.offsetWidth) {
     toggleFiles(false);
     filesToggle.focus({preventScroll: true});

@@ -4,7 +4,7 @@ const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
 async function test(browser, url) {
-  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, hasTouch: true});
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {
@@ -33,8 +33,17 @@ async function test(browser, url) {
     assert.deepEqual(indices, expected);
     assert.equal(await page.locator("#count").textContent(), expected.length + " of " + events.length + " events");
   }
+  async function checkHint(maxLines) {
+    const lines = await page.locator("#chart-help").evaluate(hint =>
+      hint.getBoundingClientRect().height / parseFloat(getComputedStyle(hint).lineHeight)
+    );
+    assert.ok(lines >= 1 && lines <= maxLines, "hint takes " + lines + " lines");
+  }
   const all = events.map((_, i) => i);
+  const shortcuts = page.locator("#shortcuts > summary");
+  const shortcutList = page.locator("#chart-shortcuts");
   await checkRows(all);
+  await checkHint(1);
 
   await drag(26000, 185000);
   const hash = await addressRange();
@@ -49,8 +58,26 @@ async function test(browser, url) {
   assert.ok(selected.length > 0 && selected.length < all.length);
   assert.ok(selected.some(i => events[i].offset_ms < start), "fixture covers a tool call crossing the left edge");
   await checkRows(selected);
-  assert.match(await page.locator("#range-summary").textContent(), /tool calls.*file written.*output tokens/);
+  const summary = await page.locator("#range-summary").textContent();
+  assert.match(summary, /tool calls.*1 file written.*output tokens/);
+  assert.doesNotMatch(summary, /\bevents?\b/);
   assert.match(await page.locator("#range-times").textContent(), /AM EDT/);
+
+  const firstRowTop = async () => (await page.locator("#events .event:not([hidden])").first().boundingBox()).y;
+  const rowTopBeforeShortcuts = await firstRowTop();
+  await shortcuts.click();
+  assert.equal(await shortcutList.isVisible(), true);
+  assert.equal(await firstRowTop(), rowTopBeforeShortcuts);
+  await page.keyboard.press("Escape");
+  assert.equal(await shortcutList.isVisible(), false);
+  assert.equal(await shortcuts.evaluate(el => el === document.activeElement), true);
+  assert.equal(await addressRange(), hash);
+  await page.keyboard.press("Enter");
+  assert.equal(await shortcutList.isVisible(), true);
+  await page.locator("#events-title").click();
+  assert.equal(await shortcutList.isVisible(), false);
+  assert.equal(await firstRowTop(), rowTopBeforeShortcuts);
+
   await page.locator("#clock-format").selectOption("24");
   assert.match(await page.locator("#range-times").textContent(), /10:\d\d:\d\d EDT/);
 
@@ -84,8 +111,10 @@ async function test(browser, url) {
   const previous = await cursor.textContent();
   await page.mouse.click(at.x, at.y);
   assert.notEqual(await cursor.textContent(), previous);
-  assert.equal(await cursor.textContent(), "+" + (events[target].offset_ms / 1000).toFixed(3) + "s");
+  assert.equal(await cursor.textContent(), "at 6:18.0");
   const row = page.locator('[data-index="' + target + '"]');
+  const rowElapsed = await row.locator(".row-times .mono").textContent();
+  assert.equal(await cursor.textContent(), "at " + rowElapsed);
   assert.equal(await row.getAttribute("aria-expanded"), "true");
   const rowTop = (await row.boundingBox()).y;
   const column = await page.locator(".column-head").boundingBox();
@@ -93,6 +122,10 @@ async function test(browser, url) {
 
   await page.keyboard.press("Shift+ArrowRight");
   assert.match(await addressRange(), /^#range=/);
+  const nextElapsed = await page.locator("#events .event.current .row-times .mono").textContent();
+  assert.equal(await cursor.textContent(), "at " + nextElapsed);
+  assert.equal((await page.locator("#range-times").textContent()).split(" (")[0],
+    rowElapsed.split(".")[0] + " to " + nextElapsed.split(".")[0]);
   await page.keyboard.press("Enter");
   assert.equal(await page.locator("#reset").isEnabled(), true);
   await page.keyboard.press("Escape");
@@ -152,6 +185,13 @@ async function test(browser, url) {
 
   await page.setViewportSize({width: 390, height: 844});
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await checkHint(2);
+  await shortcuts.tap();
+  assert.equal(await shortcutList.isVisible(), true);
+  await page.locator("#events-title").tap();
+  assert.equal(await shortcutList.isVisible(), false);
+  await page.goto(url + "#range=127600-128280");
+  assert.match(await page.locator("#range-summary").textContent(), /\b1 tool call · 1 file written\b/);
   await page.locator("#files-toggle").click();
   const file = page.locator("#files .file").first();
   await file.locator(":scope > summary").click();
