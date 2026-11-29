@@ -46,3 +46,59 @@ The event's source reference stores its physical JSONL line (one-based), the par
 Recap first matches line, part, fingerprint, and event kind. If the record moved, recap accepts a unique match for the same part, fingerprint, and kind elsewhere. Native IDs are retained as evidence when inspecting anchors. If the source changed, went away, or cannot be identified uniquely after moving, the saved note stays in the file and exports with `orphaned: true` at its original offset. An untimed orphan has a null offset and appears at the end of the terminal timeline.
 
 Each resolved note has a top-level `offset_ms` that gives its display time. A resolved event note also has the current export's `event_id`. The file stores the original anchor even when the event's export ID or offset changes.
+
+## Serving a trace
+
+```sh
+recap trace session.jsonl --serve
+recap trace --latest --tool codex --serve --port 8080
+```
+
+The server listens only on `127.0.0.1` and picks a free port by default. It prints the page URL, `http://127.0.0.1:PORT/TOKEN/`, with a new random token on each start. Stop it with Ctrl+C. Serve mode requires HTML and takes the place of writing an output file. The server keeps the event IDs from the trace it loaded on startup. Restart it to include transcript changes.
+
+Every request uses the token in its path and the exact `127.0.0.1:PORT` Host. If a request sends an Origin header, it must be exactly `http://127.0.0.1:PORT`. The API is same-origin and sends no CORS headers. Responses disable caching and referrers. Keep the URL private.
+
+### Requests and responses
+
+The embedded JSON uses `notes` for the current resolved list, including an empty array. In serve mode it includes `notes_api: {"url": "/TOKEN/api/notes", "revision": 0}` with the actual path and current revision. In a static export the page can read `notes` and `notes_api` is absent.
+
+Use the supplied `notes_api.url` for the collection and append `/` plus the URL-encoded note ID for an item. The only page route is `GET /TOKEN/`. Mutations use `Content-Type: application/json` and a single UTF-8 JSON object up to 1 MiB.
+
+| Request | Body | Success |
+| --- | --- | --- |
+| `GET /TOKEN/api/notes` | None | 200 |
+| `POST /TOKEN/api/notes` | `revision`, `anchor`, `text`, optional `tags` and `author` | 201 |
+| `PATCH /TOKEN/api/notes/:id` | `revision` and at least one of `anchor`, `text`, `tags`, or `author` | 200 |
+| `DELETE /TOKEN/api/notes/:id` | `{"revision": 2}` using the current revision | 200 |
+
+Send one of these anchor objects on add or to move a note on edit:
+
+```json
+{"kind":"event","event_id":"e12"}
+{"kind":"moment","offset_ms":113500}
+{"kind":"period","offset_ms":113000,"end_ms":125000}
+```
+
+Offsets are nonnegative integer milliseconds. Send `tags: []` to clear tags. Omitted or null fields on PATCH leave the saved field alone. Text and author must be nonblank strings. Render text, authors, and tags as text in the page, for example with `textContent`.
+
+Every successful API request returns the complete current list as `{"schema":1,"revision":3,"tool":"codex","session_id":"example","notes":[]}`, with the applicable revision and resolved notes. Use the new revision for the next mutation. An event note response contains its stored `anchor` and, if resolved, its current top-level `event_id`.
+
+Errors return `{"error":"CODE","message":"Human-readable detail"}`. A stale write returns 409, with the current revision added:
+
+```json
+{"error":"stale_revision","message":"stale notes revision: expected 2, current 3; list notes and retry","revision":3}
+```
+
+After a conflict, fetch the list again and reconcile the pending edit with the latest notes before retrying.
+
+| Status | Error codes |
+| --- | --- |
+| 400 | `invalid_json` for invalid JSON or unknown fields, `invalid_note` for invalid values or a missing revision |
+| 403 | `forbidden` for a mismatched Host or Origin |
+| 404 | `not_found` for an unknown route or missing token, `note_not_found` for an unknown note ID |
+| 405 | `method_not_allowed`, with an `Allow` header |
+| 409 | `stale_revision` |
+| 413 | `too_large` |
+| 415 | `content_type` |
+| 500 | `notes_error` for a storage or rendering failure |
+| 503 | `notes_busy` when another writer holds the lock |
