@@ -522,6 +522,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		}
 		if e.Cost != nil {
 			summary += " · " + e.Cost.Total.dollars()
+			if notes := e.Cost.RateNotes; !verbose && len(notes) > 0 && strings.HasPrefix(notes[0], "Rates ") {
+				summary += " · " + traceTerminal(notes[0])
+			}
 		}
 		if e.StopLabel != "" && e.Kind != "turn_end" {
 			summary += " · " + traceTerminal(e.StopLabel)

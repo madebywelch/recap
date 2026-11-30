@@ -403,3 +403,39 @@ func TestTraceCLIPrices(t *testing.T) {
 		}
 	}
 }
+
+func TestTraceCLIDatedPrices(t *testing.T) {
+	dir := t.TempDir()
+	session := filepath.Join(dir, "session.jsonl")
+	const transcript = `{"sessionId":"dated-rates","projectHash":"example","startTime":"2026-11-30T22:00:00Z","kind":"main"}
+{"id":"r1","type":"gemini","content":"Answer","tokens":{"input":120000,"cached":20000,"output":8000,"thoughts":2000},"model":"gemini-4-carbon"}
+`
+	if err := os.WriteFile(session, []byte(transcript), 0600); err != nil {
+		t.Fatal(err)
+	}
+	override := filepath.Join(dir, "prices.json")
+	const prices = `{"date":"2026-12-02","sources":["example"],"models":{"gemini-4-carbon":{
+		"input":2,"cache_read":0.1,"output":10,"from":[{"date":"2026-12-01","output":20}]
+	}}}`
+	if err := os.WriteFile(override, []byte(prices), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, useFlag := range []bool{false, true} {
+		args := []string{session, "--format", "text"}
+		if useFlag {
+			t.Setenv("RECAP_PRICES", "")
+			args = append(args, "--prices", override)
+		} else {
+			t.Setenv("RECAP_PRICES", override)
+		}
+		var out, stderr bytes.Buffer
+		if err := runTrace(args, &out, &stderr); err != nil {
+			t.Fatal(err)
+		}
+		// The undated response uses the override's list date, which is
+		// after the change. Only the output rate doubles.
+		if !strings.Contains(out.String(), "$0.40 · Rates from 2026-12-01") || !strings.Contains(out.String(), "2026-12-02") {
+			t.Fatalf("trace %v:\n%s", args, out.String())
+		}
+	}
+}

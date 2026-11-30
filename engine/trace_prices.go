@@ -36,16 +36,27 @@ type traceLongPrice struct {
 	Session       bool  `json:"session,omitempty"`
 }
 
+type traceTokenRates struct {
+	Input          traceRate `json:"input"`
+	CacheRead      traceRate `json:"cache_read"`
+	CacheWrite     traceRate `json:"cache_write"`
+	CacheWriteLong traceRate `json:"cache_write_long"`
+	Output         traceRate `json:"output"`
+}
+
+type traceDatedPrice struct {
+	traceTokenRates
+	Date             string `json:"date"`
+	ClearLongContext bool   `json:"clear_long_context"`
+}
+
 type traceModelPrice struct {
-	Input                 traceRate        `json:"input"`
-	CacheRead             traceRate        `json:"cache_read"`
-	CacheWrite            traceRate        `json:"cache_write"`
-	CacheWriteLong        traceRate        `json:"cache_write_long"`
-	Output                traceRate        `json:"output"`
-	LongContext           *traceLongPrice  `json:"long_context"`
-	Tiers                 map[string]int64 `json:"tiers"`
-	RegionalPercent       int64            `json:"regional_percent"`
-	UltrafastPromoThrough string           `json:"ultrafast_promo_through"`
+	traceTokenRates
+	LongContext           *traceLongPrice   `json:"long_context"`
+	Tiers                 map[string]int64  `json:"tiers"`
+	RegionalPercent       int64             `json:"regional_percent"`
+	UltrafastPromoThrough string            `json:"ultrafast_promo_through"`
+	From                  []traceDatedPrice `json:"from"`
 }
 
 type tracePriceList struct {
@@ -91,8 +102,62 @@ func decodeTracePrices(data []byte) (tracePriceList, error) {
 		if price.RegionalPercent < 0 || (price.UltrafastPromoThrough != "" && !tracePriceDate(price.UltrafastPromoThrough)) {
 			return list, fmt.Errorf("invalid price modifier for model %q", id)
 		}
+		previous := ""
+		for _, change := range price.From {
+			if !tracePriceDate(change.Date) {
+				return list, fmt.Errorf("model %q: rate date %q must be YYYY-MM-DD", id, change.Date)
+			}
+			if change.Date == previous {
+				return list, fmt.Errorf("model %q: duplicate rate date %s", id, change.Date)
+			}
+			if change.Date < previous {
+				return list, fmt.Errorf("model %q: rate date %s is out of order after %s", id, change.Date, previous)
+			}
+			price.applyDatedRates(change)
+			if price.CacheWriteLong.Rat != nil && price.CacheWrite.Rat == nil {
+				return list, fmt.Errorf("model %q: rates from %s have a long cache write price without a short one", id, change.Date)
+			}
+			previous = change.Date
+		}
 	}
 	return list, nil
+}
+
+func (price *traceModelPrice) applyDatedRates(change traceDatedPrice) {
+	if change.Input.Rat != nil {
+		price.Input = change.Input
+	}
+	if change.CacheRead.Rat != nil {
+		price.CacheRead = change.CacheRead
+	}
+	if change.CacheWrite.Rat != nil {
+		price.CacheWrite = change.CacheWrite
+	}
+	if change.CacheWriteLong.Rat != nil {
+		price.CacheWriteLong = change.CacheWriteLong
+	}
+	if change.Output.Rat != nil {
+		price.Output = change.Output
+	}
+	if change.ClearLongContext {
+		price.LongContext = nil
+	}
+}
+
+func (price traceModelPrice) ratesAt(date string) (traceModelPrice, string) {
+	var note string
+	for _, change := range price.From {
+		if date < change.Date {
+			if note == "" {
+				start, _ := time.Parse(time.DateOnly, change.Date)
+				note = "Rates through " + start.AddDate(0, 0, -1).Format(time.DateOnly)
+			}
+			break
+		}
+		price.applyDatedRates(change)
+		note = "Rates from " + change.Date
+	}
+	return price, note
 }
 
 func tracePriceDate(s string) bool {

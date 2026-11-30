@@ -172,7 +172,8 @@ func TestGeminiTraceCosts(t *testing.T) {
 		flash.Lines[2].Tokens != 94 || !strings.Contains(strings.Join(flash.RateNotes, " "), "Tool-use prompt tokens are unpriced") {
 		t.Fatalf("flash cost lines: %+v", flash)
 	}
-	if len(priced[1].RateNotes) != 0 || !strings.Contains(strings.Join(priced[2].RateNotes, " "), "Long-context rates") {
+	if !reflect.DeepEqual(priced[1].RateNotes, []string{"Rates through 2026-11-30"}) ||
+		!reflect.DeepEqual(priced[2].RateNotes, []string{"Rates through 2026-11-30; Long-context rates: input 200%, output 150%"}) {
 		t.Fatalf("threshold rate notes: %v, %v", priced[1].RateNotes, priced[2].RateNotes)
 	}
 	summary := trace.Header.Cost

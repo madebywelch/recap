@@ -90,6 +90,117 @@ func TestTraceCostModifiers(t *testing.T) {
 	t.Fatal("no priced response")
 }
 
+func TestTraceDatedGeminiRates(t *testing.T) {
+	const beforeDecember = "2026-12-01T05:00:00Z"
+	const fromDecember = "2026-12-01T08:00:00Z"
+	const beforeJanuary = "2027-01-01T07:59:59Z"
+	const fromJanuary = "2027-01-01T08:00:00Z"
+	const throughNovember = "Rates through 2026-11-30"
+	const sinceDecember = "Rates from 2026-12-01"
+	const throughDecember = "Rates through 2026-12-31"
+	const sinceJanuary = "Rates from 2027-01-01"
+
+	type response struct{ timestamp, total, note string }
+	for _, tt := range []struct {
+		model     string
+		input     int
+		responses []response
+	}{
+		{"gemini-4-carbon", 120000, []response{
+			{beforeDecember, "0.302", throughNovember},
+			{fromDecember, "0.604", sinceDecember},
+			{"", "0.302", throughNovember},
+		}},
+		{"gemini-4-argon", 120000, []response{
+			{beforeDecember, "0.302", throughNovember},
+			{fromDecember, "0.604", sinceDecember},
+		}},
+		{"gemini-3.8-flash", 120000, []response{
+			{beforeJanuary, "0.114", throughDecember},
+			{fromJanuary, "0.228", sinceJanuary},
+		}},
+		{"gemini-3.6-flash", 120000, []response{
+			{beforeJanuary, "0.114", throughDecember},
+			{fromJanuary, "0.228", sinceJanuary},
+		}},
+		{"gemini-2.5-pro", 220000, []response{
+			{beforeDecember, "0.655", throughNovember + "; Long-context rates: input 200%, output 150%"},
+			{fromDecember, "0.189", sinceDecember},
+			{fromJanuary, "0.378", sinceJanuary},
+		}},
+		{"gemini-2.5-flash", 120000, []response{
+			{beforeDecember, "0.0556", throughNovember},
+			{fromDecember, "0.0556", sinceDecember},
+		}},
+	} {
+		t.Run(tt.model, func(t *testing.T) {
+			var session strings.Builder
+			session.WriteString(`{"sessionId":"dated-rates","projectHash":"example","startTime":"2026-11-30T22:00:00Z","kind":"main"}` + "\n")
+			want := make(map[string]response)
+			for i, r := range tt.responses {
+				reply := fmt.Sprintf("Response %d", i+1)
+				want[reply] = r
+				fmt.Fprintf(&session, `{"id":"r%d","timestamp":%q,"type":"gemini","content":%q,"tokens":{"input":%d,"cached":20000,"output":8000,"thoughts":2000},"model":%q}`+"\n",
+					i+1, r.timestamp, reply, tt.input, tt.model)
+			}
+			trace, err := ParseTrace(strings.NewReader(session.String()), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sum traceAmount
+			for _, event := range trace.Events {
+				if event.Cost == nil {
+					continue
+				}
+				r, ok := want[event.Text]
+				if !ok || event.Cost.Total.decimal() != r.total || !slices.Equal(event.Cost.RateNotes, []string{r.note}) {
+					t.Fatalf("%s: total %s and notes %q, want %s and %q", event.Text, event.Cost.Total.decimal(), event.Cost.RateNotes, r.total, r.note)
+				}
+				if r.timestamp == "" && event.Timestamp != nil {
+					t.Fatal("fallback response has a timestamp")
+				}
+				delete(want, event.Text)
+				sum.add(event.Cost.Total)
+			}
+			h := trace.Header.Cost
+			if len(want) != 0 || h == nil || h.TraceCost == nil || h.Responses != len(tt.responses) || h.PriceListDate != "2026-11-29" || sum.Cmp(h.Total.Rat) != 0 {
+				t.Fatalf("missing responses %v or wrong header cost %+v", want, h)
+			}
+		})
+	}
+}
+
+func TestTraceDatedRatesWithModifiers(t *testing.T) {
+	list, err := decodeTracePrices([]byte(`{
+		"date":"2026-12-02","sources":["example"],"models":{"example":{
+			"input":1,"cache_read":0.1,"cache_write":1.25,"output":5,
+			"long_context":{"above":200000,"input_percent":200,"output_percent":150},
+			"tiers":{"batch":50},"regional_percent":110,
+			"from":[{"date":"2026-12-01","input":2,"cache_write_long":4},{"date":"2026-12-02","output":10}]
+		}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := TraceTokens{Input: traceNumber(300000), Cached: traceNumber(100000), CacheWrite: traceNumber(50000),
+		CacheWriteLong: traceNumber(20000), Output: traceNumber(10000)}
+	cost, unavailable := list.Models["example"].charge(tokens, "codex", traceBilling{ServiceTier: "batch", InferenceGeo: "us"}, list.Date, false)
+	if cost == nil {
+		t.Fatal(unavailable)
+	}
+	// Check that the dated input and long write carry forward to December 2
+	// and that each effective rate includes the applicable modifiers.
+	var rates []string
+	for _, line := range cost.Lines {
+		rates = append(rates, line.PerMillion.decimal())
+	}
+	if want := []string{"2.2", "0.11", "1.375", "4.4", "8.25"}; !slices.Equal(rates, want) {
+		t.Fatalf("rates %v, want %v", rates, want)
+	}
+	if want := []string{"Rates from 2026-12-02; Batch tier: 50% of standard rates; Regional processing: 110% of list rates; Long-context rates: input 200%, output 150%"}; !slices.Equal(cost.RateNotes, want) {
+		t.Fatalf("notes %q, want %q", cost.RateNotes, want)
+	}
+}
+
 func TestTraceUnknownCost(t *testing.T) {
 	f, err := os.Open("../testdata/trace-codex.jsonl")
 	if err != nil {
