@@ -87,7 +87,7 @@ func (t TraceTokens) contextSize(tool string) *int64 {
 		return nil
 	}
 	n := *t.Input
-	if tool != "codex" && t.Cached != nil {
+	if tool != "codex" && tool != "gemini" && t.Cached != nil {
 		n += *t.Cached
 	}
 	if tool != "codex" && t.CacheWrite != nil {
@@ -124,7 +124,7 @@ func traceUsageLine(t TraceTokens, tool string) string {
 
 func traceUsageDetails(t TraceTokens, tool string) string {
 	input := "input tokens read without a cache hit or cache write"
-	if tool == "codex" {
+	if tool == "codex" || tool == "gemini" {
 		input = "input tokens, including tokens read from cache"
 	}
 	var lines []string
@@ -133,7 +133,8 @@ func traceUsageDetails(t TraceTokens, tool string) string {
 		n     *int64
 	}{
 		{input, t.Input}, {"output tokens generated", t.Output}, {"tokens read from cache", t.Cached},
-		{"input tokens saved to cache", t.CacheWrite}, {"reasoning tokens reported", t.Reasoning}, {"total tokens reported by the source", t.Total},
+		{"input tokens saved to cache", t.CacheWrite}, {"reasoning tokens reported", t.Reasoning},
+		{"tool-use prompt tokens reported", t.Tool}, {"total tokens reported by the source", t.Total},
 	} {
 		if item.n != nil {
 			lines = append(lines, fmt.Sprintf("%d %s", *item.n, item.label))

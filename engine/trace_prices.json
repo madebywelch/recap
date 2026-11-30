@@ -7,7 +7,8 @@
     "https://developers.openai.com/api/docs/models",
     "https://developers.openai.com/api/docs/guides/prompt-caching",
     "https://developers.openai.com/codex/models",
-    "https://developers.openai.com/codex/pricing"
+    "https://developers.openai.com/codex/pricing",
+    "https://ai.google.dev/gemini-api/docs/pricing"
   ],
   "aliases": {
     "best": "claude-opus-5-5",
@@ -52,6 +53,20 @@
     "gpt-5.4": {"input": 2.50, "cache_read": 0.25, "output": 15, "long_context": {"above": 272000, "input_percent": 200, "output_percent": 150, "session": true}, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
     "gpt-5.4-mini": {"input": 0.75, "cache_read": 0.075, "output": 4.50, "tiers": {"fast": 200, "flex": 50, "batch": 50}, "regional_percent": 110},
     "gpt-5.3-codex": {"input": 1.75, "cache_read": 0.175, "output": 14},
-    "gpt-5.2": {"input": 1.75, "cache_read": 0.175, "output": 14, "tiers": {"fast": 200, "flex": 50, "batch": 50}}
+    "gpt-5.2": {"input": 1.75, "cache_read": 0.175, "output": 14, "tiers": {"fast": 200, "flex": 50, "batch": 50}},
+    "gemini-4-carbon": {"input": 2, "cache_read": 0.10, "output": 10},
+    "gemini-4-argon": {"input": 2, "cache_read": 0.10, "output": 10},
+    "gemini-4-neon": {"input": 3, "cache_read": 0.15, "output": 15},
+    "gemini-4-hydrogen": {"input": 1.50, "cache_read": 0.075, "output": 7.50},
+    "gemini-3.8-flash": {"input": 0.75, "cache_read": 0.075, "output": 3.75},
+    "gemini-3.6-flash": {"input": 0.75, "cache_read": 0.075, "output": 3.75},
+    "gemini-3.5-flash-lite": {"input": 0.30, "cache_read": 0.03, "output": 2.50},
+    "gemini-3.1-pro-preview": {"input": 2, "cache_read": 0.20, "output": 12, "long_context": {"above": 200000, "input_percent": 200, "output_percent": 150}},
+    "gemini-3.1-pro-preview-customtools": {"input": 2, "cache_read": 0.20, "output": 12, "long_context": {"above": 200000, "input_percent": 200, "output_percent": 150}},
+    "gemini-3.1-flash-lite": {"input": 0.25, "cache_read": 0.025, "output": 1.50},
+    "gemini-3-flash-preview": {"input": 0.50, "cache_read": 0.05, "output": 3},
+    "gemini-2.5-pro": {"input": 1.25, "cache_read": 0.125, "output": 10, "long_context": {"above": 200000, "input_percent": 200, "output_percent": 150}},
+    "gemini-2.5-flash": {"input": 0.30, "cache_read": 0.03, "output": 2.50},
+    "gemini-2.5-flash-lite": {"input": 0.10, "cache_read": 0.01, "output": 0.40}
   }
 }

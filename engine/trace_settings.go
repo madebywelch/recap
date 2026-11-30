@@ -273,6 +273,7 @@ var traceSettingLabels = map[string]string{
 	"approval_policy": "Approval policy", "sandbox_policy": "Sandbox policy", "permission_profile": "Permission profile",
 	"approvals_reviewer": "Approval reviewer",
 	"service_tier":       "Service tier", "speed": "Speed", "inference_geo": "Inference region",
+	"workspace_directories": "Workspace directories",
 }
 
 func traceValue(value any) string {
@@ -293,6 +294,9 @@ func traceSettingsText(settings TraceSettings, header bool) string {
 	separator := "\n"
 	if header {
 		keys = []string{"model", "effort", "permission_mode", "approval_policy", "git_branch", "cli_version"}
+		if _, ok := settings["workspace_directories"]; ok {
+			keys = append(keys, "workspace_directories")
+		}
 		if _, ok := settings["effort"]; !ok {
 			keys[1] = "request_effort"
 		}

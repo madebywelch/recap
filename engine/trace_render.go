@@ -161,7 +161,9 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		if key != "" {
 			s += " · " + key
 		}
-		if call.Error != nil && *call.Error {
+		if call.ExitCode != nil && *call.ExitCode != 0 {
+			s += fmt.Sprintf(" · Command exited with code %d", *call.ExitCode)
+		} else if call.Error != nil && *call.Error {
 			s += " · error"
 		}
 		if call.DurationMS != nil {
@@ -309,7 +311,7 @@ func traceTokenSummary(tokens TraceTokens) string {
 		n    *int64
 	}{
 		{"input", tokens.Input}, {"output", tokens.Output}, {"cached", tokens.Cached},
-		{"cache write", tokens.CacheWrite}, {"reasoning", tokens.Reasoning}, {"total", tokens.Total},
+		{"cache write", tokens.CacheWrite}, {"reasoning", tokens.Reasoning}, {"tool", tokens.Tool}, {"total", tokens.Total},
 	} {
 		if item.n != nil {
 			parts = append(parts, fmt.Sprintf("%d %s", *item.n, item.name))
@@ -384,6 +386,8 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 	prompt := "Codex"
 	if h.Tool == "claude" {
 		prompt = "Claude Code"
+	} else if h.Tool == "gemini" {
+		prompt = "Gemini CLI"
 	}
 	start := clock.wallTime(h.Start, true)
 	models := strings.Join(h.Models, ", ")
@@ -412,10 +416,13 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			omittedTypes = append(omittedTypes, fmt.Sprintf("%s ×%d", traceTerminal(kind), count.NotShown))
 		}
 	}
-	if omitted > 0 {
+	if omitted > 0 || h.Tool == "gemini" {
 		sort.Strings(omittedTypes)
-		fmt.Fprintf(out, "Records in this file · %d shown · %d folded into events · %d not shown (%s)\n",
-			shown, folded, omitted, strings.Join(omittedTypes, ", "))
+		fmt.Fprintf(out, "Records in this file · %d shown · %d folded into events · %d not shown", shown, folded, omitted)
+		if omitted > 0 {
+			fmt.Fprintf(out, " (%s)", strings.Join(omittedTypes, ", "))
+		}
+		fmt.Fprintln(out)
 	}
 	if n := len(trace.Notes); n != 0 {
 		fmt.Fprintf(out, "%d %s\n", n, traceNoun(n, "note"))
@@ -560,6 +567,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			}
 			if c := e.Call; c != nil {
 				traceTextBody(out, "Input", c.Input)
+				if c.Status != "" {
+					traceTextBody(out, "Tool call status recorded by Gemini CLI", strings.ReplaceAll(c.Status, "_", " "))
+				}
 				if c.Output == nil {
 					traceTextBody(out, "Output", "No tool result recorded")
 				} else {
@@ -660,6 +670,10 @@ func traceTextBody(w io.Writer, label, text string) {
 		fmt.Fprintf(w, "%23s\n", traceTerminal(label))
 	}
 	for _, line := range strings.Split(text, "\n") {
+		if line == "" {
+			fmt.Fprintln(w)
+			continue
+		}
 		fmt.Fprintf(w, "                        %s\n", traceTerminal(line))
 	}
 }

@@ -149,16 +149,22 @@ func TestTraceCLILatest(t *testing.T) {
 	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("GEMINI_CLI_HOME", "")
+	t.Setenv("SANDBOX", "")
 	now := time.Now()
 	for _, f := range []struct {
-		source, path string
-		age          time.Duration
+		fixture, path string
+		age           time.Duration
 	}{
-		{"claude", ".claude/projects/demo/main.jsonl", time.Hour},
-		{"codex", ".codex/sessions/2026/02/11/session.jsonl", time.Minute},
-		{"claude", ".claude/projects/demo/main/subagents/side.jsonl", 0},
+		{"testdata/trace-claude.jsonl", ".claude/projects/demo/main.jsonl", time.Hour},
+		{"testdata/trace-codex.jsonl", ".codex/sessions/2026/02/11/session.jsonl", time.Minute},
+		{"testdata/trace-claude.jsonl", ".claude/projects/demo/main/subagents/side.jsonl", 0},
+		{geminiFixturePath, ".gemini/tmp/guide/chats/session-example.jsonl", time.Second},
+		{"testdata/gemini/session-legacy.json", ".gemini/tmp/guide/chats/session-example.json", 0},
+		{geminiFixturePath, ".gemini/tmp/guide/chats/parent/session-child.jsonl", 0},
 	} {
-		data, err := os.ReadFile("testdata/trace-" + f.source + ".jsonl")
+		data, err := os.ReadFile(f.fixture)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,10 +180,10 @@ func TestTraceCLILatest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"", "claude", "codex"} {
+	for _, tool := range []string{"", "claude", "codex", "gemini"} {
 		var out, stderr bytes.Buffer
 		args := []string{"--latest", "--format", "json"}
-		want := "codex"
+		want := "gemini"
 		if tool != "" {
 			args = append(args, "--tool", tool)
 			want = tool
@@ -189,6 +195,18 @@ func TestTraceCLILatest(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &trace); err != nil || trace.Header.Tool != want {
 			t.Fatalf("source selection: want %q, got %q (%v)", want, trace.Header.Tool, err)
 		}
+	}
+	chats := filepath.Join(home, ".gemini", "tmp", "guide", "chats")
+	current := filepath.Join(chats, "session-example.jsonl")
+	legacy := filepath.Join(chats, "session-example.json")
+	if path, err := engine.LatestTracePath("gemini"); err != nil || path != current {
+		t.Fatalf("resumed session: want %q, got %q (%v)", current, path, err)
+	}
+	if err := os.Remove(current); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := engine.LatestTracePath("gemini"); err != nil || path != legacy {
+		t.Fatalf("legacy session: want %q, got %q (%v)", legacy, path, err)
 	}
 }
 
@@ -221,7 +239,7 @@ func TestRecapCLIFlags(t *testing.T) {
 		{[]string{"--archive-dir", "archive"}, "", removed, 2},
 		{[]string{"--no-archive"}, "", removed, 2},
 		{[]string{"--timeout", "3"}, "", removed, 2},
-		{[]string{"trace", "--latest", "--tool", "pi"}, "", "recap: unknown trace tool \"pi\" (expected claude or codex)\n", 1},
+		{[]string{"trace", "--latest", "--tool", "pi"}, "", "recap: unknown trace tool \"pi\" (expected claude, codex or gemini)\n", 1},
 	} {
 		t.Run(strings.Join(append([]string{"recap"}, tc.args...), " "), func(t *testing.T) {
 			args := append([]string{"-test.run=^TestRecapCLIFlags$", "--"}, tc.args...)

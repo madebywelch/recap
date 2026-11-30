@@ -249,15 +249,25 @@ func traceCharge(n int64, rate traceRate, percent ...int64) traceAmount {
 
 func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBilling, date string, sessionLong bool) (*TraceCost, string) {
 	input, read, written, output := traceCount(t.Input), traceCount(t.Cached), traceCount(t.CacheWrite), traceCount(t.Output)
-	if t.Input == nil && t.Cached == nil && t.CacheWrite == nil && t.Output == nil {
+	if t.Input == nil && t.Cached == nil && t.CacheWrite == nil && t.Output == nil && (tool != "gemini" || t.Reasoning == nil) {
 		return nil, "no billable token counts recorded"
 	}
 	longWrite := traceCount(t.CacheWriteLong)
 	if tool == "codex" && t.Input != nil {
 		input -= read + written
 	}
+	if tool == "gemini" && t.Input != nil {
+		input -= read
+	}
 	if min(input, read, written, output, longWrite, traceCount(t.CacheWriteShort)) < 0 || longWrite+traceCount(t.CacheWriteShort) > written {
 		return nil, "inconsistent recorded token counts"
+	}
+	if tool == "gemini" {
+		thinking := traceCount(t.Reasoning)
+		if thinking < 0 || output > math.MaxInt64-thinking {
+			return nil, "inconsistent recorded token counts"
+		}
+		output += thinking
 	}
 	shortWrite := written - longWrite
 	if (shortWrite > 0 && price.CacheWrite.Rat == nil) || (longWrite > 0 && price.CacheWriteLong.Rat == nil) {
@@ -301,7 +311,7 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 		line("input", input, price.Input, inputPercent),
 		line("cache_read", read, price.CacheRead, inputPercent),
 	}}
-	if shortWrite > 0 || longWrite == 0 {
+	if shortWrite > 0 || longWrite == 0 && tool != "gemini" {
 		c.Lines = append(c.Lines, line("cache_write_5m", shortWrite, price.CacheWrite, inputPercent))
 	}
 	if longWrite > 0 {
@@ -332,6 +342,9 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 	}
 	if len(c.RateNotes) > 1 {
 		c.RateNotes = []string{strings.Join(c.RateNotes, "; ")}
+	}
+	if tool == "gemini" && traceCount(t.Tool) > 0 {
+		c.RateNotes = append(c.RateNotes, "Tool-use prompt tokens are unpriced because the session does not identify how they were billed.")
 	}
 	return &c, ""
 }

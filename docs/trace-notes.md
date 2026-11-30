@@ -14,7 +14,7 @@ recap note rm session.jsonl NOTE_ID
 recap note import session.jsonl downloaded-notes.json
 ```
 
-Replace the transcript path with `--latest [--tool claude|codex]` to use a local session. For event notes, take the event ID from a current JSON trace of that session. Put `--` before positional text that starts with a hyphen. Times are measured from the start of the trace. Use integer milliseconds, seconds with an `s` suffix, or `minutes:seconds` with two digits for seconds. Seconds can have up to three decimal places. A period must end after it starts.
+Replace the transcript path with `--latest [--tool claude|codex|gemini]` to use a local session. For event notes, take the event ID from a current JSON trace of that session. Put `--` before positional text that starts with a hyphen. Times are measured from the start of the trace. Use integer milliseconds, seconds with an `s` suffix, or `minutes:seconds` with two digits for seconds. Seconds can have up to three decimal places. A period must end after it starts.
 
 `add` requires text and one anchor. `edit` accepts new text, a new anchor, `--author`, and repeated `--tag` flags to replace the tag list. Use `--clear-tags` to empty the list. The default author is the OS user's display name or username, with `unknown` as a fallback. `import` merges a file in the notes file format, such as the **Download notes** file from a static trace page, into the session's notes file. The file's `tool` must match the session. Its `session_id` must match too, or be empty, which a page writes for a transcript without a session ID. Recap checks every note the way it checks the notes file. Notes whose `id` is already saved are skipped, so importing the same file twice is safe. A note with an empty `author`, as written in a browser, gets the default author. `import` prints how many notes it added and skipped, and an import that adds nothing leaves the file and its revision alone. `list` defaults to text. JSON lists include the revision and use the same shape as the served API responses below. Successful mutations print the note ID. Exit codes are 0 for success, 1 for transcript or storage errors, 2 for invalid commands or notes, 3 for unknown note IDs, and 4 for stale revisions or a busy notes file.
 
@@ -28,7 +28,7 @@ The filename is `<tool>-<session-id>.json`. If the transcript lacks a session ID
 | macOS | `~/Library/Application Support/recap/notes` |
 | Windows | `%APPDATA%\recap\notes` |
 
-`RECAP_NOTES_DIR` overrides the directory. `--notes FILE` takes precedence and works on both `recap note` and `recap trace`. Use a location outside `~/.claude`, `~/.codex`, and the transcript's directory tree. A file belongs to the session named by its `tool` and `session_id`.
+`RECAP_NOTES_DIR` overrides the directory. `--notes FILE` takes precedence and works on both `recap note` and `recap trace`. Use a location outside the Claude Code, Codex, and Gemini CLI storage directories and the transcript's directory tree. A file belongs to the session named by its `tool` and `session_id`.
 
 The file contains `schema: 1`, an integer `revision`, `tool`, `session_id`, and a `notes` array. Each note has an `id`, `anchor`, `text`, `author`, `created_at`, and `updated_at`, plus optional `tags` (an array of strings). Timestamps are UTC RFC 3339. Recap preserves note text, including whitespace and line breaks. Review notes before sharing a file or export. Transcript redaction does not apply to notes.
 
@@ -43,6 +43,8 @@ A missing file starts at revision 0 with an empty list. Every successful write i
 | `period` | `offset_ms` and `end_ms` |
 
 The event's source reference stores its physical JSONL line (one-based), the part of that record it came from, the optional native IDs, and a fingerprint of the original line text. A text run uses the index of its first content block. A derived write uses the tool call's record and part with a suffix based on its path and occurrence. Codex write paths under the recorded working directory use relative paths for this suffix so a later completion can report an absolute path without breaking the anchor. An inferred session start has a synthetic source with line 0. [Source field details](trace-json.md#events)
+
+For Gemini CLI, the legacy JSON document uses logical positions: line 1 for the session header, then one position per message. JSONL uses the physical line of the surviving snapshot or the checkpoint holding the message. The fingerprint uses the session or message ID, so changing indentation, appending a new snapshot, or migrating to JSONL keeps an anchor if the event still exists. Parts identify the message, thought position, usage, or a specific tool call. A history rewind notice uses a fingerprint of the saved marker.
 
 Recap first matches line, part, fingerprint, and event kind. If the record moved, recap accepts a unique match for the same part, fingerprint, and kind elsewhere. Native IDs are retained as evidence when inspecting anchors. If the source changed, went away, or cannot be identified uniquely after moving, the saved note stays in the file and exports with `orphaned: true` at its original offset. An untimed orphan has a null offset and appears at the end of the terminal timeline.
 

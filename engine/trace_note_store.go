@@ -85,7 +85,8 @@ func NewTraceNotesStore(transcript string, trace Trace, override string) (TraceN
 	}
 	protected := []string{filepath.Dir(source), filepath.Dir(canonicalSource)}
 	if home, err := os.UserHomeDir(); err == nil {
-		for _, root := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".codex")} {
+		for _, root := range []string{filepath.Join(home, ".claude"), filepath.Join(home, ".codex"),
+			filepath.Join(home, ".gemini"), filepath.Join(home, ".cache", ".gemini"), filepath.Dir(geminiRoot())} {
 			protected = append(protected, root)
 			if canonical, err := canonicalNotesDir(root); err == nil {
 				protected = append(protected, canonical)

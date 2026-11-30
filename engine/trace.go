@@ -27,6 +27,7 @@ type Trace struct {
 type TraceHeader struct {
 	Tool           string                      `json:"tool"`
 	SessionID      string                      `json:"session_id,omitempty"`
+	ProjectHash    string                      `json:"project_hash,omitempty"`
 	Models         []string                    `json:"models"`
 	Cwd            string                      `json:"cwd,omitempty"`
 	Start          *time.Time                  `json:"start"`
@@ -44,7 +45,7 @@ type TraceHeader struct {
 	BlankLines     int                         `json:"blank_lines,omitempty"`
 }
 
-// TraceRecordCount classifies each typed JSONL record once.
+// TraceRecordCount classifies each transcript record once.
 type TraceRecordCount struct {
 	Shown    int `json:"shown"`
 	Folded   int `json:"folded"`
@@ -116,6 +117,7 @@ type TraceTokens struct {
 	CacheWriteShort *int64 `json:"cache_write_short,omitempty"`
 	CacheWriteLong  *int64 `json:"cache_write_long,omitempty"`
 	Reasoning       *int64 `json:"reasoning,omitempty"`
+	Tool            *int64 `json:"tool,omitempty"`
 	Total           *int64 `json:"total,omitempty"`
 }
 
@@ -124,6 +126,8 @@ type TraceCall struct {
 	Name               string                   `json:"name"`
 	Input              string                   `json:"input"`
 	Output             *string                  `json:"output,omitempty"`
+	Status             string                   `json:"status,omitempty"`
+	ExitCode           *int64                   `json:"exit_code,omitempty"`
 	Error              *bool                    `json:"error"`
 	ResultAt           *time.Time               `json:"result_at,omitempty"`
 	DurationMS         *int64                   `json:"duration_ms,omitempty"`
@@ -175,10 +179,12 @@ type traceCompletion struct {
 }
 
 type traceResult struct {
-	event  traceEntry
-	id     string
-	output string
-	failed *bool
+	event        traceEntry
+	call         *traceEntry
+	id           string
+	output       string
+	failed       *bool
+	unknownStart bool
 }
 
 type traceBuilder struct {
@@ -265,7 +271,7 @@ func (t *TraceTokens) add(other TraceTokens) {
 		next  *int64
 	}{
 		{&t.Input, other.Input}, {&t.Output, other.Output}, {&t.Cached, other.Cached},
-		{&t.CacheWrite, other.CacheWrite}, {&t.CacheWriteShort, other.CacheWriteShort}, {&t.CacheWriteLong, other.CacheWriteLong}, {&t.Reasoning, other.Reasoning}, {&t.Total, other.Total},
+		{&t.CacheWrite, other.CacheWrite}, {&t.CacheWriteShort, other.CacheWriteShort}, {&t.CacheWriteLong, other.CacheWriteLong}, {&t.Reasoning, other.Reasoning}, {&t.Tool, other.Tool}, {&t.Total, other.Total},
 	} {
 		if pair.next == nil {
 			continue
@@ -278,8 +284,7 @@ func (t *TraceTokens) add(other TraceTokens) {
 	}
 }
 
-// ParseTrace detects the source by record shape and normalizes a single JSONL
-// stream. Invalid lines are counted, including lines before source detection.
+// ParseTrace detects the source by record shape and normalizes one transcript.
 func ParseTrace(r io.Reader, noRedact bool) (Trace, error) {
 	return ParseTraceWithPrices(r, noRedact, "")
 }
@@ -301,7 +306,19 @@ func ParseTraceWithPrices(r io.Reader, noRedact bool, pricePath string) (Trace, 
 		writes: make(map[*traceEntry][]TraceWrite), usage: make(map[string]*traceEntry),
 		agentByRecord: make(map[string]string), responses: make(map[string]map[string]*traceEntry), completions: make(map[string]traceCompletion),
 	}
-	reader := bufio.NewReader(r)
+	header, rest := probeGemini(r)
+	if header.firstLine != 0 {
+		session, err := readGeminiSession(header, rest)
+		if err != nil {
+			return Trace{}, err
+		}
+		if file, ok := r.(*os.File); ok {
+			b.Header.Cwd = geminiProjectDir(file.Name())
+		}
+		b.gemini(session, header.geminiMetadata)
+		return b.finish(prices), nil
+	}
+	reader := bufio.NewReader(rest)
 	var pending []traceLine
 	for order := 1; ; order++ {
 		raw, err := reader.ReadBytes('\n')
@@ -339,7 +356,7 @@ func ParseTraceWithPrices(r io.Reader, noRedact bool, pricePath string) (Trace, 
 		}
 	}
 	if b.Header.Tool == "" {
-		return Trace{}, fmt.Errorf("unrecognized transcript format (expected Claude Code or Codex JSONL)")
+		return Trace{}, fmt.Errorf("unrecognized transcript format (expected Claude Code, Codex or Gemini CLI)")
 	}
 	return b.finish(prices), nil
 }
@@ -596,7 +613,7 @@ func (b *traceBuilder) pairTools() {
 			}
 			call.PermissionMode, _ = settings["permission_mode"].(string)
 		}
-		if event.Timestamp != nil && call.ResultAt != nil && !call.ResultAt.Before(*event.Timestamp) {
+		if !result.unknownStart && event.Timestamp != nil && call.ResultAt != nil && !call.ResultAt.Before(*event.Timestamp) {
 			call.DurationMS = traceNumber(call.ResultAt.Sub(*event.Timestamp).Milliseconds())
 		}
 		resultEvents[event] = result.event
@@ -605,7 +622,10 @@ func (b *traceBuilder) pairTools() {
 		}
 	}
 	for _, result := range b.results {
-		event := calls[callKey{result.event.Agent, result.id}]
+		event := result.call
+		if event == nil {
+			event = calls[callKey{result.event.Agent, result.id}]
+		}
 		if event == nil {
 			event = unique[result.id]
 		}
@@ -679,20 +699,31 @@ func (b *traceBuilder) pairTools() {
 }
 
 // LatestTracePath selects the newest modified session in the selected source
-// directories. Claude's nested, standalone subagent transcripts are skipped.
+// directories. Nested Claude and Gemini subagent transcripts are skipped.
 func LatestTracePath(tool string) (string, error) {
-	if tool != "" && tool != "claude" && tool != "codex" {
-		return "", fmt.Errorf("unknown trace tool %q (expected claude or codex)", tool)
+	if tool != "" && tool != "claude" && tool != "codex" && tool != "gemini" {
+		return "", fmt.Errorf("unknown trace tool %q (expected claude, codex or gemini)", tool)
 	}
 	var newest string
 	var modified time.Time
-	for _, source := range []string{"claude", "codex"} {
+	consider := func(path string, info os.FileInfo) {
+		if info.Size() != 0 && (newest == "" || info.ModTime().After(modified)) {
+			newest, modified = path, info.ModTime()
+		}
+	}
+	for _, source := range []string{"claude", "codex", "gemini"} {
 		if tool != "" && source != tool {
 			continue
 		}
 		root, err := toolRoot(source)
 		if err != nil {
 			return "", err
+		}
+		if source == "gemini" {
+			if err := walkGeminiTraceSessions(root, consider); err != nil {
+				return "", err
+			}
+			continue
 		}
 		err = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
 			if path == root && os.IsNotExist(walkErr) {
@@ -719,9 +750,7 @@ func LatestTracePath(tool string) (string, error) {
 			if err != nil {
 				return err
 			}
-			if info.Size() != 0 && (newest == "" || info.ModTime().After(modified)) {
-				newest, modified = path, info.ModTime()
-			}
+			consider(path, info)
 			return nil
 		})
 		if err != nil {

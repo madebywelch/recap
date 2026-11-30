@@ -20,7 +20,7 @@ const noteUsage = `Usage: recap note add <session> (--event ID | --at TIME | --r
        recap note rm <session> <note-id>
        recap note import <session> <file>
 
-Replace <session> with --latest [--tool claude|codex] to pick a local session.
+Replace <session> with --latest [--tool claude|codex|gemini] to pick a local session.
 Use --notes FILE to override where notes are stored. Mutations accept --revision N.
 Times accept minutes:seconds, seconds with an s suffix, or integer milliseconds.
 `
@@ -85,8 +85,8 @@ func runNote(args []string, stdout, stderr io.Writer) error {
 	if !*latest && len(paths) == 0 {
 		return fmt.Errorf("%w: provide a transcript path or --latest", engine.ErrNoteInput)
 	}
-	if chosen["tool"] && (!*latest || (*tool != "claude" && *tool != "codex")) {
-		return fmt.Errorf("%w: use --tool claude or --tool codex with --latest", engine.ErrNoteInput)
+	if chosen["tool"] && (!*latest || (*tool != "claude" && *tool != "codex" && *tool != "gemini")) {
+		return fmt.Errorf("%w: use --tool claude, codex or gemini with --latest", engine.ErrNoteInput)
 	}
 	if action == "list" && format != "text" && format != "json" {
 		return fmt.Errorf("%w: --format must be text or json", engine.ErrNoteInput)

@@ -36,5 +36,6 @@ jobs:
           "$RUNNER_TEMP/recap" trace testdata/trace-demo.jsonl --tz America/New_York --clock 12 --out "$RUNNER_TEMP/trace.html"
           "$RUNNER_TEMP/recap" trace testdata/trace-long.jsonl --tz America/New_York --clock 12 --out "$RUNNER_TEMP/trace-long.html"
           "$RUNNER_TEMP/recap" trace testdata/trace-claude-fidelity.jsonl --out "$RUNNER_TEMP/trace-fidelity.html"
+          "$RUNNER_TEMP/recap" trace testdata/gemini/session-example.jsonl --out "$RUNNER_TEMP/trace-gemini.html"
           "$RUNNER_TEMP/recap" trace testdata/trace-codex.jsonl --out "$RUNNER_TEMP/trace-unknown.html"
-          NODE_PATH="$RUNNER_TEMP/trace-browser/node_modules" node scripts/trace-browser-test.cjs "$RUNNER_TEMP/trace.html" "$RUNNER_TEMP/trace-long.html" "$RUNNER_TEMP/trace-fidelity.html" "$RUNNER_TEMP/trace-unknown.html" "$RUNNER_TEMP/recap"
+          NODE_PATH="$RUNNER_TEMP/trace-browser/node_modules" node scripts/trace-browser-test.cjs "$RUNNER_TEMP/trace.html" "$RUNNER_TEMP/trace-long.html" "$RUNNER_TEMP/trace-fidelity.html" "$RUNNER_TEMP/trace-unknown.html" "$RUNNER_TEMP/recap" "$RUNNER_TEMP/trace-gemini.html"

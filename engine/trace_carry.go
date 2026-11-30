@@ -80,7 +80,14 @@ func (b *traceBuilder) attributeCarry(byID map[string]int) {
 	}
 	// File order puts paired results at delivery and late usage snapshots at
 	// their response. Exported event times can instead mark a tool's start.
-	sort.SliceStable(observations, func(i, j int) bool { return observations[i].order < observations[j].order })
+	sort.SliceStable(observations, func(i, j int) bool {
+		a, c := observations[i], observations[j]
+		if a.order != c.order {
+			return a.order < c.order
+		}
+		// Gemini can save the result in the response that requested the tool.
+		return b.Header.Tool == "gemini" && a.kind != "tool_result" && c.kind == "tool_result"
+	})
 	contexts := make(map[string]*traceCarryContext)
 	for _, o := range observations {
 		e := o.entry

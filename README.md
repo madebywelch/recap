@@ -1,6 +1,6 @@
 # recap
 
-Investigate what your coding agent did and when. `recap trace` turns a Claude Code or Codex session into a timeline of messages, thinking, tool calls, and file changes recorded or inferred from the transcript.
+Investigate what your coding agent did and when. `recap trace` turns a Claude Code, Codex, or Gemini CLI session into a timeline of messages, thinking, tool calls, and file changes recorded or inferred from the transcript.
 
 ![Claude Code session trace with a selected time range, a summary, and filtered events](docs/images/trace.png)
 
@@ -24,7 +24,7 @@ export PATH="$HOME/.local/bin:$PATH"
 recap trace --latest
 ```
 
-Open the HTML file at the printed path. `--latest` picks the most recently modified local Claude Code or Codex transcript. Use `--tool claude` or `--tool codex` with `--latest` to pick a source, or pass a transcript path directly. The repository includes the session shown in the pictures. [Demo transcript](testdata/trace-demo.jsonl) · [How to rebuild the pictures](docs/readme-images.md)
+Open the HTML file at the printed path. `--latest` picks the most recently modified local Claude Code, Codex, or Gemini CLI transcript. Use `--tool claude`, `--tool codex`, or `--tool gemini` with `--latest` to pick a source, or pass a transcript path directly. The repository includes the session shown in the pictures. [Demo transcript](testdata/trace-demo.jsonl) · [How to rebuild the pictures](docs/readme-images.md)
 
 ```sh
 recap trace --latest --tool codex --out run.html
@@ -97,7 +97,8 @@ List-price estimates apply even to sessions covered by a subscription. Use `--pr
 
 - **Codex thinking.** Codex can save encrypted reasoning, a readable summary, or readable reasoning text. For an encrypted-only block, the trace shows when it happened if there is a timestamp. Reasoning token counts appear when the transcript reports them. Full text is unavailable for encrypted blocks.
 - **Claude Code thinking.** The trace shows readable thinking saved in the transcript, with secret redaction applied by default. When Claude Code saves a thinking duration or token count, the trace can show those figures even when the thinking text is unavailable.
-- **File tools.** Claude Code file tools and Codex patches appear as **recorded** writes. A recorded failure suppresses the write. If the outcome or changed text is missing, the trace may have only the call or path as evidence.
+- **Gemini CLI thinking and timing.** The trace shows saved thought summaries, warnings and errors, and usage per response, including cached, thinking, and tool-use tokens. Tool durations require both a scheduled and a completed snapshot. Legacy JSON usually keeps only the completed snapshot. Gemini CLI omits API stop reasons, request timing, and most run settings from its session files. [Gemini CLI recording formats](docs/gemini-cli.md)
+- **File tools.** Claude Code and Gemini CLI file tools and Codex patches appear as **recorded** writes. A recorded failure suppresses the write. If the outcome or changed text is missing, the trace may have only the call or path as evidence.
 - **Shell commands.** Claude Code Bash results can include recorded file changes and diffs. For shell commands without recorded edits, the trace labels a redirect or another recognized write command as a **possible** write based on its arguments. It can miss writes inside scripts or commands it does not recognize. It does not check the filesystem to confirm the write.
 
 ## Where this is going
@@ -112,7 +113,7 @@ Recap replaces common secrets with `[REDACTED]` by default. The patterns cover S
 
 ## Limitations
 
-Trace supports Claude Code and Codex. Transcript formats can change with the source CLIs, and the trace depends on what they saved. Recap skips malformed lines, and missing timestamps or unmatched results can leave gaps in the timeline.
+Trace supports Claude Code, Codex, and Gemini CLI. Transcript formats can change with the source CLIs, and the trace depends on what they saved. Recap skips malformed lines, and missing timestamps or unmatched results can leave gaps in the timeline.
 
 ## License
 

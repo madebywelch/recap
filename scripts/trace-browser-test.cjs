@@ -6,6 +6,15 @@ const {join, resolve} = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
+// The first animation frame sets the scale and paints the canvas.
+async function waitForChart(page) {
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector("#chart");
+    return canvas.width === Math.round(canvas.clientWidth * devicePixelRatio) &&
+      canvas.height === Math.round(canvas.clientHeight * devicePixelRatio);
+  });
+}
+
 async function test(browser, url) {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}, hasTouch: true});
   const errors = [];
@@ -16,6 +25,7 @@ async function test(browser, url) {
   await page.goto(url);
   const {events, header} = JSON.parse(await page.locator("#trace-data").textContent());
   const chart = page.locator("#chart");
+  await waitForChart(page);
   const addressRange = () => page.evaluate(() => location.hash);
   // The chart reserves these CSS pixels for lane labels and right padding.
   async function point(ms) {
@@ -417,8 +427,8 @@ function watch(page) {
   return errors;
 }
 
-async function serve(recap, notesFile) {
-  const server = spawn(recap, ["trace", demo, "--serve", "--notes", notesFile, ...clockFlags], {stdio: ["ignore", "pipe", "inherit"]});
+async function serve(recap, notesFile, transcript = demo) {
+  const server = spawn(recap, ["trace", transcript, "--serve", "--notes", notesFile, ...clockFlags], {stdio: ["ignore", "pipe", "inherit"]});
   const url = await new Promise((done, fail) => {
     let out = "";
     server.stdout.on("data", chunk => {
@@ -807,11 +817,86 @@ async function testFidelity(browser, url) {
   await page.close();
 }
 
+async function testGemini(browser, url) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(url);
+  assert.match(await page.locator("#tool-name").textContent(), /^Gemini CLI/);
+  assert.equal(await page.locator("#cwd").textContent(), "/workspace/field-guide");
+  assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Cost"]);
+  const shell = page.getByRole("button", {name: /run_shell_command.*Command exited with code 1.*Read 1.2k tokens \(320 from cache\)/});
+  await shell.waitFor({state: "visible"});
+  await shell.press("Enter");
+  const shellRow = shell.locator("xpath=..");
+  assert.match(await shellRow.locator(".body").textContent(), /Tool call status recorded by Gemini CLI\s*success/);
+  assert.match(await shellRow.locator(".body").textContent(), /Output · Command exited with code 1/);
+  assert.deepEqual(await shellRow.locator(".cost-lines tbody th").allTextContents(), ["Fresh input", "Cache read", "Output"]);
+  assert.match(await shellRow.locator(".cost-note").textContent(), /Tool-use prompt tokens are unpriced/);
+  await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).press("Enter");
+  await page.locator("#file-chip-name").waitFor({state: "visible"});
+  const writes = page.getByRole("button", {name: /Disk write .*recorded/});
+  assert.equal(await writes.count(), 2);
+  const diffs = page.locator("#events .event:not([hidden]) .diff-view");
+  await writes.first().press("Enter");
+  await diffs.first().waitFor({state: "visible"});
+  await writes.last().press("Enter");
+  await diffs.last().locator(".diff-line.remove code").waitFor({state: "visible"});
+  assert.equal(await diffs.count(), 2);
+  assert.equal(await diffs.first().locator(".diff-line.add code").textContent(), "+Run the smoke test.");
+  assert.equal(await diffs.last().locator(".diff-line.remove code").textContent(), "-Run the smoke test.");
+  assert.equal(await diffs.last().locator(".diff-line.add code").textContent(), "+Run the smoke test before deploy.");
+  assert.doesNotMatch((await diffs.allTextContents()).join("\n"), /(?:---|\+\+\+) checklist\.md/);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function testGeminiNotes(browser, recap) {
+  const transcript = resolve(__dirname, "../testdata/gemini/session-example.jsonl");
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-gemini-notes-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  const {server, url} = await serve(recap, notesFile, transcript);
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  const text = "Review the checklist edit.";
+  try {
+    await page.goto(url);
+    const {events} = JSON.parse(await page.locator("#trace-data").textContent());
+    const index = events.findIndex(e => e.write?.operation === "edit");
+    const row = page.locator(`#events .row-button[data-index="${index}"]`);
+    await row.focus();
+    await page.keyboard.press("n");
+    await page.locator(".note-editor textarea").fill(text);
+    await page.keyboard.press("Control+Enter");
+    await editorClosed(page);
+    const checkNote = async () => {
+      assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Cost", "Notes"]);
+      const note = row.locator("xpath=../following-sibling::*[1]").locator(".note-text");
+      assert.equal(await note.textContent(), text);
+      await page.locator("#notes-tab").click();
+      assert.match(await page.locator("#notes-view").textContent(), /Review the checklist edit\./);
+    };
+    await checkNote();
+    const [saved] = savedNotes(notesFile);
+    assert.equal(saved.anchor.source.part, events[index].source.part);
+    assert.equal(saved.anchor.event_kind, "write");
+    execFileSync(recap, ["trace", transcript, "--notes", notesFile, "--out", html]);
+    await page.goto(pathToFileURL(html).href);
+    await checkNote();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+    server.kill();
+  }
+}
+
 async function testCost(browser, url, unknownURL) {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}});
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(url);
+  await waitForChart(page);
   const {header, events} = JSON.parse(await page.locator("#trace-data").textContent());
   const chart = page.locator("#chart");
   assert.match(await chart.getAttribute("aria-label"), /Cost lane/);
@@ -973,17 +1058,20 @@ async function main() {
   const started = Date.now();
   const [url, longURL, fidelityURL, unknownURL] = process.argv.slice(2, 6).map(file => pathToFileURL(resolve(file)).href);
   const recap = process.argv[6] && resolve(process.argv[6]);
+  const geminiURL = process.argv[7] && pathToFileURL(resolve(process.argv[7])).href;
   const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);
     if (fidelityURL) await testFidelity(browser, fidelityURL);
+    if (geminiURL) await testGemini(browser, geminiURL);
     await testCost(browser, longURL ?? url, unknownURL);
     if (recap) {
       await testServedNotes(browser, recap);
       await testStaticNotes(browser, recap);
       await testJoinedNotes(browser, recap);
       await testCostWithNotes(browser, recap);
+      if (geminiURL) await testGeminiNotes(browser, recap);
     }
     console.log("Browser test passed in " + ((Date.now() - started) / 1000).toFixed(1) + " s");
   } finally {

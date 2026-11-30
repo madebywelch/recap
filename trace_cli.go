@@ -17,7 +17,7 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("trace", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	latest := flags.Bool("latest", false, "use the newest local transcript")
-	tool := flags.String("tool", "", "source with --latest: claude or codex (default both)")
+	tool := flags.String("tool", "", "source with --latest: claude, codex or gemini (default all three)")
 	format := flags.String("format", "html", "output format: html, text or json")
 	out := flags.String("out", "", "HTML output path (default <session>.trace.html)")
 	prices := flags.String("prices", "", "trace price list file (overrides RECAP_PRICES)")
@@ -30,7 +30,7 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	zone := flags.String("tz", "America/New_York", "time zone: IANA name, utc or local (overrides RECAP_TZ)")
 	clock := flags.String("clock", "12", "clock format: 12 or 24 (overrides RECAP_CLOCK)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: recap trace <file> [options]\n       recap trace --latest [--tool claude|codex] [options]\n\nOptions:")
+		fmt.Fprintln(stderr, "Usage: recap trace <file> [options]\n       recap trace --latest [--tool claude|codex|gemini] [options]\n\nOptions:")
 		flags.PrintDefaults()
 	}
 	options, paths := traceArgs(flags, args)

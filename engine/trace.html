@@ -1058,16 +1058,17 @@ const settingLabels = {
   max_tokens: "Maximum output tokens", request_effort: "Request effort", context_management_edits: "Context management edits",
   approval_policy: "Approval policy", sandbox_policy: "Sandbox policy", permission_profile: "Permission profile",
   service_tier: "Service tier", speed: "Speed", inference_geo: "Inference region",
-  approvals_reviewer: "Approval reviewer"
+  approvals_reviewer: "Approval reviewer", workspace_directories: "Workspace directories"
 };
-const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", total: "total"};
+const tokenLabels = {input: "input", output: "output", cached: "cached", cache_write: "cache write", reasoning: "reasoning", tool: "tool", total: "total"};
 const lanes = ["input", "output", "thinking", "tool", "write"];
 const tokenText = tokens => Object.entries(tokenLabels)
   .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
 const number = n => Number(n).toLocaleString();
 const noun = (n, word) => n === 1 ? word : word + "s";
 const compactTokens = n => n < 1000 ? String(n) : (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
-const contextSize = t => t.input == null ? null : t.input + (header.tool === "codex" ? 0 : (t.cached ?? 0) + (t.cache_write ?? 0));
+const inputIncludesCache = header.tool === "codex" || header.tool === "gemini";
+const contextSize = t => t.input == null ? null : t.input + (inputIncludesCache ? 0 : (t.cached ?? 0) + (t.cache_write ?? 0));
 function capacityPercent(size, capacity) {
   return size != null && capacity > 0 ? (size * 100 / capacity).toFixed(1).replace(/\.0$/, "") + "% full" : "";
 }
@@ -1082,9 +1083,9 @@ function usageLine(t) {
 
 function usageDetails(t) {
   const explanations = {
-    input: header.tool === "codex" ? "input tokens, including tokens read from cache" : "input tokens read without a cache hit or cache write",
+    input: inputIncludesCache ? "input tokens, including tokens read from cache" : "input tokens read without a cache hit or cache write",
     output: "output tokens generated", cached: "tokens read from cache", cache_write: "input tokens saved to cache",
-    reasoning: "reasoning tokens reported", total: "total tokens reported by the source"
+    reasoning: "reasoning tokens reported", tool: "tool-use prompt tokens reported", total: "total tokens reported by the source"
   };
   return Object.entries(explanations).filter(([key]) => t[key] != null)
     .map(([key, label]) => number(t[key]) + " " + label).join("\n");
@@ -1209,7 +1210,7 @@ function fact(label, value, note) {
   byID("facts").append(item);
 }
 
-const tool = header.tool === "claude" ? "Claude Code" : "Codex";
+const tool = {claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI"}[header.tool];
 byID("tool-name").textContent = [tool, ...header.models].join(" · ");
 byID("privacy").textContent = header.redacted ? "Secrets redacted" : "Redaction off";
 byID("cwd").textContent = header.cwd || "Working directory unavailable";
@@ -1226,7 +1227,7 @@ fact("Tokens recorded", header.tokens.total == null ? (header.tokens.output == n
 const runSettings = byID("run-settings");
 const initial = header.run_settings ?? {};
 const firstSettings = settingsText(initial, ["model", initial.effort != null ? "effort" : "request_effort",
-  "permission_mode", "approval_policy", "git_branch", "cli_version"]);
+  "permission_mode", "approval_policy", "git_branch", "cli_version", "workspace_directories"]);
 if (firstSettings.length) {
   runSettings.hidden = false;
   runSettings.append(element("strong", "", "Run settings"), " · ", firstSettings.join(" · "));
@@ -1575,6 +1576,8 @@ function eventBody(e, allDiffs) {
     body.append(disclosure("Input", "event-detail", false,
       details => details.append(element("pre", "", e.call.input || "No input recorded"))));
     let status = e.call.error === true ? "Error" : e.call.error === false ? "Success" : "Status unavailable";
+    if (e.call.exit_code != null) status = "Command exited with code " + e.call.exit_code;
+    if (e.call.status) field("Tool call status recorded by Gemini CLI", e.call.status.replaceAll("_", " "));
     if (e.call.duration_ms != null) status += " · " + duration(e.call.duration_ms);
     const outputLabel = element("span", "", "Output · " + status);
     if (e.call.result_at) outputLabel.append(" · ", timeNode(e.call.result_at));

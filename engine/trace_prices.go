@@ -142,7 +142,10 @@ func (list tracePriceList) model(name string) (string, traceModelPrice, bool) {
 	if price, ok := list.Models[name]; ok {
 		return name, price, true
 	}
-	name = traceModelSuffix.ReplaceAllString(strings.TrimSuffix(strings.ToLower(name), "[1m]"), "")
+	name = strings.ToLower(name)
+	if !strings.HasPrefix(name, "gemini-") {
+		name = traceModelSuffix.ReplaceAllString(strings.TrimSuffix(name, "[1m]"), "")
+	}
 	if id, ok := list.Aliases[name]; ok {
 		name = id
 	}
