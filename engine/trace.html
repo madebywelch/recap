@@ -127,26 +127,33 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .range-meta[hidden] { display: none; }
 #range-summary { color: var(--muted); }
 .column-head, .row-button {
-  display: grid;
-  grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
-  gap: 12px;
-  align-items: center;
-  padding: 0 14px;
+  display: grid; align-items: center;
 }
 .column-head {
+  grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
+  gap: 12px; padding: 0 14px;
   background: var(--soft); color: var(--muted); border-block: 1px solid var(--rule);
   border-bottom-color: var(--strong-rule);
   height: 27px; font-size: 11px; letter-spacing: .015em;
 }
 #events {
+  --row-note-width: 64px;
+  --row-gap: 12px;
+  --row-padding: 14px;
+  --row-chevron-width: 14px;
   position: relative; min-height: max(100px, calc(100dvh - var(--pinned-height, 290px) - 1px));
   border-top: 0; border-radius: 0 0 10px 10px;
 }
-.event { border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
+.event { display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
+.event[hidden] { display: none; }
 /* An open row lays out at its real height, so jumps never measure a stale placeholder. */
 .event.open { content-visibility: visible; }
 #events button, #events summary, #events [tabindex] { scroll-margin-top: var(--pinned-height, 290px); }
 .row-button {
+  grid-area: 1 / 1;
+  /* Reserve the Add note column even when the button is elsewhere. */
+  grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) auto var(--row-note-width) var(--row-chevron-width);
+  column-gap: var(--row-gap); padding: 0 var(--row-padding);
   width: 100%; min-height: 42px; border: 0; border-radius: 0; background: transparent; text-align: left;
 }
 .row-button:focus-visible { outline-offset: -2px; }
@@ -161,10 +168,11 @@ details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .tool { color: var(--tool); } .write { color: var(--write); }
 .summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary.mono { font-size: 12px; }
-.row-copy { min-width: 0; display: grid; gap: 2px; }
+.row-copy { grid-column: 3; min-width: 0; display: grid; gap: 2px; }
+.row-button:not(:has(.row-cost)) .row-copy { grid-column-end: 5; }
 .stop-mark { color: var(--remove-ink); font-weight: 600; }
 .row-metric { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chevron { width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
+.chevron { grid-column: 6; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
 [aria-expanded="true"] .chevron { transform: rotate(225deg); }
 .body { padding: 12px 15px 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 .detail-label { margin: 11px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -300,7 +308,9 @@ summary { cursor: pointer; }
 @media (max-width: 780px) {
   .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
   .facts > div { padding: 0; border: 0; }
-  .column-head, .row-button { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 7px; padding-inline: 9px; }
+  .column-head { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 7px; padding-inline: 9px; }
+  .row-button { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) auto var(--row-note-width) var(--row-chevron-width); }
+  #events { --row-gap: 7px; --row-padding: 9px; --row-chevron-width: 10px; }
 }
 @media (max-width: 420px) {
   main { padding-inline: 10px; }
@@ -313,7 +323,20 @@ summary { cursor: pointer; }
   .hint-clear { display: block; }
   .hint-clear::before { content: none; }
   .filters input { flex-basis: 110px; }
-  .column-head, .row-button { grid-template-columns: 104px 84px minmax(0, 1fr) 8px; gap: 6px; }
+  .column-head, .row-button {
+    --row-time-width: clamp(80px, 26vw, 104px);
+    --row-kind-width: clamp(56px, 17vw, 64px);
+  }
+  .column-head { grid-template-columns: var(--row-time-width) var(--row-kind-width) minmax(0, 1fr) 8px; gap: 6px; }
+  .row-button {
+    grid-template-columns: var(--row-time-width) var(--row-kind-width) minmax(0, 1fr) var(--row-note-width) var(--row-chevron-width);
+    row-gap: 2px; padding-block: 4px;
+  }
+  .row-button:has(.row-cost) { grid-template-rows: auto 24px; }
+  .row-button:has(.row-cost) .row-copy { grid-column-end: 5; }
+  .row-button:not(:has(.row-cost)) .row-copy { grid-column-end: 4; }
+  .row-button .chevron { grid-column: 5; grid-row: 1; }
+  #events { --row-gap: 6px; --row-chevron-width: 8px; }
   .summary {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
     white-space: normal; overflow-wrap: anywhere;
@@ -340,10 +363,11 @@ summary { cursor: pointer; }
 #note-period { min-height: 26px; padding: 4px 8px; font-size: 12px; color: var(--note); white-space: nowrap; }
 #clear-range[hidden] + #note-period { display: none; }
 .note-add {
-  position: absolute; z-index: 1; right: 40px; display: none;
+  grid-area: 1 / 1; place-self: center end;
+  width: var(--row-note-width); white-space: nowrap;
+  margin-right: calc(var(--row-padding) + var(--row-chevron-width) + var(--row-gap));
   min-height: 24px; padding: 2px 8px; font-size: 11px; color: var(--muted); background: var(--sheet); border-color: var(--rule);
 }
-.note-add.shown { display: block; }
 .note-add:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); background: var(--sheet); }
 .note-add:focus-visible { outline-offset: 1px; }
 .note-block, .note-row {
@@ -460,12 +484,11 @@ summary { cursor: pointer; }
 .note-toast button { min-height: 22px; padding: 0 6px; border: 0; background: transparent; color: inherit; font-size: 14px; line-height: 1; }
 @media (max-width: 780px) {
   .note-block, .note-row { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 6px 7px; padding-inline: 9px; }
-  .note-add { right: 26px; }
 }
 @media (max-width: 420px) {
   .note-block, .note-row { grid-template-columns: 104px 84px minmax(0, 1fr) 8px; gap: 6px; }
   .note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 1 / -1; }
-  .note-add { right: 23px; }
+  .event:has(.row-cost) > .note-add { align-self: end; margin-bottom: 4px; }
   .note-hint { display: none; }
 }
 </style>
@@ -487,15 +510,12 @@ summary { cursor: pointer; }
 #where-cost .carried-details { display: block; padding: 2px 0 1px; }
 .cost-table th, .cost-table td { vertical-align: baseline; }
 #where-cost .cost-table button { line-height: inherit; min-height: 0; }
-.with-cost .row-copy { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
-.with-cost .row-copy > :not(.row-cost) { grid-column: 1; }
-.row-cost { grid-column: 2; grid-row: 1; color: var(--muted); text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
+.row-cost { grid-column: 4; color: var(--muted); text-align: right; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
 @media (max-width: 780px) {
   .facts.with-cost { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 420px) {
-  .with-cost .row-copy { display: block; }
-  .row-cost { display: block; }
+  .row-cost { grid-column: 2 / 4; grid-row: 2; }
 }
 #key .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 1px; vertical-align: -1px; background: var(--swatch); }
 .cost-breakdown { margin-bottom: 4px; }
@@ -750,7 +770,6 @@ function renderCostHeader() {
   }
   if (!cost.responses_priced) return;
   byID("facts").classList.add("with-cost");
-  list.classList.add("with-cost");
   fact("Estimated cost", money(cost.total), "List prices in USD · " + cost.price_list_date +
     (cost.base_price_list_date ? " (base " + cost.base_price_list_date + ")" : ""));
   const breakdown = byID("cost-tables");
@@ -799,10 +818,6 @@ function placeNoteRows() {
     const next = expensiveFirst || note.offset_ms == null ? -1 : events.findIndex(e => e.offset_ms != null && e.offset_ms > note.offset_ms);
     (next < 0 ? empty : rows[next]).before(node);
   }
-}
-
-function appendRowCost(copy, e) {
-  if (e.cost) copy.append(element("span", "row-cost", money(e.cost.total)));
 }
 
 function costResponseForWrite(e) {
@@ -1287,7 +1302,9 @@ function rowFor(e, i) {
   const times = element("span", "row-times");
   times.append(element("span", "mono", elapsed(e.offset_ms)), timeNode(e.timestamp));
   button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
-    rowCopy(e, summaryNode), element("span", "chevron"));
+    rowCopy(e, summaryNode));
+  if (e.cost) button.append(element("span", "row-cost", money(e.cost.total)));
+  button.append(element("span", "chevron"));
   button.lastChild.setAttribute("aria-hidden", "true");
   row.append(button);
   return row;
@@ -1314,7 +1331,6 @@ function rowCopy(e, summary) {
     copy.append(line);
   }
   if (markedStop(e) && e.kind === "turn_end") summary.classList.add("stop-mark");
-  appendRowCost(copy, e);
   return copy;
 }
 
@@ -1596,10 +1612,11 @@ function contextDetailLabel(e) {
   return e.context_rendered ? "What the model was given to read" : "Recorded details";
 }
 
-function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
+function expand(i, open = !rows[i].classList.contains("open"), allDiffs = false) {
   const row = rows[i];
   const button = row.firstChild;
-  if (open && row.childElementCount === 1) {
+  const expanded = row.classList.contains("open");
+  if (open && !expanded) {
     const group = contextRows.get(i);
     if (group?.length > 1) {
       const body = element("div", "body");
@@ -1621,7 +1638,7 @@ function expand(i, open = rows[i].childElementCount === 1, allDiffs = false) {
       row.append(body);
       placeNoteBlocks();
     } else row.append(eventBody(events[i], allDiffs));
-  } else if (!open && row.childElementCount > 1) {
+  } else if (!open && expanded) {
     const held = row.lastChild.querySelectorAll(".note-block");
     row.lastChild.remove();
     if (held.length) placeNoteBlocks();
@@ -3229,15 +3246,15 @@ function jumpToNote(id) {
 // One quiet "Add note" button follows the hovered or focused event row.
 const noteAdd = element("button", "note-add", "Add note");
 noteAdd.type = "button";
-list.append(noteAdd);
 
 function placeNoteAdd(i) {
   noteAddRow = i;
   const row = rows[i];
-  const show = Boolean(row) && !row.hidden;
-  noteAdd.classList.toggle("shown", show);
-  if (!show) return;
-  noteAdd.style.top = row.offsetTop + 9 + "px";
+  if (!row || row.hidden) {
+    noteAdd.remove();
+    return;
+  }
+  if (noteAdd.parentNode !== row) row.firstChild.after(noteAdd);
   noteAdd.setAttribute("aria-label", "Add a note on " + eventName(i));
 }
 

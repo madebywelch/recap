@@ -833,9 +833,8 @@ async function testGemini(browser, url) {
   assert.match(await shellRow.locator(".body").textContent(), /Output · Command exited with code 1/);
   assert.deepEqual(await shellRow.locator(".cost-lines tbody th").allTextContents(), ["Fresh input", "Cache read", "Output"]);
   const notes = await shellRow.locator(".cost-note").allTextContents();
-  assert.equal(notes.length, 2);
-  assert.equal(notes[0], "Rates through 2026-11-30");
-  assert.match(notes[1], /Tool-use prompt tokens are unpriced/);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /Tool-use prompt tokens are unpriced/);
   await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).press("Enter");
   await page.locator("#file-chip-name").waitFor({state: "visible"});
   const writes = page.getByRole("button", {name: /Disk write .*recorded/});
@@ -950,6 +949,27 @@ async function testCost(browser, url, unknownURL) {
   await page.locator("#cost-order").click();
   const first = page.locator("#events .event:not([hidden]) .row-button").first();
   assert.equal(await first.getAttribute("data-index"), String(biggest));
+  const cost = first.locator(".row-cost");
+  const addNote = page.locator("#events .note-add");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width, height: 900});
+    await page.locator("#cost-order").focus();
+    const closed = await first.boundingBox();
+    const closedCost = await cost.boundingBox();
+    await first.press("Enter");
+    assert.equal(await first.getAttribute("aria-expanded"), "true");
+    const [row, amount, note] = await Promise.all([first.boundingBox(), cost.boundingBox(), addNote.boundingBox()]);
+    assert.ok(row && amount && note, "open row, cost and Add note are visible at " + width);
+    assert.equal(row.height, closed.height, "opening keeps the row header height at " + width);
+    assert.equal(amount.x + amount.width, closedCost.x + closedCost.width, "opening keeps the cost aligned at " + width);
+    for (const item of [amount, note]) {
+      assert.ok(item.x >= row.x && item.x + item.width <= row.x + row.width &&
+        item.y >= row.y && item.y + item.height <= row.y + row.height, "cost and Add note fit inside the row at " + width);
+    }
+    assert.ok(amount.x + amount.width <= note.x, "cost and Add note do not overlap at " + width);
+    await first.press("Enter");
+  }
+  await page.setViewportSize({width: 1440, height: 900});
   await first.click();
   assert.match(await first.locator("xpath=..").textContent(), /Cost breakdown · estimate at list prices/);
   // The breakdown is an aligned table: part, tokens, rate, amount, with a total that matches the row.

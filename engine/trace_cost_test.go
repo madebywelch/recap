@@ -129,8 +129,8 @@ func TestTraceDatedGeminiRates(t *testing.T) {
 			{fromJanuary, "0.378", sinceJanuary},
 		}},
 		{"gemini-2.5-flash", 120000, []response{
-			{beforeDecember, "0.0556", throughNovember},
-			{fromDecember, "0.0556", sinceDecember},
+			{beforeDecember, "0.0556", ""},
+			{fromDecember, "0.0556", ""},
 		}},
 	} {
 		t.Run(tt.model, func(t *testing.T) {
@@ -153,7 +153,11 @@ func TestTraceDatedGeminiRates(t *testing.T) {
 					continue
 				}
 				r, ok := want[event.Text]
-				if !ok || event.Cost.Total.decimal() != r.total || !slices.Equal(event.Cost.RateNotes, []string{r.note}) {
+				var notes []string
+				if r.note != "" {
+					notes = []string{r.note}
+				}
+				if !ok || event.Cost.Total.decimal() != r.total || !slices.Equal(event.Cost.RateNotes, notes) {
 					t.Fatalf("%s: total %s and notes %q, want %s and %q", event.Text, event.Cost.Total.decimal(), event.Cost.RateNotes, r.total, r.note)
 				}
 				if r.timestamp == "" && event.Timestamp != nil {
@@ -167,6 +171,43 @@ func TestTraceDatedGeminiRates(t *testing.T) {
 				t.Fatalf("missing responses %v or wrong header cost %+v", want, h)
 			}
 		})
+	}
+}
+
+func TestTraceDatedRateNotes(t *testing.T) {
+	list, err := decodeTracePrices([]byte(`{
+		"date":"2026-11-29","sources":["example"],"models":{
+			"example":{"input":1,"cache_read":0.1,"output":5,"from":[
+				{"date":"2026-12-01","input":1.00},{"date":"2027-01-01","output":10}
+			]},
+			"repeat":{"input":1,"cache_read":0.1,"output":5,"from":[
+				{"date":"2026-12-01","output":10},{"date":"2027-01-01","output":10.0}
+			]},
+			"long":{"input":1,"cache_read":0.1,"output":5,
+				"long_context":{"above":200000,"input_percent":200,"output_percent":150},
+				"from":[{"date":"2026-12-01","clear_long_context":true}]},
+			"flat":{"input":1,"cache_read":0.1,"output":5,
+				"long_context":{"above":200000,"input_percent":100,"output_percent":100},
+				"from":[{"date":"2026-12-01","clear_long_context":true}]}
+		}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ model, date, note string }{
+		{"example", "2026-11-30", "Rates through 2026-12-31"},
+		{"example", "2026-12-01", "Rates through 2026-12-31"},
+		{"example", "2027-01-01", "Rates from 2027-01-01"},
+		{"repeat", "2026-11-30", "Rates through 2026-11-30"},
+		{"repeat", "2026-12-01", "Rates from 2026-12-01"},
+		{"repeat", "2027-01-01", "Rates from 2026-12-01"},
+		{"long", "2026-11-30", "Rates through 2026-11-30"},
+		{"long", "2026-12-01", "Rates from 2026-12-01"},
+		{"flat", "2026-11-30", ""},
+		{"flat", "2026-12-01", ""},
+	} {
+		if _, note := list.Models[tt.model].ratesAt(tt.date); note != tt.note {
+			t.Errorf("%s on %s: note %q, want %q", tt.model, tt.date, note, tt.note)
+		}
 	}
 }
 

@@ -28,7 +28,6 @@ Estimated cost $0.0028 · list prices in USD · 2026-11-29
                         Cache read      320   $0.03  under $0.0001
                         Output           94   $2.50       $0.00024
                         Total                             $0.00051
-                        Rates through 2026-11-30
                         Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
  Estimated carried cost
                         Added about 76 tokens, re-read 5 times, under $0.0001
@@ -63,7 +62,6 @@ Output · 2026-11-12 14:00:07 UTC
                         Cache read      400   $0.03  under $0.0001
                         Output           51   $2.50       $0.00013
                         Total                             $0.00042
-                        Rates through 2026-11-30
                         Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
  Estimated carried cost
                         Added about 101 tokens, re-read 4 times, under $0.0001
@@ -96,7 +94,6 @@ Output · 2026-11-12 14:00:13 UTC
                         Cache read      520   $0.03  under $0.0001
                         Output           73   $2.50       $0.00018
                         Total                             $0.00048
-                        Rates through 2026-11-30
                         Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
  Estimated carried cost
                         Added about 42 tokens, re-read 3 times, under $0.0001
@@ -132,7 +129,6 @@ Output · 2026-11-12 14:00:18 UTC
                         Cache read      530   $0.03  under $0.0001
                         Output           41   $2.50        $0.0001
                         Total                             $0.00043
-                        Rates through 2026-11-30
                         Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
  Estimated carried cost
                         Added about 49 tokens, re-read 2 times, under $0.0001
@@ -159,7 +155,6 @@ Output · 2026-11-12 14:00:24 UTC
                         Cache read      540   $0.03  under $0.0001
                         Output           40   $2.50        $0.0001
                         Total                             $0.00045
-                        Rates through 2026-11-30
                         Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
                         The checklist catches a broken input before deployment because the smoke test exercises the same steps while they are still safe to repeat.
             Token usage
@@ -185,7 +180,6 @@ Output · 2026-11-12 14:00:24 UTC
                         Cache read      600   $0.03  under $0.0001
                         Output           61   $2.50       $0.00015
                         Total                              $0.0005
-                        Rates through 2026-11-30
                         Tool-use prompt tokens are unpriced because the session does not identify how they were billed.
                         A smoke test runs the smallest set of checks needed to establish that the application starts and its basic workflow still works. The full suite checks the edge cases too.
             Token usage
