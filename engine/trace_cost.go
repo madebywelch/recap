@@ -111,8 +111,8 @@ type TraceCost struct {
 }
 
 // TraceCostLine is one row of a response's charge: the billed tokens of a part,
-// the rate applied per million tokens after any tier, regional or long-context
-// change, and the amount.
+// the rate applied per million tokens after any dated, tier, regional or
+// long-context change, and the amount.
 type TraceCostLine struct {
 	Part       string       `json:"part"`
 	Tokens     int64        `json:"tokens"`
@@ -269,6 +269,7 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 		}
 		output += thinking
 	}
+	price, rateNote := price.ratesAt(date)
 	shortWrite := written - longWrite
 	if (shortWrite > 0 && price.CacheWrite.Rat == nil) || (longWrite > 0 && price.CacheWriteLong.Rat == nil) {
 		return nil, "no price for recorded cache writes"
@@ -331,6 +332,9 @@ func (price traceModelPrice) charge(t TraceTokens, tool string, billing traceBil
 		}
 		c.Total.add(l.Amount)
 	}
+	if rateNote != "" {
+		c.RateNotes = append(c.RateNotes, rateNote)
+	}
 	if tierPercent != 100 {
 		c.RateNotes = append(c.RateNotes, fmt.Sprintf("%s%s tier: %d%% of standard rates", strings.ToUpper(tier[:1]), strings.ReplaceAll(tier[1:], "_", " "), tierPercent))
 	}
@@ -371,6 +375,16 @@ func traceResponseBilling(usage *traceEntry) traceBilling {
 	return usage.billing
 }
 
+func traceResponseDate(usage *traceEntry, listDate string) string {
+	if usage.response != nil {
+		usage = usage.response
+	}
+	if usage.Timestamp != nil {
+		return usage.Timestamp.In(tracePacific).Format(time.DateOnly)
+	}
+	return listDate
+}
+
 func (b *traceBuilder) priceResponses(prices tracePriceList) {
 	summary := TraceCostSummary{
 		Basis: traceCostBasis, PriceListDate: prices.Date, BasePriceDate: prices.baseDate,
@@ -385,7 +399,10 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 		id, price, ok := prices.model(traceResponseModel(e))
 		if ok && price.LongContext != nil && price.LongContext.Session && traceSessionTier(traceResponseBilling(e).tier(b.Header.Tool)) &&
 			traceCount(e.Tokens.contextSize(b.Header.Tool)) > price.LongContext.Above {
-			longSessions[id] = true
+			effective, _ := price.ratesAt(traceResponseDate(e, prices.Date))
+			if effective.LongContext != nil {
+				longSessions[id] = true
+			}
 		}
 	}
 	byID := make(map[string]int, len(b.Events))
@@ -423,10 +440,7 @@ func (b *traceBuilder) priceResponses(prices tracePriceList) {
 			}
 			event.CostUnavailable = "no price for " + model
 		} else {
-			date := prices.Date
-			if row.Timestamp != nil {
-				date = row.Timestamp.In(tracePacific).Format(time.DateOnly)
-			}
+			date := traceResponseDate(e, prices.Date)
 			billing := traceResponseBilling(e)
 			event.Cost, event.CostUnavailable = price.charge(*e.Tokens, b.Header.Tool, billing, date, longSessions[id])
 		}

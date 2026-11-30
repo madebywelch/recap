@@ -832,7 +832,10 @@ async function testGemini(browser, url) {
   assert.match(await shellRow.locator(".body").textContent(), /Tool call status recorded by Gemini CLI\s*success/);
   assert.match(await shellRow.locator(".body").textContent(), /Output · Command exited with code 1/);
   assert.deepEqual(await shellRow.locator(".cost-lines tbody th").allTextContents(), ["Fresh input", "Cache read", "Output"]);
-  assert.match(await shellRow.locator(".cost-note").textContent(), /Tool-use prompt tokens are unpriced/);
+  const notes = await shellRow.locator(".cost-note").allTextContents();
+  assert.equal(notes.length, 2);
+  assert.equal(notes[0], "Rates through 2026-11-30");
+  assert.match(notes[1], /Tool-use prompt tokens are unpriced/);
   await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).press("Enter");
   await page.locator("#file-chip-name").waitFor({state: "visible"});
   const writes = page.getByRole("button", {name: /Disk write .*recorded/});
