@@ -18,6 +18,13 @@ var shippedTracePrices []byte
 
 type traceRate struct{ *big.Rat }
 
+func (r traceRate) equal(other traceRate) bool {
+	if r.Rat == nil || other.Rat == nil {
+		return r.Rat == other.Rat
+	}
+	return r.Cmp(other.Rat) == 0
+}
+
 func (r *traceRate) UnmarshalJSON(data []byte) error {
 	n, ok := new(big.Rat).SetString(string(data))
 	if !ok || n.Sign() <= 0 || !traceRatePrecision.Match(data) {
@@ -147,6 +154,15 @@ func (price *traceModelPrice) applyDatedRates(change traceDatedPrice) {
 func (price traceModelPrice) ratesAt(date string) (traceModelPrice, string) {
 	var note string
 	for _, change := range price.From {
+		next := price
+		next.applyDatedRates(change)
+		if price.sameRates(next) {
+			// Keep the current note across dates that leave the rates alone.
+			if date >= change.Date {
+				price = next
+			}
+			continue
+		}
 		if date < change.Date {
 			if note == "" {
 				start, _ := time.Parse(time.DateOnly, change.Date)
@@ -154,10 +170,27 @@ func (price traceModelPrice) ratesAt(date string) (traceModelPrice, string) {
 			}
 			break
 		}
-		price.applyDatedRates(change)
+		price = next
 		note = "Rates from " + change.Date
 	}
 	return price, note
+}
+
+func (price traceModelPrice) sameRates(other traceModelPrice) bool {
+	return price.Input.equal(other.Input) &&
+		price.CacheRead.equal(other.CacheRead) &&
+		price.CacheWrite.equal(other.CacheWrite) &&
+		price.CacheWriteLong.equal(other.CacheWriteLong) &&
+		price.Output.equal(other.Output) &&
+		price.LongContext.rateRule() == other.LongContext.rateRule()
+}
+
+func (long *traceLongPrice) rateRule() traceLongPrice {
+	// A flat per-request rule leaves rates alone. A session rule can also limit tiers.
+	if long == nil || !long.Session && long.InputPercent == 100 && long.OutputPercent == 100 {
+		return traceLongPrice{}
+	}
+	return *long
 }
 
 func tracePriceDate(s string) bool {
