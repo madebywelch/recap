@@ -196,6 +196,18 @@ func TestTraceCLILatest(t *testing.T) {
 			t.Fatalf("source selection: want %q, got %q (%v)", want, trace.Header.Tool, err)
 		}
 	}
+	chats := filepath.Join(home, ".gemini", "tmp", "guide", "chats")
+	current := filepath.Join(chats, "session-example.jsonl")
+	legacy := filepath.Join(chats, "session-example.json")
+	if path, err := engine.LatestTracePath("gemini"); err != nil || path != current {
+		t.Fatalf("resumed session: want %q, got %q (%v)", current, path, err)
+	}
+	if err := os.Remove(current); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := engine.LatestTracePath("gemini"); err != nil || path != legacy {
+		t.Fatalf("legacy session: want %q, got %q (%v)", legacy, path, err)
+	}
 }
 
 func TestRecapCLIFlags(t *testing.T) {
@@ -205,18 +217,40 @@ func TestRecapCLIFlags(t *testing.T) {
 		os.Exit(0)
 	}
 	t.Setenv("HOME", t.TempDir())
-	command := exec.Command(os.Args[0], "-test.run=^TestRecapCLIFlags$", "--", "--raw", "--no-archive",
-		"--days", "3", "--top", "0", "--tool", "codex", "--inference", "pi", "--min-score", "-100")
-	out, err := command.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var object map[string]json.RawMessage
-	if err := json.Unmarshal(out, &object); err != nil {
-		t.Fatal(err)
-	}
-	if len(object) != 7 || len(object["engineVersion"]) == 0 || string(object["candidates"]) != "[]" || object["schema"] != nil {
-		t.Fatalf("plain recap no longer produces the engine envelope: %s", out)
+	const removed = "The daily brief was removed. Use recap trace.\n"
+	for _, tc := range []struct {
+		args   []string
+		stdout string
+		stderr string
+		code   int
+	}{
+		{nil, usage, "", 0},
+		{[]string{"--help"}, usage, "", 0},
+		{[]string{"help"}, usage, "", 0},
+		{[]string{"-h"}, usage, "", 0},
+		{[]string{"--days", "3"}, "", removed, 2},
+		{[]string{"--raw"}, "", removed, 2},
+		{[]string{"--inference", "claude"}, "", removed, 2},
+		{[]string{"--sources"}, "", removed, 2},
+		{[]string{"-since=2026-02-11"}, "", removed, 2},
+		{[]string{"--tool", "codex"}, "", removed, 2},
+		{[]string{"--min-score", "-100"}, "", removed, 2},
+		{[]string{"--top", "0"}, "", removed, 2},
+		{[]string{"--archive-dir", "archive"}, "", removed, 2},
+		{[]string{"--no-archive"}, "", removed, 2},
+		{[]string{"--timeout", "3"}, "", removed, 2},
+		{[]string{"trace", "--latest", "--tool", "pi"}, "", "recap: unknown trace tool \"pi\" (expected claude, codex or gemini)\n", 1},
+	} {
+		t.Run(strings.Join(append([]string{"recap"}, tc.args...), " "), func(t *testing.T) {
+			args := append([]string{"-test.run=^TestRecapCLIFlags$", "--"}, tc.args...)
+			command := exec.Command(os.Args[0], args...)
+			var stdout, stderr bytes.Buffer
+			command.Stdout, command.Stderr = &stdout, &stderr
+			err := command.Run()
+			if command.ProcessState.ExitCode() != tc.code || stdout.String() != tc.stdout || stderr.String() != tc.stderr {
+				t.Fatalf("run error %v, exit %d, stdout %q, stderr %q", err, command.ProcessState.ExitCode(), &stdout, &stderr)
+			}
+		})
 	}
 }
 

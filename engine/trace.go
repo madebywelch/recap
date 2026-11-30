@@ -420,7 +420,9 @@ func (l traceLine) source() string {
 			return "codex"
 		}
 	case "user", "assistant":
-		var msg claudeMsg
+		var msg struct {
+			Role string `json:"role"`
+		}
 		if json.Unmarshal(l.Message, &msg) == nil && msg.Role == l.Type {
 			return "claude"
 		}
@@ -697,13 +699,18 @@ func (b *traceBuilder) pairTools() {
 }
 
 // LatestTracePath selects the newest modified session in the selected source
-// directories. Claude's nested, standalone subagent transcripts are skipped.
+// directories. Nested Claude and Gemini subagent transcripts are skipped.
 func LatestTracePath(tool string) (string, error) {
 	if tool != "" && tool != "claude" && tool != "codex" && tool != "gemini" {
 		return "", fmt.Errorf("unknown trace tool %q (expected claude, codex or gemini)", tool)
 	}
 	var newest string
 	var modified time.Time
+	consider := func(path string, info os.FileInfo) {
+		if info.Size() != 0 && (newest == "" || info.ModTime().After(modified)) {
+			newest, modified = path, info.ModTime()
+		}
+	}
 	for _, source := range []string{"claude", "codex", "gemini"} {
 		if tool != "" && source != tool {
 			continue
@@ -713,14 +720,8 @@ func LatestTracePath(tool string) (string, error) {
 			return "", err
 		}
 		if source == "gemini" {
-			paths, err := scanGemini(root, time.Time{})
-			if err != nil {
+			if err := walkGeminiTraceSessions(root, consider); err != nil {
 				return "", err
-			}
-			for _, path := range paths {
-				if info, err := os.Stat(path); err == nil && (newest == "" || info.ModTime().After(modified)) {
-					newest, modified = path, info.ModTime()
-				}
 			}
 			continue
 		}
@@ -749,9 +750,7 @@ func LatestTracePath(tool string) (string, error) {
 			if err != nil {
 				return err
 			}
-			if info.Size() != 0 && (newest == "" || info.ModTime().After(modified)) {
-				newest, modified = path, info.ModTime()
-			}
+			consider(path, info)
 			return nil
 		})
 		if err != nil {

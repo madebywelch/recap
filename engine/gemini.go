@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 type geminiMetadata struct {
@@ -349,16 +348,6 @@ func geminiParts(raw json.RawMessage) []geminiPart {
 	return parts
 }
 
-func geminiText(raw json.RawMessage) string {
-	var text strings.Builder
-	for _, p := range geminiParts(raw) {
-		if !p.Thought {
-			text.WriteString(p.Text)
-		}
-	}
-	return text.String()
-}
-
 func geminiInjected(text string) bool {
 	text = strings.TrimSpace(text)
 	return strings.HasPrefix(text, "<session_context>") || strings.HasPrefix(text, "<hook_context>")
@@ -378,45 +367,4 @@ func geminiProjectDir(path string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(raw))
-}
-
-func parseGeminiFile(path string) ([]Pair, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	header, rest := probeGemini(f)
-	if header.firstLine == 0 {
-		return nil, fmt.Errorf("unrecognized Gemini CLI transcript")
-	}
-	s, err := readGeminiSession(header, rest)
-	if err != nil {
-		return nil, err
-	}
-	if s.Kind == "subagent" {
-		return nil, nil
-	}
-	p := pairer{tool: "gemini", session: s.SessionID, cwd: geminiProjectDir(path)}
-	for _, id := range s.ids {
-		m := s.messages[id]
-		text := geminiText(m.Content)
-		switch m.Type {
-		case "user":
-			if geminiInjected(text) {
-				continue
-			}
-			if display := geminiText(m.DisplayContent); display != "" {
-				text = display
-			}
-			if text = cleanUserText(text); text != "" {
-				ts, _ := time.Parse(time.RFC3339Nano, m.Timestamp)
-				p.startUser(text, ts)
-			}
-		case "gemini":
-			p.addAssistant(text)
-		}
-	}
-	p.flush()
-	return p.pairs, nil
 }

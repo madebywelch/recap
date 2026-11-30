@@ -87,7 +87,7 @@ func TestGeminiBuiltBinaryNote(t *testing.T) {
 		t.Fatal("no write tool event")
 	}
 	note := "Verify the first version of the checklist."
-	run("note", "add", path, "--event", tool.ID, "--author", "Fixture author", note)
+	run("note", "add", "--latest", "--tool", "gemini", "--event", tool.ID, "--author", "Fixture author", note)
 	if result := run("note", "list", "--latest", "--tool", "gemini"); !bytes.Contains(result, []byte(note)) {
 		t.Fatalf("note list: %s", result)
 	}
