@@ -80,11 +80,14 @@ type traceEventLabel struct {
 
 func traceDisplayLabel(e TraceEvent, cwd string) traceEventLabel {
 	label := traceEventLabel{Summary: e.Summary}
-	if e.Call == nil && e.Write == nil {
+	if (e.Call == nil && e.Write == nil) || (e.Write != nil && e.Group != "") {
 		return label
 	}
-	if e.Call != nil && (e.Call.Name == "Bash" || codexShellTool(e.Call.Name)) {
-		return label
+	if e.Call != nil {
+		if e.Call.Command != "" || codexShellTool(e.Call.Name) || codexToolSummary(&traceEntry{TraceEvent: e}) != "" {
+			return label
+		}
+		e.Summary = ""
 	}
 	changed := false
 	summary := traceSummaryWithPaths(e, func(file string) string {
@@ -119,11 +122,11 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 			return e.Summary
 		}
 		if e.Model != "" {
-			return "Model · " + e.Model
+			return "Turn settings for " + e.Model
 		}
 		return "Turn context"
 	case "turn_start":
-		return "Turn started"
+		return "Model work started"
 	case "turn_end":
 		if e.StopLabel != "" {
 			return e.StopLabel
@@ -135,36 +138,41 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		}
 	case "thinking":
 		if e.Thinking == "empty" || e.Thinking == "encrypted" {
-			if e.Thinking == "empty" && e.ThinkingDurationMS != nil {
-				s := fmt.Sprintf("Thought for %g s", float64(*e.ThinkingDurationMS)/1000)
-				if e.Tokens != nil {
-					s += fmt.Sprintf(", %d tokens", *e.Tokens.Reasoning)
-				}
-				return s + " (text not recorded)"
+			s := "Thought"
+			if e.ThinkingDurationMS != nil {
+				s += fmt.Sprintf(" for %g s", float64(*e.ThinkingDurationMS)/1000)
 			}
-			s := "No thinking text recorded"
+			if e.Tokens != nil && e.Tokens.Reasoning != nil {
+				s += fmt.Sprintf(", %d tokens", *e.Tokens.Reasoning)
+			}
 			if e.Thinking == "encrypted" {
-				s = "Encrypted reasoning · no readable text"
+				return s + " (text encrypted)"
 			}
-			if e.Tokens != nil {
-				s += fmt.Sprintf(" · %d reasoning tokens", *e.Tokens.Reasoning)
-			}
-			return s
+			return s + " (text not recorded)"
 		}
 		if e.Thinking == "summary" {
 			return "Summary · " + traceFirstLine(e.Text)
 		}
 	case "tool":
 		call := e.Call
-		key := traceToolKey(call, showPath)
-		s := call.Name
-		if key != "" {
-			s += " · " + key
+		s := e.Summary
+		if s == "" {
+			s = call.Name
+			if call.Command != "" {
+				s += " · " + traceCommandSummary(call.Command)
+			} else if key := traceToolKey(call, showPath); key != "" {
+				s += " · " + key
+			}
 		}
 		if call.ExitCode != nil && *call.ExitCode != 0 {
-			s += fmt.Sprintf(" · Command exited with code %d", *call.ExitCode)
-		} else if call.Error != nil && *call.Error {
-			s += " · error"
+			s += fmt.Sprintf(" · exit %d", *call.ExitCode)
+		} else if call.Status == "failed" && !strings.Contains(s, "failed") {
+			s += " · failed"
+		} else if call.Status == "running" {
+			s += " · still running"
+		}
+		if call.Background && call.Status != "running" {
+			s += " · ran in background"
 		}
 		if call.DurationMS != nil {
 			s += " · " + traceDuration(call.DurationMS)
@@ -173,7 +181,12 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 			s += " · " + detail
 		}
 		return s
+	case "commit":
+		return e.Commit.Hash + " · " + traceFirstLine(e.Commit.Subject)
 	case "write":
+		if e.Group != "" && e.Summary != "" {
+			return e.Summary
+		}
 		w := e.Write
 		s := w.Path
 		if s == "" {
@@ -196,6 +209,9 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 				s += fmt.Sprintf(" %s%d", side.sign, *side.n)
 			}
 		}
+		if w.Cause == "git" && len(w.SeenInGit) != 0 && w.Certainty == "possible" {
+			return s + " · seen in Git"
+		}
 		return s + " · " + w.Certainty
 	case "usage":
 		s := traceTokenSummary(*e.Tokens)
@@ -205,7 +221,14 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 		return s
 	}
 	if e.Text != "" {
-		return traceFirstLine(e.Text)
+		s := traceMessageSummary(e.Text)
+		if s == "" {
+			s = traceKindSummary(e.Kind)
+		}
+		if e.QueueWaitMS != nil {
+			s += fmt.Sprintf(" · waited %d ms in the queue", *e.QueueWaitMS)
+		}
+		return s
 	}
 	if e.Summary != "" {
 		return traceFirstLine(e.Summary)
@@ -255,37 +278,54 @@ func traceToolKey(call *TraceCall, showPath func(string) string) string {
 				return traceFirstLine(s)
 			}
 		}
-		if len(args) != 0 {
+		if call.Name == "apply_patch" && len(args) != 0 {
 			keys := make([]string, 0, len(args))
-			for key := range args {
-				keys = append(keys, key)
+			for file := range args {
+				if showPath != nil {
+					file = showPath(file)
+				}
+				keys = append(keys, file)
 			}
 			sort.Strings(keys)
-			if showPath != nil && call.Name == "apply_patch" {
-				for i, file := range keys {
-					keys[i] = showPath(file)
-				}
-			}
 			return strings.Join(keys, ", ")
 		}
+		return ""
 	}
 	if strings.HasPrefix(strings.TrimSpace(input), "[") {
 		if s := traceCommand(json.RawMessage(input)); s != "" {
 			return traceFirstLine(s)
 		}
 	}
-	if strings.HasPrefix(input, "*** Begin Patch\n") {
-		input = strings.TrimPrefix(input, "*** Begin Patch\n")
-	}
-	if showPath != nil && call.Name == "apply_patch" {
-		line, _, _ := strings.Cut(input, "\n")
-		for _, prefix := range []string{"*** Add File: ", "*** Update File: ", "*** Delete File: "} {
-			if file, ok := strings.CutPrefix(line, prefix); ok && file != "" {
-				return traceFirstLine(prefix + showPath(file))
+	if call.Name == "apply_patch" && strings.Contains(input, "*** Begin Patch") {
+		var files []string
+		for _, write := range codexPatch(input) {
+			file := write.Path
+			if showPath != nil {
+				file = showPath(file)
 			}
+			files = append(files, file)
 		}
+		return limitTraceRunes(strings.Join(files, ", "), 180)
+	}
+	if strings.Contains(strings.TrimSpace(input), "\n") {
+		return traceCommandSummary(input)
+	}
+	if strings.HasPrefix(input, "<") || input == "{" || input == "}" || input == "[" || input == "]" || input == "null" {
+		return ""
 	}
 	return traceFirstLine(input)
+}
+
+func traceMessageSummary(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		s := traceFirstLine(line)
+		if s == "" || s == "{" || s == "}" || s == "[" || s == "]" ||
+			(strings.HasPrefix(s, "<") && strings.HasSuffix(s, ">") && !strings.ContainsAny(s, " \t")) {
+			continue
+		}
+		return s
+	}
+	return ""
 }
 
 func traceFirstLine(s string) string {
@@ -347,10 +387,16 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 	if c := e.Call; c != nil {
 		redactPermission(c.PermissionDecision)
 		c.PermissionMode = redact(c.PermissionMode)
-		for _, part := range []*string{&c.ID, &c.Name, &c.Input, c.Output} {
+		for _, part := range []*string{&c.ID, &c.Name, &c.Input, &c.Command, c.Output} {
 			if part != nil {
 				*part = redact(*part)
 			}
+		}
+	}
+	if c := e.Commit; c != nil {
+		c.Subject = redact(c.Subject)
+		for i := range c.Files {
+			c.Files[i] = redact(c.Files[i])
 		}
 	}
 	if w := e.Write; w != nil {
@@ -362,7 +408,7 @@ func (b *traceBuilder) redactEvent(e *TraceEvent) {
 
 var traceLabels = map[string]string{
 	"input": "IN", "output": "OUT", "thinking": "THINK", "tool": "TOOL", "tool_result": "RESULT",
-	"write": "WRITE", "usage": "USAGE", "session_start": "START", "compaction": "COMPACT",
+	"write": "WRITE", "commit": "COMMIT", "usage": "USAGE", "session_start": "START", "compaction": "COMPACT",
 	"turn_context": "CONTEXT", "turn_start": "TURN", "turn_end": "END", "other": "RECORD", "notice": "NOTICE", "context": "ADDED", "queue": "QUEUE", "settings": "SETUP", "quota": "QUOTA",
 }
 var traceColors = map[string]string{
@@ -400,9 +446,19 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 	}
 	fmt.Fprintf(out, "recap trace · %s · %s\n", prompt, traceTerminal(models))
 	fmt.Fprintf(out, "%s · %s · %s\n", traceTerminal(start), traceDuration(h.DurationMS), traceTerminal(cwd))
-	fmt.Fprintf(out, "%d %s · %d %s written · %d possible %s · %d malformed %s skipped\n",
-		h.Turns, traceNoun(h.Turns, "turn"), h.FilesWritten, traceNoun(h.FilesWritten, "file"),
+	fmt.Fprintf(out, "%d %s · %d %s · %d %s (%d failed)\n",
+		h.Prompts, traceNoun(h.Prompts, "prompt"), h.Responses, traceNoun(h.Responses, "response"),
+		h.CommandsRun, traceNoun(h.CommandsRun, "command"), h.CommandsFailed)
+	fmt.Fprintf(out, "%d %s written · %d possible %s · %d malformed %s skipped\n",
+		h.FilesWritten, traceNoun(h.FilesWritten, "file"),
 		h.PossibleFiles, traceNoun(h.PossibleFiles, "file"), h.MalformedLines, traceNoun(h.MalformedLines, "line"))
+	if h.ScratchFiles != 0 || h.Commits != 0 {
+		fmt.Fprintf(out, "%d scratch %s · %d %s\n", h.ScratchFiles, traceNoun(h.ScratchFiles, "file"), h.Commits, traceNoun(h.Commits, "commit"))
+	}
+	if h.Time.ModelMS != nil {
+		fmt.Fprintf(out, "Time · %s waiting for model · %s running commands · %s other\n",
+			traceDuration(h.Time.ModelMS), traceDuration(h.Time.CommandsMS), traceDuration(h.Time.OtherMS))
+	}
 	if settings := traceSettingsText(h.RunSettings, true); settings != "" {
 		fmt.Fprintf(out, "Run settings · %s\n", traceTerminal(settings))
 	}
@@ -459,16 +515,20 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 	}
 	fmt.Fprintln(out)
 	timed, attached := traceTimelineNotes(trace.Notes)
-	for i := 0; i < len(trace.Events); i++ {
-		e := trace.Events[i]
-		end := i + 1
+	eventGroups := map[string][]TraceEvent{}
+	for _, e := range trace.Events {
 		if e.Group != "" {
-			for end < len(trace.Events) && trace.Events[end].Group == e.Group {
-				end++
+			eventGroups[e.Group] = append(eventGroups[e.Group], e)
+		}
+	}
+	for _, e := range trace.Events {
+		group := []TraceEvent{e}
+		if e.Group != "" {
+			group = eventGroups[e.Group]
+			if group[0].ID != e.ID {
+				continue
 			}
 		}
-		group := trace.Events[i:end]
-		i = end - 1
 		for len(timed) != 0 && timed[0].OffsetMS != nil && e.OffsetMS != nil && *timed[0].OffsetMS <= *e.OffsetMS {
 			writeTraceNoteText(out, timed[0], color)
 			timed = timed[1:]
@@ -490,7 +550,7 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			offset = fmt.Sprintf("+%.3fs", float64(*e.OffsetMS)/1000)
 		}
 		var tags string
-		if e.Injected {
+		if e.Injected && !e.Setup {
 			tags += "[injected] "
 		}
 		if e.Agent != "main" {
@@ -501,7 +561,7 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			when = traceTerminal(clock.wallTime(e.Timestamp, false)) + "  "
 		}
 		summary := traceDisplayLabel(e, h.Cwd).Summary
-		if len(group) > 1 {
+		if e.Kind == "context" && (len(group) > 1 || e.Setup) {
 			summary = traceContextGroup(group)
 		}
 		moreFiles := ""
@@ -555,7 +615,7 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 			if e.Kind == "other" {
 				traceTextBody(out, "Record type", e.RecordType)
 			}
-			if len(group) > 1 {
+			if e.Kind == "context" && len(group) > 1 {
 				for _, member := range group {
 					traceTextBody(out, member.Summary, member.Text)
 				}
@@ -569,9 +629,25 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 				traceTextBody(out, "Token usage", traceUsageDetails(*e.Usage, h.Tool))
 			}
 			if c := e.Call; c != nil {
-				traceTextBody(out, "Input", c.Input)
+				input := c.Input
+				if c.Command != "" {
+					input = c.Command
+				}
+				traceTextBody(out, "Input", input)
+				if c.Command != "" && strings.HasPrefix(c.Input, "{") {
+					traceTextBody(out, "Recorded arguments", c.Input)
+				}
 				if c.Status != "" {
-					traceTextBody(out, "Tool call status recorded by Gemini CLI", strings.ReplaceAll(c.Status, "_", " "))
+					traceTextBody(out, "Status", c.Status)
+				}
+				if c.EndedAt != nil && c.Background {
+					traceTextBody(out, "Command ended", clock.wallTime(c.EndedAt, true))
+				}
+				if c.OutputTruncated {
+					traceTextBody(out, "Output cut short", traceOutputSize(c))
+				}
+				for _, input := range c.SavedInputs {
+					traceTextBody(out, "Saved tool input", input)
 				}
 				if c.Output == nil {
 					traceTextBody(out, "Output", "No tool result recorded")
@@ -583,8 +659,13 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 					traceTextBody(out, label, *c.Output)
 				}
 			}
-			if w := e.Write; w != nil {
-				writeTraceTextDiff(out, displayTraceDiff(w), color)
+			if e.Write != nil {
+				for _, member := range group {
+					writeTraceTextDiff(out, displayTraceDiff(member.Write), color)
+				}
+			}
+			if e.Commit != nil {
+				traceTextBody(out, "Commit", traceCommitDetails(e.Commit))
 			}
 		}
 		for _, member := range group {
@@ -747,4 +828,29 @@ func writeTraceEventFacts(out io.Writer, clock TraceClock, e TraceEvent) {
 			field("Sandboxed", traceValue(*c.Sandboxed))
 		}
 	}
+}
+
+func traceOutputSize(c *TraceCall) string {
+	var parts []string
+	if c.OriginalOutputTokens != nil {
+		parts = append(parts, fmt.Sprintf("%d original tokens", *c.OriginalOutputTokens))
+	}
+	if c.OriginalOutputLines != nil {
+		parts = append(parts, fmt.Sprintf("%d original lines", *c.OriginalOutputLines))
+	}
+	if len(parts) == 0 {
+		return "Original size unavailable"
+	}
+	return strings.Join(parts, ", ")
+}
+
+func traceCommitDetails(c *TraceCommit) string {
+	var lines []string
+	if c.FilesChanged != nil {
+		lines = append(lines, fmt.Sprintf("%d %s changed", *c.FilesChanged, traceNoun(int(*c.FilesChanged), "file")))
+	}
+	if c.LinesAdded != nil && c.LinesRemoved != nil {
+		lines = append(lines, fmt.Sprintf("%d lines added, %d removed", *c.LinesAdded, *c.LinesRemoved))
+	}
+	return strings.Join(append(lines, c.Files...), "\n")
 }

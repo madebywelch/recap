@@ -1,33 +1,34 @@
 recap trace · Codex · codex-example
 2026-02-11 4:42:00 AM EST · 21s · /workspace/example
-1 turn · 5 files written · 3 possible files · 1 malformed line skipped
+1 prompt · 8 responses · 3 commands (1 failed)
+5 files written · 3 possible files · 1 malformed line skipped
+Time · 13.25s waiting for model · 1.9s running commands · 5.85s other
 Run settings · Model · codex-example · Effort · high · Approval policy · on-request · Branch · topic/export · CLI version · 0.98.0
 Records in this file · 28 shown · 5 folded into events · 1 not shown (event_msg ×1)
-Tools  apply_patch ×2 · exec ×1 · exec_command ×2 · shell ×1
+Tools  apply_patch ×1 · exec ×1 · exec_command ×2
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
 Estimated cost $0.00099 · list prices in USD · 2000-01-01
 
     +0.000s  RECORD   Unrecognized record
     +0.000s  START    Session started
-    +0.100s  CONTEXT  Model · codex-example
-    +0.200s  IN       [injected] Keep test data synthetic.
-    +0.300s  IN       [injected] <environment_context>
+    +0.100s  CONTEXT  Turn settings for codex-example
+    +0.200s  ADDED    Setup given to the model
     +1.000s  IN       Update the notes export example.
-    +1.200s  TURN     Turn started
+    +1.200s  TURN     Model work started
     +2.000s  THINK    The export example needs a small patch.
     +3.000s  THINK    Summary · Check the README first.
-    +4.000s  THINK    Encrypted reasoning · no readable text · 5 reasoning tokens
-    +5.000s  THINK    No thinking text recorded
-    +6.000s  TOOL     apply_patch · *** Add File: export.txt · 1.25s · Read 40 tokens, wrote 12 · $0.0002 · 0.0% full
+    +4.000s  THINK    Thought, 5 tokens (text encrypted)
+    +5.000s  THINK    Thought (text not recorded)
+    +6.000s  TOOL     apply_patch · export.txt, README.md, notes.txt, legacy.txt · 1.25s
     +7.250s  WRITE    export.txt +2 −0 · recorded
     +7.250s  WRITE    README.md +1 −1 · recorded
     +7.250s  WRITE    notes.old → notes.txt +0 −0 · recorded
     +7.250s  WRITE    legacy.txt +0 · recorded
     +8.000s  TOOL     exec_command · cat export.txt · 500ms
-    +9.000s  TOOL     exec_command · cp export.txt reports/copy.txt && printf "ok" > reports/check.txt · error · 1s
+    +9.000s  TOOL     exec_command · cp export.txt reports/copy.txt && printf "ok" > reports/check.txt · exit 2 · 1s
    +10.000s  WRITE    reports/copy.txt · possible
    +10.000s  WRITE    reports/check.txt · possible
-   +12.000s  TOOL     exec · const result = await tools.exec_command({cmd: "touch reports/complete"}); · 1s
+   +12.000s  TOOL     Ran 1 command: touch reports/complete · 1s · Read 40 tokens, wrote 12 · $0.0002 · 0.0% full
    +12.400s  TOOL     shell · touch reports/complete · 400ms
    +12.800s  WRITE    reports/complete · possible
    +16.000s  USAGE    codex-example · 280 input, 42 output, 128 cached, 0 cache write, 21 reasoning, 322 total · $0.00079
@@ -38,7 +39,7 @@ Estimated cost $0.00099 · list prices in USD · 2000-01-01
    +19.000s  COMPACT  Older context summarized.
    +20.000s  OUT      [example-helper] Documentation checked.
    +20.100s  END      Turn ended
-   +20.400s  TURN     Turn started
+   +20.400s  TURN     Model work started
    +20.500s  SETUP    Settings changed · Approval policy · never · Effort · low
    +21.000s  RECORD   Unrecognized record
    +21.000s  END      Turn ended with an error

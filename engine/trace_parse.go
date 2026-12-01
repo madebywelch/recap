@@ -65,6 +65,14 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 	if l.UUID != "" {
 		b.agentByRecord[l.UUID] = e.Agent
 	}
+	if l.Cwd != "" {
+		e.cwd = l.Cwd
+	} else {
+		e.cwd = b.Header.Cwd
+	}
+	if l.Subtype != "" {
+		b.recordSubtype(e.Source.Line, l.Type+"."+l.Subtype)
+	}
 	switch l.Type {
 	case "user", "assistant":
 		var m claudeTraceMessage
@@ -206,7 +214,8 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 	case "api-request":
 		b.claudeRequest(l, e)
 	case "queue-operation":
-		e.Kind = "queue"
+		e.Kind, e.queueOperation = "queue", l.Operation
+		b.recordSubtype(e.Source.Line, l.Type+"."+l.Operation)
 		e.Text = traceDisplay(l.Content, b.Header.Redacted)
 		switch l.Operation {
 		case "enqueue":
@@ -239,7 +248,8 @@ type codexTracePayload struct {
 	TurnID     string `json:"turn_id"`
 	RootTurnID string `json:"root_turn_id"`
 	Metadata   struct {
-		TurnID string `json:"turn_id"`
+		TurnID       string   `json:"turn_id"`
+		ContentKinds []string `json:"content_item_kinds"`
 	} `json:"internal_chat_message_metadata_passthrough"`
 	TurnStartedAt      *int64          `json:"started_at"`
 	TurnCompletedAt    *int64          `json:"completed_at"`
@@ -281,15 +291,18 @@ type codexTracePayload struct {
 	Stderr           string          `json:"stderr"`
 	Instruction      json.RawMessage `json:"base_instructions"`
 	Item             struct {
-		Type     string          `json:"type"`
-		ID       string          `json:"id"`
-		Command  json.RawMessage `json:"command"`
-		Output   json.RawMessage `json:"aggregated_output"`
-		ExitCode *int64          `json:"exit_code"`
-		Status   string          `json:"status"`
-		Changes  json.RawMessage `json:"changes"`
-		Stdout   string          `json:"stdout"`
-		Stderr   string          `json:"stderr"`
+		Type      string          `json:"type"`
+		ID        string          `json:"id"`
+		CallID    string          `json:"call_id"`
+		ProcessID string          `json:"process_id"`
+		Cwd       string          `json:"cwd"`
+		Command   json.RawMessage `json:"command"`
+		Output    json.RawMessage `json:"aggregated_output"`
+		ExitCode  *int64          `json:"exit_code"`
+		Status    string          `json:"status"`
+		Changes   json.RawMessage `json:"changes"`
+		Stdout    string          `json:"stdout"`
+		Stderr    string          `json:"stderr"`
 	} `json:"item"`
 	Changes     map[string]codexPatchChange `json:"changes"`
 	ThreadUsage codexTraceTokens            `json:"thread_token_usage"`
@@ -377,6 +390,7 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 	}
 	if p.ID != "" {
 		e.Source.RecordID = redact(p.ID)
+		e.nativeID = p.ID
 	}
 	if p.ResponseID != "" {
 		e.responseID = p.ResponseID
@@ -385,7 +399,9 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 	if p.CallID != "" {
 		e.Source.ItemID = redact(p.CallID)
 	}
+	b.recordSubtype(e.Source.Line, e.RecordType)
 	if p.Item.Type != "" {
+		b.recordSubtype(e.Source.Line, e.RecordType+"."+p.Item.Type)
 		b.recordNames[p.Item.Type] = true
 	}
 	if p.Item.ID != "" {
@@ -426,7 +442,10 @@ func (b *traceBuilder) codex(l traceLine, e traceEntry) {
 		if s := traceDisplay(p.Instruction, b.Header.Redacted); s != "" {
 			e.Kind, e.Injected, e.RecordType = "input", true, "session_meta.base_instructions"
 			e.Source.Part = "base_instructions"
-			b.message(e, s)
+			if text := codexBaseInstructions(p.Instruction); text != "" {
+				s = text
+			}
+			b.codexSetup(e, "Base instructions", s)
 		}
 	case "turn_context":
 		e.Settings = p.codexTraceSettings.normalized(p.Effort, b.Header.Redacted)
@@ -477,7 +496,12 @@ func (b *traceBuilder) codexItem(e traceEntry, p codexTracePayload) {
 		if p.Role == "assistant" {
 			e.Kind, e.Injected = "output", false
 		}
-		b.messageParts(e, traceBlockParts(p.Content, b.Header.Redacted))
+		parts := traceBlockParts(p.Content, b.Header.Redacted)
+		if e.Kind == "input" {
+			b.codexMessage(e, p.Role, p.Metadata.ContentKinds, parts)
+		} else {
+			b.messageParts(e, parts)
+		}
 	case "reasoning":
 		s := codexReasoningText(p.Content)
 		summary := codexReasoningText(p.Summary)
@@ -504,8 +528,11 @@ func (b *traceBuilder) codexItem(e traceEntry, p codexTracePayload) {
 		}
 	case "function_call_output", "custom_tool_call_output":
 		b.result(e, p.CallID, p.Output, codexError(p, traceDisplay(p.Output, false)))
+		if p.ExitCode != nil {
+			b.results[len(b.results)-1].exitCode = p.ExitCode
+		}
 	case "additional_tools":
-		e.Kind, e.ContextLabel = "context", "tool list change"
+		e.Kind, e.ContextLabel, e.Setup = "context", "tool list change", true
 		e.Summary = "Available tools listed"
 		if len(p.Tools) != 0 {
 			e.Summary = fmt.Sprintf("Tools listed: %d", len(p.Tools))
@@ -560,7 +587,7 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 		}
 		output := joinTraceOutput(p.Stdout, p.Stderr)
 		b.completions[p.CallID] = traceCompletion{
-			result: traceResult{event: e, id: p.CallID, output: output, failed: codexError(p, "")},
+			result: traceResult{event: e, id: p.CallID, output: output, exitCode: p.ExitCode, failed: codexError(p, "")},
 			writes: codexPatchChanges(p.Changes),
 		}
 	case "task_started", "turn_started", "task_complete", "turn_complete", "turn_aborted", "context_compacted", "error":
@@ -591,7 +618,10 @@ func (b *traceBuilder) codexEvent(e traceEntry, p codexTracePayload) {
 			b.foldRecord(e.Source.Line)
 		}
 	// User/assistant display events mirror response_item in saved rollouts.
-	case "user_message", "agent_message", "agent_reasoning", "agent_reasoning_raw_content":
+	case "user_message", "agent_message", "agent_reasoning", "agent_reasoning_raw_content",
+		"agent_message_delta", "agent_reasoning_delta", "agent_reasoning_raw_content_delta",
+		"exec_command_begin", "patch_apply_begin", "exec_command_output_delta", "terminal_interaction",
+		"item_started":
 	default:
 		e.Kind = "other"
 		b.emit(e)
@@ -617,6 +647,9 @@ func (b *traceBuilder) codexRuntime(e traceEntry, p codexTracePayload) {
 			writes = codexPatchChanges(changes)
 		}
 	default:
+		if i.ID != "" && (i.Type == "AgentMessage" || i.Type == "Reasoning") {
+			b.codexItemTimes[i.ID] = traceItemTime{codexMillis(p.StartedMS), codexMillis(p.CompletedMS), e.Source.Line}
+		}
 		return // Message and reasoning items duplicate response_item.
 	}
 	begin := e
@@ -633,7 +666,13 @@ func (b *traceBuilder) codexRuntime(e traceEntry, p codexTracePayload) {
 		id = strconv.Itoa(e.order)
 	}
 	id = name + ":" + id
+	if cwd := traceRuntimeCwd(i.Cwd); cwd != "" {
+		begin.cwd = cwd
+	}
 	call := b.tool(begin, id, name, input)
+	call.processID = i.ProcessID
+	call.runtimeCallID = i.CallID
+	call.Call.ExitCode = i.ExitCode
 	b.writes[call] = writes
 	b.result(e, id, output, codexError(codexTracePayload{ExitCode: i.ExitCode, Status: i.Status}, ""))
 }
@@ -711,6 +750,11 @@ var injectedPrefixes = []string{
 	"<external_codex_apps_open_page>",
 	"<send_user_message_question_reply>",
 	"# AGENTS.md instructions",
+	"<skills_instructions>",
+	"<multi_agent_role>",
+	"<multi_agent_mode>",
+	"<tools>",
+	"<collaboration_mode>",
 }
 
 func traceInjected(s string) bool {

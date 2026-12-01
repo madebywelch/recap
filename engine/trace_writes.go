@@ -249,6 +249,81 @@ func traceCommand(raw json.RawMessage) string {
 var shellWords = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'[^']*'|&&|\|\||&>>?|&>|>>?|<<<?|[|;<>&\n]|(?:[^\s"'|;<>&\\]|\\.)+`)
 var shellFD = regexp.MustCompile(`^\d+$`)
 
+type traceHereDocument struct {
+	opener, start, stop, end int
+}
+
+func traceHereDocuments(command string) []traceHereDocument {
+	if !strings.Contains(command, "<<") {
+		return nil
+	}
+	var documents []traceHereDocument
+	for at := 0; at < len(command); {
+		// Lex the shell up to the next heredoc header. Skip the raw bodies
+		// before lexing more shell text, since their quotes may be unbalanced.
+		source := command[at:]
+		tokens := shellWords.FindAllStringIndex(source, -1)
+		headerEnd := len(source)
+		bodyEnd := -1
+		for i, span := range tokens {
+			if span[0] >= headerEnd || i+1 == len(tokens) {
+				break
+			}
+			if source[span[0]:span[1]] != "<<" {
+				continue
+			}
+			delimiter, end := "", tokens[i+1][0]
+			for j := i + 1; j < len(tokens) && tokens[j][0] == end && !strings.ContainsAny(source[tokens[j][0]:tokens[j][1]], "|;<>&\n"); j++ {
+				delimiter += source[tokens[j][0]:tokens[j][1]]
+				end = tokens[j][1]
+			}
+			dash := strings.HasPrefix(delimiter, "-")
+			delimiter = strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(strings.TrimPrefix(delimiter, "-"))
+			newline := strings.IndexByte(source[end:], '\n')
+			if delimiter == "" || newline < 0 {
+				continue
+			}
+			headerEnd = end + newline
+			start := max(at+headerEnd+1, bodyEnd)
+			doc := traceHereDocument{opener: at + span[0], start: start, stop: len(command), end: len(command)}
+			for pos := start; pos < len(command); {
+				line, _, _ := strings.Cut(command[pos:], "\n")
+				next := min(pos+len(line)+1, len(command))
+				if dash {
+					line = strings.TrimLeft(line, "\t")
+				}
+				if line == delimiter {
+					doc.stop, doc.end = pos, next
+					break
+				}
+				pos = next
+			}
+			documents = append(documents, doc)
+			bodyEnd = doc.end
+		}
+		if bodyEnd < 0 {
+			break
+		}
+		at = bodyEnd
+	}
+	return documents
+}
+
+func traceWithoutHereDocuments(command string, documents []traceHereDocument) string {
+	if len(documents) == 0 {
+		return command
+	}
+	source := []byte(command)
+	for _, doc := range documents {
+		for i := doc.start; i < doc.end; i++ {
+			if source[i] != '\n' {
+				source[i] = ' '
+			}
+		}
+	}
+	return string(source)
+}
+
 func shellWrites(command string) []TraceWrite {
 	var writes []TraceWrite
 	seen := map[string]bool{}
@@ -267,7 +342,8 @@ func shellWrites(command string) []TraceWrite {
 		seen[target] = true
 		writes = append(writes, TraceWrite{Path: target, Certainty: "possible", Operation: operation, Content: command})
 	}
-	tokens := shellWords.FindAllStringIndex(command, -1)
+	documents := traceHereDocuments(command)
+	tokens := shellWords.FindAllStringIndex(traceWithoutHereDocuments(command, documents), -1)
 	var segment []string
 	flush := func() {
 		if len(segment) == 0 {
@@ -319,50 +395,10 @@ func shellWrites(command string) []TraceWrite {
 			}
 		}
 	}
-	// Heredoc bodies are input text, not commands; skip them.
-	var bodies [][2]int
-	bodyEnd := 0
-	inBody := func(at int) bool {
-		for _, body := range bodies {
-			if at >= body[0] && at < body[1] {
-				return true
-			}
-		}
-		return false
-	}
+	// Heredoc bodies contain input text. Inspect their caller separately.
 	for i := 0; i < len(tokens); i++ {
 		span := tokens[i]
-		if inBody(span[0]) {
-			continue
-		}
 		word := command[span[0]:span[1]]
-		if word == "<<" && i+1 < len(tokens) {
-			delimiter, end := "", tokens[i+1][0]
-			for j := i + 1; j < len(tokens) && tokens[j][0] == end && !strings.ContainsAny(command[tokens[j][0]:tokens[j][1]], "|;<>&\n"); j++ {
-				delimiter += command[tokens[j][0]:tokens[j][1]]
-				end = tokens[j][1]
-			}
-			dash := strings.HasPrefix(delimiter, "-")
-			delimiter = strings.NewReplacer("'", "", `"`, "", `\`, "").Replace(strings.TrimPrefix(delimiter, "-"))
-			if newline := strings.IndexByte(command[end:], '\n'); delimiter != "" && newline >= 0 {
-				start := max(end+newline+1, bodyEnd)
-				stop := len(command)
-				for at := start; at < len(command); {
-					line, _, _ := strings.Cut(command[at:], "\n")
-					next := min(at+len(line)+1, len(command))
-					if dash {
-						line = strings.TrimLeft(line, "\t")
-					}
-					if line == delimiter {
-						stop = next
-						break
-					}
-					at = next
-				}
-				bodies = append(bodies, [2]int{start, stop})
-				bodyEnd = stop
-			}
-		}
 		switch word {
 		case "|", "||", "&&", "&", ";", "\n":
 			flush()

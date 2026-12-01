@@ -36,8 +36,14 @@ func traceDiffs(trace Trace) map[string]traceDiff {
 
 func displayTraceDiff(w *TraceWrite) traceDiff {
 	d := traceDiff{Path: w.Path, Added: w.LinesAdded, Removed: w.LinesRemoved}
-	if w.Certainty == "possible" {
+	if w.Certainty == "possible" || w.Certainty == "script" && w.Diff == "" {
 		d.Message, d.Command = "The command suggests a write. File content was not recorded.", w.Content
+		if w.Certainty == "script" {
+			d.Message = "The script names this file in a write."
+		}
+		if len(w.SeenInGit) != 0 {
+			d.Message = "Git reported this path among its changed files."
+		}
 		return d
 	}
 	diff := w.Diff

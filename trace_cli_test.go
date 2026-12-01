@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -33,6 +34,20 @@ func TestTraceCLIGolden(t *testing.T) {
 				t.Fatalf("trace %s differs from %s", tt.format, tt.path)
 			}
 		})
+	}
+}
+
+func TestTraceCLICSV(t *testing.T) {
+	var out, stderr bytes.Buffer
+	if err := runTrace([]string{"testdata/trace-codex-runtime.jsonl", "--format", "csv"}, &out, &stderr); err != nil || stderr.Len() != 0 {
+		t.Fatalf("trace CSV: %v, stderr: %s", err, stderr.String())
+	}
+	rows, err := csv.NewReader(&out).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) < 2 || rows[0][0] != "id" || rows[0][16] != "lines_removed" || rows[1][5] != "session_start" {
+		t.Fatalf("unexpected CSV header or initial event: %v", rows[:min(len(rows), 2)])
 	}
 }
 

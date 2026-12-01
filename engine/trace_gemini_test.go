@@ -11,12 +11,13 @@ import (
 
 func TestTraceGeminiFormats(t *testing.T) {
 	for _, test := range []struct {
-		name        string
-		recordCount int
-		duration    *int64
+		name         string
+		recordCount  int
+		duration     *int64
+		projectFiles int
 	}{
-		{"session-example.jsonl", 39, traceNumber(3950)},
-		{"session-legacy.json", 15, nil},
+		{"session-example.jsonl", 39, traceNumber(3950), 1},
+		{"session-legacy.json", 15, nil, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			trace, err := ParseTrace(strings.NewReader(geminiFixture(t, test.name)), false)
@@ -24,10 +25,10 @@ func TestTraceGeminiFormats(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := trace.Header
-			if h.Tool != "gemini" || h.ProjectHash == "[REDACTED]" || h.Turns != 2 || h.FilesWritten != 1 || h.PossibleFiles != 1 || !reflect.DeepEqual(h.Models, []string{"gemini-2.5-flash"}) {
+			if h.Tool != "gemini" || h.ProjectHash == "[REDACTED]" || h.Turns != 2 || h.FilesWritten != test.projectFiles || h.PossibleFiles != 1 || !reflect.DeepEqual(h.Models, []string{"gemini-2.5-flash"}) {
 				t.Fatalf("unexpected header: %+v", h)
 			}
-			want := TraceTokens{Input: traceNumber(8890), Output: traceNumber(260), Cached: traceNumber(2910), Total: traceNumber(9278)}
+			want := TraceTokens{FreshInput: traceNumber(5980), CachedInput: traceNumber(2910), Input: traceNumber(8890), Output: traceNumber(260), Cached: traceNumber(2910), Total: traceNumber(9278)}
 			if test.duration != nil {
 				want.Reasoning, want.Tool = traceNumber(100), traceNumber(28)
 			}
@@ -62,9 +63,9 @@ func TestTraceGeminiFormats(t *testing.T) {
 						t.Error("tool-only response is missing its usage")
 					}
 					if c := event.Call; c.Name == "run_shell_command" {
-						if c.Error == nil || !*c.Error || c.Status != "success" || c.ExitCode == nil || *c.ExitCode != 1 ||
+						if c.Error == nil || !*c.Error || c.Status != "failed" || c.SourceStatus != "success" || c.ExitCode == nil || *c.ExitCode != 1 ||
 							c.Output == nil || !strings.Contains(*c.Output, "Exit Code: 1") || !reflect.DeepEqual(c.DurationMS, test.duration) ||
-							!strings.Contains(event.Summary, "Command exited with code 1") || strings.Contains(event.Summary, " · error") {
+							!strings.Contains(event.Summary, "exit 1") || strings.Contains(event.Summary, " · error") {
 							t.Errorf("unexpected failed shell call: %+v", c)
 						}
 					}

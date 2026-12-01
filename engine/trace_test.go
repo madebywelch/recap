@@ -140,7 +140,7 @@ func TestTraceDemo(t *testing.T) {
 	trace := readTraceFixture(t, "demo", false)
 	checkTraceOrder(t, trace, 516000)
 	h := trace.Header
-	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 5 || h.FilesWritten != 3 || h.PossibleFiles != 1 {
+	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 5 || h.FilesWritten != 3 || h.PossibleFiles != 0 || h.ScratchFiles != 1 {
 		t.Fatalf("unexpected demo header: %+v", h)
 	}
 	wantCalls := map[string]int{"Bash": 16, "Edit": 3, "Glob": 1, "Grep": 4, "Read": 6}
@@ -182,7 +182,7 @@ func TestCodexTrace(t *testing.T) {
 	}
 
 	inputs := traceEventsOf(trace, "input")
-	if len(inputs) != 3 || !inputs[0].Injected || !inputs[1].Injected || inputs[2].Injected {
+	if len(inputs) != 1 || inputs[0].Injected || len(traceEventsOf(trace, "context")) != 2 {
 		t.Fatalf("unexpected inputs: %+v", inputs)
 	}
 	outputs := traceEventsOf(trace, "output")
@@ -544,7 +544,7 @@ func TestTraceDisplayToolPaths(t *testing.T) {
 		{"Edit", `{"file_path":"` + file + `"}`, "Edit · src/main.go"},
 		{"Write", `{"file_path":"` + file + `"}`, "Write · src/main.go"},
 		{"read_file", `{"path":"` + file + `"}`, "read_file · src/main.go"},
-		{"apply_patch", "*** Begin Patch\n*** Update File: " + file + "\n@@\n-old\n+new\n*** End Patch", "apply_patch · *** Update File: src/main.go"},
+		{"apply_patch", "*** Begin Patch\n*** Update File: " + file + "\n@@\n-old\n+new\n*** End Patch", "apply_patch · src/main.go"},
 		{"apply_patch", `{"` + file + `":{"type":"update"}}`, "apply_patch · src/main.go"},
 		{"exec_command", `{"cmd":"cat ` + file + `","path":"` + file + `"}`, "exec_command · cat " + file},
 	} {
@@ -565,16 +565,20 @@ func TestTraceTextHeaderCounts(t *testing.T) {
 		count int
 		want  string
 	}{
-		{0, "0 turns · 0 files written · 0 possible files · 0 malformed lines skipped"},
-		{1, "1 turn · 1 file written · 1 possible file · 1 malformed line skipped"},
-		{2, "2 turns · 2 files written · 2 possible files · 2 malformed lines skipped"},
+		{0, "0 files written · 0 possible files · 0 malformed lines skipped"},
+		{1, "1 file written · 1 possible file · 1 malformed line skipped"},
+		{2, "2 files written · 2 possible files · 2 malformed lines skipped"},
 	} {
-		trace := Trace{Header: TraceHeader{Turns: c.count, FilesWritten: c.count, PossibleFiles: c.count, MalformedLines: c.count}}
+		trace := Trace{Header: TraceHeader{Prompts: c.count, FilesWritten: c.count, PossibleFiles: c.count, MalformedLines: c.count}}
 		var out bytes.Buffer
 		if err := WriteTraceText(&out, trace, false, false); err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Split(out.String(), "\n")[2]; got != c.want {
+		lines := strings.Split(out.String(), "\n")
+		if want := fmt.Sprintf("%d %s · 0 responses · 0 commands (0 failed)", c.count, traceNoun(c.count, "prompt")); lines[2] != want {
+			t.Errorf("activity = %q, want %q", lines[2], want)
+		}
+		if got := lines[3]; got != c.want {
 			t.Errorf("header = %q, want %q", got, c.want)
 		}
 	}

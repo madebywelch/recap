@@ -75,7 +75,7 @@ func TestRecordDisposition(t *testing.T) {
 		t.Fatal(err)
 	}
 	for kind, want := range map[string]TraceRecordCount{
-		"assistant": {Shown: 1}, "user": {Folded: 1}, "tools-used": {NotShown: 1}, "future_example": {Shown: 1}, "new_format": {Shown: 1},
+		"assistant": {Shown: 1}, "user": {Folded: 1}, "tools-used": {NotShown: 1, Reason: "Bookkeeping that can repeat a prompt or tool result shown elsewhere."}, "future_example": {Shown: 1}, "new_format": {Shown: 1},
 	} {
 		if got := trace.Header.Records[kind]; got != want {
 			t.Errorf("%s: got %+v, want %+v", kind, got, want)
@@ -93,7 +93,7 @@ func TestClaudeContextAdditions(t *testing.T) {
 		t.Fatalf("got %d context additions", len(context))
 	}
 	for i, prefix := range []string{"Tool list changed: 3 added, 1 removed", "Reminder: Keep", "Reminder: Use",
-		"File attached: notes.md", "Skills listed: 12", "Environment snapshot", "Context addition: future source delta"} {
+		"File attached: notes.md", "Skills listed: 12", "Environment snapshot", "Session supplied future source delta"} {
 		event := context[i]
 		if event.Group != context[0].ID || !strings.HasPrefix(event.Summary, prefix) || event.Text == "" {
 			t.Errorf("unexpected context event %+v", event)
