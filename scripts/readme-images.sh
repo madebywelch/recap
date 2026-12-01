@@ -33,13 +33,13 @@ browser open "file://$work/trace.html"
 browser eval --stdin <<'JS'
 {
   const data = JSON.parse(document.querySelector("#trace-data").textContent).events;
-  const rows = document.querySelectorAll("#events .event");
-  const test = data.findIndex(e => e.call?.error && e.call.input.includes("go test ./internal/api"));
-  rows[test].firstChild.click();
-  rows[test].querySelectorAll(".event-detail > summary").forEach(summary => summary.click());
+  const row = i => document.querySelector(`#events .row-button[data-index="${i}"]`);
+  // A command opens with its command and output; the thinking after it opens too.
+  const test = data.findIndex(e => e.call?.status === "failed" && e.call.input.includes("go test ./internal/api"));
+  row(test).click();
   const thinking = data.findIndex((e, i) => i > test && e.kind === "thinking");
-  rows[thinking].firstChild.click();
-  const rowTop = rows[test].getBoundingClientRect().top + window.scrollY;
+  row(thinking).click();
+  const rowTop = row(test).getBoundingClientRect().top + window.scrollY;
   window.scrollTo(0, rowTop - document.querySelector("#pinned").offsetHeight);
 }
 JS

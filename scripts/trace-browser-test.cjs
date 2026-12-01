@@ -6,6 +6,14 @@ const {join, resolve} = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
 
+// Choose exactly these kind chips; none shows every kind except token rows.
+async function chooseKinds(page, ...kinds) {
+  for (const chip of await page.locator("#kind-chips .chip").all()) {
+    const want = kinds.includes(await chip.getAttribute("data-kind"));
+    if ((await chip.getAttribute("aria-pressed") === "true") !== want) await chip.click();
+  }
+}
+
 // The first animation frame sets the scale and paints the canvas.
 async function waitForChart(page) {
   await page.waitForFunction(() => {
@@ -100,7 +108,7 @@ async function test(browser, url) {
   await page.locator("#clock-format").selectOption("24");
   assert.match(await page.locator("#range-times").textContent(), /10:\d\d:\d\d EDT/);
 
-  await page.locator("#kind-filter").selectOption("tool");
+  await chooseKinds(page, "tool");
   await checkRows(selected.filter(i => events[i].kind === "tool"));
   const query = "./internal/store -count=1";
   const searched = selected.filter(i => events[i].call?.input.includes(query));
@@ -110,10 +118,12 @@ async function test(browser, url) {
     searched.length + " of " + events.length + " events");
   await checkRows(searched);
   await page.locator("#search").fill("");
-  await page.locator("#kind-filter").selectOption("");
-  await page.locator("#writes-only").click();
+  await chooseKinds(page, "write");
   await checkRows(selected.filter(i => events[i].kind === "write"));
-  await page.locator("#writes-only").click();
+  // Several kinds at once.
+  await chooseKinds(page, "write", "tool");
+  await checkRows(selected.filter(i => events[i].kind === "write" || events[i].kind === "tool"));
+  await chooseKinds(page);
   await checkRows(selected);
 
   await page.reload();
@@ -134,7 +144,7 @@ async function test(browser, url) {
   assert.notEqual(await cursor.textContent(), previous);
   assert.equal(await cursor.textContent(), "at 6:18.0");
   const row = page.locator('[data-index="' + target + '"]');
-  const rowElapsed = await row.locator(".row-times .mono").textContent();
+  const rowElapsed = await row.locator(".c-elapsed").textContent();
   assert.equal(await cursor.textContent(), "at " + rowElapsed);
   assert.equal(await row.getAttribute("aria-expanded"), "true");
   const rowTop = (await row.boundingBox()).y;
@@ -143,7 +153,7 @@ async function test(browser, url) {
 
   await page.keyboard.press("Shift+ArrowRight");
   assert.match(await addressRange(), /^#range=/);
-  const nextElapsed = await page.locator("#events .event.current .row-times .mono").textContent();
+  const nextElapsed = await page.locator("#events .event.current .c-elapsed").textContent();
   assert.equal(await cursor.textContent(), "at " + nextElapsed);
   assert.equal((await page.locator("#range-times").textContent()).split(" (")[0],
     rowElapsed.split(".")[0] + " to " + nextElapsed.split(".")[0]);
@@ -221,6 +231,155 @@ async function test(browser, url) {
   const listWrite = events.findIndex(event => event.write?.path.endsWith("/store/list.go"));
   await checkRows([events.findIndex(event => event.id === events[listWrite].write.call_event), listWrite]);
   assert.deepEqual(errors, []);
+}
+
+// The events table: columns, sorting, the outline, filters, an opened command, a picture, and notes in folded groups.
+async function testTable(browser, recap) {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-table-"));
+  const notesFile = join(dir, "notes.json");
+  const html = join(dir, "trace.html");
+  const trace = JSON.parse(execFileSync(recap, ["trace", demo, "--format", "json"]));
+  // The thinking of a response with several parts, which the page groups under a response row.
+  const inGroup = trace.events.find(e => e.kind === "thinking" && e.response_event &&
+    trace.events.filter(o => o.response_event === e.response_event && ["thinking", "output", "tool"].includes(o.kind)).length > 2);
+  execFileSync(recap, ["note", "add", demo, "--notes", notesFile, "--event", inGroup.id, "Inside a response group"]);
+  execFileSync(recap, ["trace", demo, "--notes", notesFile, ...clockFlags, "--out", html]);
+  const url = pathToFileURL(html).href;
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  await page.goto(url);
+  const {events, header} = JSON.parse(await page.locator("#trace-data").textContent());
+  const shownRows = () => page.locator("#events .event:not([hidden]) > .row-button").evaluateAll(buttons => buttons.map(b => Number(b.dataset.index)));
+  const timeOrder = await shownRows();
+
+  // One line per row: at least 16 rows show as the page opens, and 25 with the timeline pinned.
+  const fullRows = () => page.evaluate(() => {
+    const top = Math.max(0, document.querySelector("#pinned").getBoundingClientRect().bottom);
+    return [...document.querySelectorAll("#events > :not([hidden])")].filter(row => {
+      const box = row.getBoundingClientRect();
+      return box.top >= top - 1 && box.bottom <= innerHeight + 1;
+    }).length;
+  });
+  const rowHeight = await page.locator("#events .event:not([hidden]) > .row-button").first().evaluate(b => b.getBoundingClientRect().height);
+  assert.ok(rowHeight <= 28, "a row is " + rowHeight + "px");
+  assert.ok(await fullRows() >= 16, "rows at open: " + await fullRows());
+  assert.ok(await page.locator("#chart").evaluate(c => c.getBoundingClientRect().top) <= 220, "the timeline starts within 220px");
+  await page.evaluate(() => window.scrollTo(0, document.querySelector("#pinned").getBoundingClientRect().top + scrollY + 1));
+  assert.ok(await fullRows() >= 25, "rows with the timeline pinned: " + await fullRows());
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  // Claude Code's own cost record shows beside the estimate and never as a row.
+  assert.match(await page.locator("#facts").textContent(), /Claude Code reported \$0\.31, recap estimates \$0\.\d+/);
+  assert.equal(await page.locator("#events", {hasText: "Unrecognized"}).count(), 0);
+
+  // Sort by a column, then back to time order.
+  await page.locator("#column-head button[data-sort='duration']").click();
+  const longest = await shownRows();
+  const durations = longest.map(i => events[i].call?.duration_ms ?? (events[i].kind === "thinking" ? events[i].thinking_duration_ms ?? events[i].wait_ms : events[i].wait_ms) ?? -1);
+  assert.ok(durations.every((d, i) => i === 0 || durations[i - 1] >= d), "longest first");
+  assert.equal(await page.locator("#sort-chip-name").textContent(), "Sorted by Duration, longest first");
+  assert.equal(await page.locator(".group-row:not([hidden])").count(), 0, "a sorted table is flat");
+  await page.locator("#column-head button[data-sort='duration']").click();
+  assert.equal(await page.locator("#sort-chip-name").textContent(), "Sorted by Duration, shortest first");
+  await page.locator("#sort-clear").click();
+  assert.deepEqual(await shownRows(), timeOrder);
+  assert.equal(await page.locator("#sort-chip").isVisible(), false);
+  await page.locator("#column-head button[data-sort='files']").click();
+  await page.locator("#column-head button[data-sort='time']").first().click();
+  assert.deepEqual(await shownRows(), timeOrder);
+
+  // The outline: a response row holds its parts; Fold to responses leaves the steps.
+  const group = page.locator(".group-row:not([hidden])").first();
+  assert.equal(await group.locator(".kind").textContent(), "Response");
+  assert.match(await group.locator(".fold-count").textContent(), /^\d+ parts$/);
+  await page.locator("#fold-all").click();
+  const folded = await shownRows();
+  assert.ok(folded.length < timeOrder.length);
+  assert.ok(folded.every(i => events[i].kind !== "write" && !events[i].commit), "writes and commits fold under their calls");
+  assert.equal(await page.locator(".group-row:not([hidden])").count(), await page.locator(".group-row").count());
+  assert.match(await page.locator("#count").textContent(), new RegExp("^" + folded.length + " of "));
+  // A folded response row still carries its duration, result and cost. This response changed no files.
+  for (const column of ["duration", "result", "cost"]) assert.notEqual(await group.locator(".c-" + column).textContent(), "", column);
+  await group.locator(".group-button").click();
+  assert.ok((await shownRows()).length > folded.length, "clicking a response row unfolds it");
+  await page.locator("#fold-all").click();
+  await page.locator("#fold-all").click();
+  assert.deepEqual(await shownRows(), timeOrder);
+
+  // The keyboard: Down moves, Left folds, Right unfolds, Enter opens.
+  const groupButton = group.locator(".group-button");
+  await groupButton.focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await groupButton.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await groupButton.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("ArrowDown");
+  const focused = await page.evaluate(() => Number(document.activeElement.dataset.index));
+  assert.ok(Number.isInteger(focused) && events[focused].response_event, "Down moves into the group");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(`#events .row-button[data-index="${focused}"]`).getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Enter");
+
+  // Hide a column; the choice survives a reload, as does the row height.
+  await page.locator("#columns-button").click();
+  await page.locator("#columns-menu input[data-column='tool']").uncheck();
+  await page.locator("#columns-menu [data-density='comfortable']").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#column-head .c-tool").isVisible(), false);
+  assert.equal(await page.locator("#events .event:not([hidden]) .c-tool").first().isVisible(), false);
+  await page.reload();
+  assert.equal(await page.locator("#column-head .c-tool").isVisible(), false);
+  assert.ok(await page.locator("#events .event:not([hidden]) > .row-button").first().evaluate(b => b.getBoundingClientRect().height) > rowHeight);
+  await page.locator("#columns-button").click();
+  await page.locator("#columns-menu input[data-column='tool']").check();
+  await page.locator("#columns-menu [data-density='compact']").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#column-head .c-tool").isVisible(), true);
+
+  // Failed only, then with Slower than and a kind.
+  const failed = events.flatMap((e, i) => e.call?.status === "failed" ? [i] : []);
+  await page.locator("#failed-only").click();
+  assert.deepEqual(await shownRows(), failed);
+  assert.ok((await page.locator("#events .event:not([hidden]) .c-result").allTextContents()).every(text => /^(failed|exit \d+)$/.test(text)));
+  await page.locator("#slower-than").selectOption("5000");
+  assert.deepEqual(await shownRows(), failed.filter(i => events[i].call.duration_ms >= 5000));
+  await page.locator("#failed-only").click();
+  await page.locator("#slower-than").selectOption("");
+  assert.deepEqual(await shownRows(), timeOrder);
+
+  // A command opens with its command and output at once; ids wait under Source record.
+  const command = timeOrder.find(i => events[i].call?.status === "failed" && events[i].call.output);
+  const commandRow = page.locator(`#events .row-button[data-index="${command}"]`).locator("..");
+  await commandRow.locator(".row-button").click();
+  assert.equal(await commandRow.locator(".body pre").first().textContent(), events[command].call.command);
+  assert.equal(await commandRow.getByText(events[command].call.output.split("\n")[0], {exact: false}).first().isVisible(), true);
+  assert.match(await commandRow.locator(".body").textContent(), /Output · (exit \d+|Failed)/);
+  assert.equal(await commandRow.locator(".source-record").getAttribute("open"), null);
+  assert.equal(await commandRow.getByText(events[command].record_type, {exact: true}).isVisible(), false);
+  await commandRow.locator(".row-button").click();
+
+  // A picture: the Read row names it, the opened row shows it, and no base64 shows as text.
+  const read = events.findIndex(e => e.images?.length);
+  const readRow = page.locator(`#events .row-button[data-index="${read}"]`).locator("..");
+  assert.match(await readRow.locator(".summary").textContent(), /field-notes-empty\.png · picture 2560x1600/);
+  await readRow.locator(".row-button").click();
+  const img = readRow.locator(".picture img");
+  await img.waitFor({state: "visible"});
+  assert.equal(await img.evaluate(el => el.decode().then(() => el.naturalWidth)), 2000, "the picture decodes");
+  assert.match(await readRow.locator("figcaption").textContent(), /Picture 2560×1600, shown to the model at 2000×1250 · image\/png/);
+  assert.doesNotMatch(await readRow.textContent(), /iVBORw0KGgo/);
+  assert.equal(await page.locator("#events .kind.input", {hasText: "Input"}).filter({has: page.locator("xpath=..//*[contains(text(), '[Image:')]")}).count(), 0);
+
+  // A note inside a folded response: jumping to it from the Notes tab unfolds the group.
+  await page.locator("#fold-all").click();
+  const noted = events.findIndex(e => e.id === inGroup.id);
+  assert.equal(await page.locator(`#events .row-button[data-index="${noted}"]`).isVisible(), false);
+  await page.locator("#notes-tab").click();
+  await page.locator("#notes-view .note-item", {hasText: "Inside a response group"}).click();
+  assert.equal(await page.locator(`#events .row-button[data-index="${noted}"]`).isVisible(), true);
+  assert.equal(await page.locator(".note-card", {hasText: "Inside a response group"}).isVisible(), true);
+  assert.deepEqual(errors, []);
+  await page.close();
 }
 
 // The long staged session: about 60 files over 37 minutes, written by scripts/make-long-session.py.
@@ -328,7 +487,7 @@ async function testFiles(browser, url) {
   assert.match(await hash(), new RegExp("^#range=\\d+-\\d+&" + fileHash(spread).replace(/[.]/g, "\\.") + "$"));
   const inRange = i => events[i].offset_ms != null && events[i].offset_ms <= end &&
     events[i].offset_ms + (events[i].call?.duration_ms ?? 0) >= start;
-  await page.locator("#kind-filter").selectOption("write");
+  await chooseKinds(page, "write");
   const combined = fileEvents(spread).filter(i => inRange(i) && events[i].kind === "write");
   assert.ok(combined.length > 0 && combined.length < spread.writes.length);
   await checkRows(combined);
@@ -357,7 +516,7 @@ async function testFiles(browser, url) {
   const tick = row(target).locator("xpath=../div[contains(@class, 'file-strip')]/span[contains(@class, 'tick')]");
   await tick.hover();
   const write = events[target.writes[0]];
-  const elapsed = await page.locator(`#events .row-button[data-index="${target.writes[0]}"] .row-times .mono`).textContent();
+  const elapsed = await page.locator(`#events .row-button[data-index="${target.writes[0]}"] .c-elapsed`).textContent();
   assert.match(await page.locator("#file-tip").textContent(), new RegExp("^Write 1 of 1 · \\+\\d+ −\\d+\\n" + elapsed.replace(".", "\\.") + " · \\d+:\\d\\d:\\d\\d [AP]M EDT$"));
   await tick.click();
   const current = page.locator("#events .event.current .row-button");
@@ -506,7 +665,8 @@ async function testServedNotes(browser, recap) {
     await page.locator(".note-save").click();
     await editorClosed(page);
 
-    // A period note: select on the timeline, then N.
+    // A period note: select on the timeline, then N. Saving may have scrolled the page.
+    Object.assign(box, await chart.boundingBox());
     await page.mouse.move(x(26000), box.y + 30);
     await page.mouse.down();
     await page.mouse.move(x(185000), box.y + 30, {steps: 8});
@@ -539,6 +699,8 @@ async function testServedNotes(browser, recap) {
     assert.match(await page.locator("#events .note-row").nth(0).textContent(), /^0:26\.0.*NoteCovers0:26 to 3:05/);
     assert.match(await page.locator("#count").textContent(), / · 3 notes$/);
     assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Cost", "Notes"]);
+    // The marks are drawn on the next animation frame.
+    await page.waitForFunction(() => noteHits.length === 3);
     assert.deepEqual(await page.evaluate(() => noteHits.map(hit => Boolean(hit.period))).then(hits => hits.sort()), [false, false, true]);
     await page.locator("#notes-tab").click();
     assert.equal(await page.locator("#notes-tab-count").textContent(), "3");
@@ -616,13 +778,13 @@ async function testNoteFilters(page, events, header) {
   const shown = () => page.locator("#events .note-card:visible").evaluateAll(cards => cards.map(card => card.querySelector(".note-text").textContent));
   const all = await shown();
   assert.equal(all.length, 4);
-  await page.locator("#kind-filter").selectOption("note");
+  await chooseKinds(page, "note");
   assert.deepEqual(await shown(), all);
   const rows = await page.locator("#events .event:not([hidden]) .row-button").count();
   assert.equal(rows, 2, "Notes shows only the events that carry notes");
-  await page.locator("#kind-filter").selectOption("tool");
+  await chooseKinds(page, "tool");
   assert.deepEqual(await shown(), [all.find(text => text.startsWith("Fails before"))]);
-  await page.locator("#kind-filter").selectOption("");
+  await chooseKinds(page);
   await page.locator("#search").fill("insertion order");
   await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
   assert.deepEqual(await shown(), ["The brief changes here: keep insertion order"]);
@@ -736,29 +898,30 @@ async function testJoinedNotes(browser, recap) {
 
   // A response's note sits under the whole row, below its token line.
   const response = row(ids.response);
-  const metric = await response.locator(".row-metric").boundingBox();
-  assert.match(await response.locator(".row-metric").textContent(), /^Read 75k tokens/);
+  const metric = await response.locator(".row-button").boundingBox();
+  assert.equal(await response.locator(".c-read").textContent(), "75k");
   const callout = await card("On the response").boundingBox();
-  assert.ok(callout.y >= metric.y + metric.height + 8, "the note clears the token line");
+  assert.ok(callout.y >= metric.y + metric.height, "the note sits under the row");
   assert.equal(await response.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
   assert.equal(await card("On the queue").isVisible(), true);
 
   // The kinds filter offers both Notes and Token rows; search reaches an inner note on its own.
-  const options = await page.locator("#kind-filter option").allTextContents();
+  const options = await page.locator("#kind-chips .chip").evaluateAll(chips => chips.map(chip => chip.firstChild.textContent));
   assert.ok(options.includes("Notes") && options.includes("Token rows"), options.join());
-  await page.locator("#kind-filter").selectOption("note");
+  await chooseKinds(page, "note");
   const shownRows = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(buttons => buttons.map(b => Number(b.dataset.index)));
-  assert.deepEqual(await shownRows(), [at(ids.folded), at(ids.queue), at(ids.response), at(ids.usage)]);
-  await page.locator("#kind-filter").selectOption("usage");
+  // The response's parts stay together; the message queued while it ran follows them.
+  assert.deepEqual(await shownRows(), [at(ids.folded), at(ids.response), at(ids.queue), at(ids.usage)]);
+  await chooseKinds(page, "usage");
   assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On a token row"]);
-  await page.locator("#kind-filter").selectOption("");
+  await chooseKinds(page);
   await page.locator("#search").fill("attached file");
   await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
   assert.deepEqual(await shownRows(), [at(ids.attachment)]);
   assert.equal(await card("On the attached file").isVisible(), true);
   await page.locator("#search").fill("");
   await page.goto(pathToFileURL(html).href + "#range=13500-15500");
-  assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On the queue", "On the response"]);
+  assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On the response", "On the queue"]);
 
   // The key names notes and their marks.
   await page.locator("#key summary").click();
@@ -793,13 +956,13 @@ async function testFidelity(browser, url) {
   assert.equal(await page.locator(".row-button .stop-mark").textContent(), "Hit the output limit");
   const usageRows = page.locator("#events .event:not([hidden]) .kind:text-is('Token usage')");
   assert.equal(await usageRows.count(), 0);
-  const filter = page.locator("#kind-filter");
-  await filter.selectOption({label: "Token rows"});
+  await chooseKinds(page, "usage");
   assert.equal(await usageRows.count(), 2);
-  await filter.selectOption("");
+  await chooseKinds(page);
   assert.equal(await usageRows.count(), 0);
-  const output = page.getByRole("button", {name: /Read 75k tokens \(23k from cache\), wrote 637/});
+  const output = page.locator("#events .event:not([hidden]) > .row-button").filter({has: page.locator(".c-read", {hasText: /^75k$/})}).filter({has: page.locator(".c-wrote", {hasText: /^637$/})});
   await output.click();
+  assert.equal(await page.getByText("Read 75k tokens (23k from cache), wrote 637", {exact: true}).isVisible(), true);
   assert.equal(await page.getByText("50,000 input tokens saved to cache", {exact: false}).isVisible(), true);
   const context = page.getByRole("button", {name: /7 context additions: tool list change, 2 reminders/});
   await context.click();
@@ -839,7 +1002,7 @@ async function testGemini(browser, url) {
   assert.match(await page.locator("#tool-name").textContent(), /^Gemini CLI/);
   assert.equal(await page.locator("#cwd").textContent(), "/workspace/field-guide");
   assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Cost"]);
-  const shell = page.getByRole("button", {name: /run_shell_command.*exit 1.*Read 1.2k tokens \(320 from cache\)/});
+  const shell = page.locator("#events .event:not([hidden]) > .row-button").filter({hasText: "run_shell_command"}).filter({has: page.locator(".c-result", {hasText: /^exit 1$/})}).filter({has: page.locator(".c-read", {hasText: /^1\.2k$/})});
   await shell.waitFor({state: "visible"});
   await shell.press("Enter");
   const shellRow = shell.locator("xpath=..");
@@ -851,7 +1014,7 @@ async function testGemini(browser, url) {
   assert.match(notes[0], /Tool-use prompt tokens are unpriced/);
   await page.locator("#files .file-pick").filter({hasText: "checklist.md"}).press("Enter");
   await page.locator("#file-chip-name").waitFor({state: "visible"});
-  const writes = page.getByRole("button", {name: /Disk write .*recorded/});
+  const writes = page.locator("#events .event:not([hidden]) > .row-button").filter({has: page.locator(".kind.write")});
   assert.equal(await writes.count(), 2);
   const diffs = page.locator("#events .event:not([hidden]) .diff-view");
   await writes.first().press("Enter");
@@ -960,29 +1123,38 @@ async function testCost(browser, url, unknownURL) {
   await page.mouse.move(zoomedX, laneY);
   assert.match(await chart.getAttribute("title"), /Running total/);
   await page.locator("#clear-range").click();
-  await page.locator("#cost-order").click();
+  const costHead = page.locator("#column-head button[data-sort='cost']");
+  await costHead.click();
   const first = page.locator("#events .event:not([hidden]) .row-button").first();
   assert.equal(await first.getAttribute("data-index"), String(biggest));
   const cost = first.locator(".row-cost");
   const addNote = page.locator("#events .note-add");
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({width, height: 900});
-    await page.locator("#cost-order").focus();
+  {
+    await costHead.focus();
     const closed = await first.boundingBox();
     const closedCost = await cost.boundingBox();
     await first.press("Enter");
     assert.equal(await first.getAttribute("aria-expanded"), "true");
     const [row, amount, note] = await Promise.all([first.boundingBox(), cost.boundingBox(), addNote.boundingBox()]);
-    assert.ok(row && amount && note, "open row, cost and Add note are visible at " + width);
-    assert.equal(row.height, closed.height, "opening keeps the row header height at " + width);
-    assert.equal(amount.x + amount.width, closedCost.x + closedCost.width, "opening keeps the cost aligned at " + width);
+    assert.ok(row && amount && note, "open row, cost and Add note are visible");
+    assert.equal(row.height, closed.height, "opening keeps the row header height");
+    assert.equal(amount.x + amount.width, closedCost.x + closedCost.width, "opening keeps the cost aligned");
     for (const item of [amount, note]) {
       assert.ok(item.x >= row.x && item.x + item.width <= row.x + row.width &&
-        item.y >= row.y && item.y + item.height <= row.y + row.height, "cost and Add note fit inside the row at " + width);
+        item.y >= row.y && item.y + item.height <= row.y + row.height, "cost and Add note fit inside the row");
     }
-    assert.ok(amount.x + amount.width <= note.x, "cost and Add note do not overlap at " + width);
+    assert.ok(note.x + note.width <= amount.x || amount.x + amount.width <= note.x, "cost and Add note do not overlap");
     await first.press("Enter");
   }
+  // At 390 the table keeps Elapsed, Kind, Summary and Result; an open row shows the rest.
+  await page.setViewportSize({width: 390, height: 900});
+  assert.equal(await cost.isVisible(), false);
+  assert.deepEqual(await page.locator("#column-head > *").evaluateAll(heads => heads.filter(h => h.offsetWidth).map(h => h.textContent)),
+    ["Elapsed", "Kind", "Summary", "Result"]);
+  await first.press("Enter");
+  assert.match(await first.locator("xpath=..").locator(".row-facts").textContent(), new RegExp("Cost \\" + await page.evaluate(i => money(events[i].cost.total), biggest)));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  await first.press("Enter");
   await page.setViewportSize({width: 1440, height: 900});
   await first.click();
   assert.match(await first.locator("xpath=..").textContent(), /Cost breakdown · estimate at list prices/);
@@ -1026,7 +1198,7 @@ async function testCost(browser, url, unknownURL) {
   if (unknownURL) {
     await page.goto(unknownURL);
     assert.match(await page.locator("#cost-status").textContent(), /no price for codex-example/);
-    assert.equal(await page.locator("#cost-order, #chart.with-cost, .row-cost").count(), 0);
+    assert.equal(await page.locator("#column-head button[data-sort='cost']:visible, #chart.with-cost, .row-cost:not(:empty)").count(), 0);
     assert.doesNotMatch(await page.locator("#facts").textContent(), /Estimated cost|\$/);
   }
   assert.deepEqual(errors, []);
@@ -1065,9 +1237,9 @@ async function testCostWithNotes(browser, recap) {
   assert.equal(Math.round(narrow.clear.top), Math.round(narrow.note.top));
   await page.setViewportSize({width: 1440, height: 900});
 
-  // Most expensive first: the event note stays under its event, standalone notes go last, and notes carry no cost.
+  // Sorted by cost: the event note stays under its event, standalone notes go last, and notes carry no cost.
   await page.locator("#clear-range").click();
-  await page.locator("#cost-order").click();
+  await page.locator("#column-head button[data-sort='cost']").click();
   const order = await page.evaluate(() => [...document.querySelectorAll("#events > :not([hidden])")].map(node =>
     node.classList.contains("note-row") ? "row" : node.classList.contains("note-block") ? "block:" + node.dataset.index :
       node.classList.contains("event") ? "event:" + node.firstChild.dataset.index : ""));
@@ -1081,7 +1253,7 @@ async function testCostWithNotes(browser, recap) {
   assert.ok(costs.every((cost, i) => i === 0 || costs[i - 1] >= cost), "rows by cost");
   assert.equal(await page.locator("#events .note-row .row-cost, #events .note-block .row-cost").count(), 0);
   // Back in time order, the standalone notes return to their times.
-  await page.locator("#cost-order").click();
+  await page.locator("#sort-clear").click();
   const momentAfter = await page.evaluate(() => {
     const row = [...document.querySelectorAll("#events .note-row")][0];
     return Number(row.nextElementSibling.firstChild.dataset.index);
@@ -1125,7 +1297,7 @@ async function testRuntimeFacts(browser, recap) {
 
     await openFixture("claude-bookkeeping");
     assert.equal(await page.getByRole("button", {name: /waited 2 ms in the queue/}).count(), 1);
-    const bash = page.getByRole("button", {name: /Bash.*git merge --no-commit sample/});
+    const bash = page.locator("#events .row-button").filter({hasText: "git merge --no-commit sample"});
     await bash.click();
     assert.equal(await page.getByText("Saved tool input", {exact: true}).isVisible(), true);
     assert.equal(await page.getByRole("button", {name: /2 files changed by git merge/}).count(), 1);
@@ -1149,6 +1321,7 @@ async function main() {
     if (geminiURL) await testGemini(browser, geminiURL);
     await testCost(browser, longURL ?? url, unknownURL);
     if (recap) {
+      await testTable(browser, recap);
       await testRuntimeFacts(browser, recap);
       await testServedNotes(browser, recap);
       await testStaticNotes(browser, recap);
