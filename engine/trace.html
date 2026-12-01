@@ -30,7 +30,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font-size: 14px; }
-main { max-width: 1500px; margin: 0 auto; padding: 16px clamp(18px, 3vw, 42px) 24px; }
+main { padding: 16px clamp(18px, 3vw, 42px) 24px; }
 h1, h2, p, dl, dd { margin: 0; }
 h1 { font-size: clamp(26px, 4vw, 34px); font-weight: 680; letter-spacing: -.045em; line-height: 1.1; }
 h2 { font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
@@ -384,7 +384,7 @@ summary { cursor: pointer; }
 #file-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #file-chip.with-cost { max-width: min(355px, 100%); }
 /* Header: one compact band. Title, tool and model, facts and run settings, then the closed sections. */
-.top { margin-bottom: 8px; }
+.top { max-width: 1416px; margin: 0 auto 8px; }
 .identity { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; min-width: 0; }
 .wordmark { color: var(--accent); font-weight: 750; letter-spacing: .025em; font-size: 13px; }
 .identity h1 { font-size: 19px; letter-spacing: -.03em; }
@@ -476,7 +476,7 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
   border-top: 0; border-radius: 0 0 10px 10px;
 }
 #events.comfortable { --row-height: 34px; }
-.column-head, .row-button, .group-button, .note-row, .note-block {
+.column-head, .row-button, .group-button, .note-add-slot, .note-row, .note-block {
   display: grid; grid-template-columns: var(--columns); column-gap: 8px; align-items: center; padding: 0 10px 0 14px;
 }
 .column-head {
@@ -492,6 +492,7 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
 .column-head [aria-sort] button { color: var(--accent); font-weight: 650; }
 .column-head .num, .column-head .num button { text-align: right; }
 .column-head .c-summary { padding-left: 12px; }
+.column-head .filters-jump { display: none; }
 .event, .group-row { border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto var(--row-height); }
 .event { display: grid; grid-template-columns: minmax(0, 1fr); }
 .event[hidden], .group-row[hidden] { display: none; }
@@ -568,8 +569,10 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
 .event-detail[open] > summary { margin-bottom: 5px; }
 
 /* Notes sit in the Summary column and run to the end of the row. */
+.note-add-slot { grid-area: 1 / 1; pointer-events: none; }
+.event:has(> .note-add-slot) .c-summary { padding-right: 66px; }
 .note-add {
-  grid-area: 1 / 1; place-self: center end; margin-right: 8px; white-space: nowrap;
+  grid-column: summary; justify-self: end; pointer-events: auto; white-space: nowrap;
   min-height: 20px; padding: 1px 8px; font-size: 11px; color: var(--muted); background: var(--sheet); border-color: var(--rule);
 }
 .note-add:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); background: var(--sheet); }
@@ -599,9 +602,21 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
   .clock-controls { margin-left: 0; }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .panel-head, .chart-wrap, .filters, .range-meta, .events-head { padding-inline: 9px; }
-  .column-head, .row-button, .group-button, .note-row, .note-block { padding-inline: 9px; column-gap: 7px; }
+  .column-head, .row-button, .group-button, .note-add-slot, .note-row, .note-block { padding-inline: 9px; column-gap: 7px; }
+  .pinned, .pinned-main { display: contents; }
+  #timeline { position: sticky; top: 0; z-index: 2; border: 1px solid var(--strong-rule); border-radius: 10px 10px 0 0; background: var(--sheet); }
+  #event-controls { border-inline: 1px solid var(--strong-rule); background: var(--sheet); scroll-margin-top: var(--timeline-height); }
+  #event-head { position: sticky; top: var(--timeline-height); z-index: 1; }
+  .column-head { height: 26px; border-inline: 1px solid var(--strong-rule); }
+  .column-head .c-summary { grid-row: 1; padding-left: 0; }
+  .column-head .filters-jump {
+    display: block; grid-area: 1 / summary; justify-self: end; width: auto; height: 22px; padding: 0 6px;
+    border: 1px solid var(--strong-rule); background: var(--sheet); color: var(--accent);
+  }
   .panel-head h2 { font-size: 15px; }
-  .timeline-title { display: grid; gap: 2px; }
+  .timeline-title { display: grid; grid-template-columns: 1fr auto; grid-template-rows: 20px 13px; gap: 2px; width: 100%; align-items: center; }
+  .timeline-title .note-moment { grid-area: 1 / 2; }
+  #chart-cursor { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; }
   .chart-actions { justify-content: flex-end; }
   .chart-actions button { min-width: 25px; padding-inline: 5px; }
   .hint-clear { display: block; }
@@ -610,7 +625,6 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
   .filters .diff-actions { margin-left: 0; }
   .filters { flex-wrap: wrap; }
   .columns-control { display: none; }
-  .timeline-title { display: flex; flex-wrap: wrap; gap: 2px 8px; }
   .note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 1 / -1; }
   .note-hint { display: none; }
   #events { --indent: 10px; }
@@ -690,7 +704,7 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
     <section aria-labelledby="events-title">
       <div class="pinned" id="pinned">
         <div class="panel pinned-main">
-          <section aria-labelledby="overview-title">
+          <section id="timeline" aria-labelledby="overview-title">
             <div class="panel-head timeline-head">
               <div class="timeline-title">
                 <h2 id="overview-title">Timeline</h2>
@@ -728,50 +742,54 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
               </div>
             </div>
           </section>
-          <div class="panel-head events-head">
-            <h2 id="events-title">Events</h2>
-            <span id="count" class="muted" aria-live="polite"></span>
-            <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
-            <button id="failed-only" type="button" aria-pressed="false">Failed only</button>
-            <select id="slower-than" aria-label="Duration">
-              <option value="">Any duration</option><option value="1000">Slower than 1 s</option><option value="5000">Slower than 5 s</option>
-              <option value="30000">Slower than 30 s</option><option value="60000">Slower than 1 min</option><option value="300000">Slower than 5 min</option>
-            </select>
-            <span class="head-tools">
-              <button id="fold-all" type="button" aria-pressed="false">Fold to responses</button>
-              <span class="columns-control">
-                <button id="columns-button" type="button" aria-expanded="false" aria-controls="columns-menu">Columns</button>
-                <div class="columns-menu" id="columns-menu" role="group" aria-label="Columns and row height" hidden></div>
+          <div id="event-controls">
+            <div class="panel-head events-head">
+              <h2 id="events-title" tabindex="-1">Events</h2>
+              <span id="count" class="muted" aria-live="polite"></span>
+              <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
+              <button id="failed-only" type="button" aria-pressed="false">Failed only</button>
+              <select id="slower-than" aria-label="Duration">
+                <option value="">Any duration</option><option value="1000">Slower than 1 s</option><option value="5000">Slower than 5 s</option>
+                <option value="30000">Slower than 30 s</option><option value="60000">Slower than 1 min</option><option value="300000">Slower than 5 min</option>
+              </select>
+              <span class="head-tools">
+                <button id="fold-all" type="button" aria-pressed="false">Fold to responses</button>
+                <span class="columns-control">
+                  <button id="columns-button" type="button" aria-expanded="false" aria-controls="columns-menu">Columns</button>
+                  <div class="columns-menu" id="columns-menu" role="group" aria-label="Columns and row height" hidden></div>
+                </span>
+                <button id="files-toggle" type="button" aria-controls="files-panel" aria-expanded="false">Files</button>
               </span>
-              <button id="files-toggle" type="button" aria-controls="files-panel" aria-expanded="false">Files</button>
-            </span>
-          </div>
-          <div class="range-meta" id="range-meta" hidden>
-            <p id="range-times"></p>
-            <p id="range-summary"></p>
-          </div>
-          <div class="filters" role="search" aria-label="Filter events">
-            <span class="file-chip" id="file-chip" hidden><span>File</span><b id="file-chip-name"></b><button id="file-chip-clear" type="button" aria-label="Show all files">×</button></span>
-            <span class="sort-chip" id="sort-chip" hidden><span id="sort-chip-name"></span><button id="sort-clear" type="button">Time order</button></span>
-            <span class="kind-chips" id="kind-chips" role="group" aria-label="Kinds of event"></span>
-            <div class="diff-actions">
-              <button id="expand-diffs" type="button">Expand all diffs</button>
-              <button id="collapse-diffs" type="button">Collapse all</button>
+            </div>
+            <div class="range-meta" id="range-meta" hidden>
+              <p id="range-times"></p>
+              <p id="range-summary"></p>
+            </div>
+            <div class="filters" role="search" aria-label="Filter events">
+              <span class="file-chip" id="file-chip" hidden><span>File</span><b id="file-chip-name"></b><button id="file-chip-clear" type="button" aria-label="Show all files">×</button></span>
+              <span class="sort-chip" id="sort-chip" hidden><span id="sort-chip-name"></span><button id="sort-clear" type="button">Time order</button></span>
+              <span class="kind-chips" id="kind-chips" role="group" aria-label="Kinds of event"></span>
+              <div class="diff-actions">
+                <button id="expand-diffs" type="button">Expand all diffs</button>
+                <button id="collapse-diffs" type="button">Collapse all</button>
+              </div>
             </div>
           </div>
-          <div class="column-head" id="column-head" role="row"></div>
-        </div>
-        <aside class="panel files-panel" id="files-panel" aria-labelledby="files-title">
-          <div class="panel-head"><h2 id="files-title">Files</h2><span id="files-count" class="muted"></span></div>
-          <div class="files-tools" id="files-tools" hidden>
-            <input id="files-filter" type="search" autocomplete="off" placeholder="Filter paths" aria-label="Filter file paths">
-            <select id="files-sort" aria-label="Sort files" autocomplete="off">
-              <option value="first">First changed</option><option value="most">Most changed</option><option value="path">Path</option>
-            </select>
+          <div id="event-head">
+            <div class="column-head" id="column-head" role="row"></div>
+            <aside class="panel files-panel" id="files-panel" aria-labelledby="files-title">
+              <div class="panel-head"><h2 id="files-title">Files</h2><span id="files-count" class="muted"></span></div>
+              <div class="files-tools" id="files-tools" hidden>
+                <input id="files-filter" type="search" autocomplete="off" placeholder="Filter paths" aria-label="Filter file paths">
+                <select id="files-sort" aria-label="Sort files" autocomplete="off">
+                  <option value="first">First changed</option><option value="most">Most changed</option><option value="path">Path</option>
+                </select>
+              </div>
+              <div id="files"></div>
+              <div class="file-tip" id="file-tip" role="tooltip" hidden></div>
+            </aside>
           </div>
-          <div id="files"></div>
-          <div class="file-tip" id="file-tip" role="tooltip" hidden></div>
-        </aside>
+        </div>
       </div>
       <div class="panel" id="events" role="region" aria-label="Event list"></div>
     </section>
@@ -1298,8 +1316,10 @@ function updateClock() {
   configureClock();
   for (const node of document.querySelectorAll("[data-wall-time]")) node.textContent = wallTime(node.dataset.wallTime);
   for (const node of document.querySelectorAll("[data-clock-date]")) node.textContent = dateFormat.format(zonedDate(node.dataset.clockDate));
+  rowWidths.time = 0;
   for (const node of document.querySelectorAll("[data-clock-time]")) node.textContent = clockTime(node.dataset.clockTime);
   renderColumnHead();
+  layoutColumns();
   updateChartHover(hovered, hoveredContext);
   updateRangeTimes();
 }
@@ -1386,6 +1406,9 @@ for (const [type, count] of Object.entries(header.records ?? {})) {
 
 const list = byID("events");
 const pinned = byID("pinned");
+const timeline = byID("timeline");
+const columnHead = byID("column-head");
+const eventControls = byID("event-controls");
 const search = byID("search");
 const failedOnly = byID("failed-only");
 const slowerThan = byID("slower-than");
@@ -1427,17 +1450,17 @@ const store = (key, value) => {
 
 // Columns, in order. Numbers sit right-aligned in tabular figures.
 const columns = [
-  {key: "elapsed", label: "Elapsed", width: "60px", num: true, sort: "time"},
-  {key: "time", label: "Time", width: "80px", num: true, sort: "time"},
-  {key: "duration", label: "Duration", width: "58px", num: true, sort: "duration"},
-  {key: "kind", label: "Kind", width: "94px"},
-  {key: "tool", label: "Tool", width: "60px"},
-  {key: "summary", label: "Summary", width: "minmax(120px, 1fr)", always: true},
-  {key: "result", label: "Result", width: "64px"},
-  {key: "read", label: "Read", width: "50px", num: true, sort: "read", title: "Tokens the model was given to read"},
-  {key: "wrote", label: "Wrote", width: "46px", num: true, sort: "wrote", title: "Tokens the model produced"},
-  {key: "cost", label: "Cost", width: "60px", num: true, sort: "cost", title: "Estimated cost at list prices"},
-  {key: "files", label: "Files", width: "76px", num: true, sort: "files", title: "Lines added and removed"}
+  {key: "elapsed", label: "Elapsed", num: true, sort: "time"},
+  {key: "time", label: "Time", num: true, sort: "time"},
+  {key: "duration", label: "Duration", num: true, sort: "duration"},
+  {key: "kind", label: "Kind"},
+  {key: "tool", label: "Tool", cap: 84},
+  {key: "summary", label: "Summary", always: true},
+  {key: "result", label: "Result"},
+  {key: "read", label: "Read", num: true, sort: "read", title: "Tokens the model was given to read"},
+  {key: "wrote", label: "Wrote", num: true, sort: "wrote", title: "Tokens the model produced"},
+  {key: "cost", label: "Cost", num: true, sort: "cost", title: "Estimated cost at list prices"},
+  {key: "files", label: "Files", num: true, sort: "files", title: "Lines added and removed"}
 ];
 const narrowColumns = new Set(["elapsed", "kind", "summary", "result"]);
 const narrowQuery = matchMedia("(max-width: 600px)");
@@ -1446,6 +1469,30 @@ let hiddenColumns = new Set(stored("hidden-columns", []));
 if (!hasPrices) hiddenColumns.add("cost");
 const columnStyle = element("style");
 document.head.append(columnStyle);
+
+// Measure the text as rows are built, before inserting them into the page.
+const rowWidths = {};
+let noteWidths = {};
+const measure = element("canvas").getContext("2d");
+const pageFonts = getComputedStyle(document.body);
+const sans = pageFonts.fontFamily;
+const mono = "600 11.5px " + pageFonts.getPropertyValue("--mono");
+measure.font = mono;
+const monoWidth = measure.measureText("0").width;
+const measuredLabels = new Map();
+function measureColumn(key, text, fontSize, widths = rowWidths) {
+  let width = text.length * monoWidth;
+  if (fontSize || key === "tool") {
+    const font = fontSize ? "600 " + fontSize + "px " + sans : mono;
+    const label = font + ":" + text;
+    if (!measuredLabels.has(label)) {
+      measure.font = font;
+      measuredLabels.set(label, measure.measureText(text).width);
+    }
+    width = measuredLabels.get(label) + (key === "kind" ? 12 : 0);
+  }
+  widths[key] = Math.max(widths[key] ?? 0, width);
+}
 
 // Three widths: everything chosen; at 1000 px and less without Time, Tool, Read and Wrote;
 // at 600 px and less only Elapsed, Kind, Summary and Result. The open row shows the rest.
@@ -1457,9 +1504,20 @@ function shownColumns(size = narrowQuery.matches ? "narrow" : matchMedia("(max-w
 
 // Every layout is written as CSS, so a resize needs no script.
 function layoutColumns() {
+  const widths = new Map(columns.filter(c => !c.always).map(c => {
+    const label = columnLabel(c);
+    measure.font = "650 11px " + sans;
+    const heading = measure.measureText(label).width + label.length * .11;
+    return [c.key, Math.max(heading, rowWidths[c.key] ?? 0, noteWidths[c.key] ?? 0)];
+  }));
   const rules = size => {
     const shown = shownColumns(size);
-    const width = c => size === "narrow" && c.key === "kind" ? "74px" : c.width;
+    const width = c => {
+      if (c.always) return size === "narrow" ? "minmax(90px, 1fr)" : "minmax(120px, 1fr)";
+      let pixels = widths.get(c.key);
+      if (c.key === "result") pixels = Math.max(pixels, Math.min(rowWidths.stop ?? 0, size === "narrow" ? 80 : 128));
+      return Math.min(Math.ceil(pixels + 1), c.cap ?? Infinity) + "px";
+    };
     const template = shown.map(c => "[" + c.key + "] " + width(c)).join(" ") + " [end]";
     const hidden = columns.filter(c => !shown.includes(c)).map(c => ".c-" + c.key).join(", ");
     return "#pinned, #events { --columns: " + template + "; }" + (hidden ? hidden + " { display: none !important; }" : "");
@@ -1509,6 +1567,15 @@ function eventFiles(e) {
   return diffCounts(all);
 }
 const facts = events.map(e => ({duration: eventDuration(e), ...eventTokens(e), cost: e.cost?.total ?? null, files: eventFiles(e), result: eventResult(e)}));
+// Keep two significant digits for the smallest charge where four decimal places allow it.
+const smallestCharge = facts.reduce((min, {cost}) => cost > 0 ? Math.min(min, cost) : min, Infinity);
+const rowCostDigits = Math.min(4, Math.max(2, 1 - Math.floor(Math.log10(smallestCharge))));
+const rowCostUnit = 10 ** -rowCostDigits;
+function rowCost(value) {
+  if (value == null) return "";
+  if (value > 0 && value < rowCostUnit) return "under $" + rowCostUnit.toFixed(rowCostDigits);
+  return "$" + value.toFixed(rowCostDigits);
+}
 
 // The outline: each event's parent is the call that ran it or caused it, else its model response.
 // A response with two or more parts gets a row of its own that sums them.
@@ -1613,21 +1680,33 @@ function cell(column, className, text) {
 }
 function clockTime(value) {
   if (!value) return "";
-  return timeFormat.format(zonedDate(value));
+  const text = timeFormat.format(zonedDate(value));
+  measureColumn("time", text);
+  return text;
 }
 // Rows are written as one HTML string and parsed at once: far quicker than building
 // tens of thousands of elements one by one. Empty cells are left out; each cell names its column.
 const escapes = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"};
 const esc = text => String(text).replace(/[&<>"]/g, c => escapes[c]);
-const cellHTML = (column, className, text, title) => text == null || text === "" ? "" :
-  '<span class="cell c-' + column + (className ? " " + className : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(text) + "</span>";
+function cellHTML(column, className, text, title) {
+  if (text == null || text === "") return "";
+  const widthKey = className === "bad stop-mark" ? "stop" : column;
+  measureColumn(widthKey, String(text), column === "kind" ? 12 : column === "result" ? 11.5 : 0);
+  return '<span class="cell c-' + column + (className ? " " + className : "") + '"' +
+    (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(text) + "</span>";
+}
 function filesHTML(files, e) {
   if (files) {
-    return '<span class="cell c-files num"><span class="' + (files.added ? "add" : "") + '">+' + number(files.added) + '</span> <span class="' +
-      (files.removed ? "remove" : "") + '">−' + number(files.removed) + "</span></span>";
+    const added = "+" + number(files.added), removed = "−" + number(files.removed);
+    measureColumn("files", added + " " + removed);
+    return '<span class="cell c-files num"><span class="' + (files.added ? "add" : "") + '">' + added + '</span> <span class="' +
+      (files.removed ? "remove" : "") + '">' + removed + "</span></span>";
   }
-  if (e?.write) return '<span class="cell c-files num" title="' + esc(fileCountReason(e.write)) + '"><span class="why">' +
-    (e.write.certainty === "possible" ? "possible" : "not counted") + "</span></span>";
+  if (e?.write) {
+    const label = e.write.certainty === "possible" ? "possible" : "not counted";
+    measureColumn("files", label, 11.5);
+    return '<span class="cell c-files num" title="' + esc(fileCountReason(e.write)) + '"><span class="why">' + label + "</span></span>";
+  }
   return "";
 }
 const resultHTML = result => result ? cellHTML("result", result.cls, result.text, result.text) : "";
@@ -1655,14 +1734,15 @@ function rowHTML(e, i) {
   const summary = (tags.length ? "[" + tags.join(", ") + "] " : "") + text;
   const f = facts[i];
   const kind = e.call?.parent_event && e.call.command ? "Command" : labels[e.kind];
+  const tool = e.call?.name ?? e.write?.tool;
   const onGroup = groupOf.get(i)?.primary === i ? " on-group" : "";
   const long = f.duration != null && f.duration >= 10000 ? " long" : "";
   return '<article class="event"><button type="button" class="row-button" data-index="' + i + '" aria-expanded="false">' +
     cellHTML("elapsed", "num", elapsed(e.offset_ms)) + timeHTML(e.timestamp) + cellHTML("duration", "num" + long, fmtDuration(f.duration)) +
     cellHTML("kind", "kind " + (lanes.includes(e.kind) || e.kind === "commit" ? e.kind : "muted"), kind) +
-    cellHTML("tool", "", e.call?.name ?? e.write?.tool ?? "") + summaryHTML(summary, e.call || e.write, label?.paths.join("\n")) + resultHTML(f.result) +
+    cellHTML("tool", "", tool, tool) + summaryHTML(summary, e.call || e.write, label?.paths.join("\n")) + resultHTML(f.result) +
     cellHTML("read", "num" + onGroup, tokensText(f.read)) + cellHTML("wrote", "num" + onGroup, tokensText(f.wrote)) +
-    cellHTML("cost", "num row-cost" + onGroup, f.cost == null ? "" : money(f.cost)) + filesHTML(f.files, e) + "</button></article>";
+    cellHTML("cost", "num row-cost" + onGroup, rowCost(f.cost)) + filesHTML(f.files, e) + "</button></article>";
 }
 
 function groupRowHTML(group) {
@@ -1671,10 +1751,10 @@ function groupRowHTML(group) {
   return '<div class="group-row"><button type="button" class="group-button" data-group="' + group.index + '" aria-expanded="true" aria-label="' +
     esc("Response at " + elapsed(group.offset) + ": " + group.summary) + '">' +
     cellHTML("elapsed", "num", elapsed(group.offset)) + timeHTML(group.timestamp) + cellHTML("duration", "num" + long, fmtDuration(group.duration)) +
-    cellHTML("kind", "kind response", "Response") + cellHTML("tool", "", group.tools) +
+    cellHTML("kind", "kind response", "Response") + cellHTML("tool", "", group.tools, group.tools) +
     summaryHTML(group.summary, false, "", '<span class="fold-count">' + parts + " parts</span>") + resultHTML(group.result) +
     cellHTML("read", "num", tokensText(group.read)) + cellHTML("wrote", "num", tokensText(group.wrote)) +
-    cellHTML("cost", "num row-cost", group.cost == null ? "" : money(group.cost)) + filesHTML(group.files) + "</button></div>";
+    cellHTML("cost", "num row-cost", rowCost(group.cost)) + filesHTML(group.files) + "</button></div>";
 }
 
 function markedStop(e) {
@@ -1707,19 +1787,22 @@ function placeRows() {
 list.append(empty);
 
 // The column heads sort the table; Elapsed and Time return it to time order.
-const columnHead = byID("column-head");
 const zoneLabel = () => {
   const zone = clockZone.value === "configured" ? clock.instants?.[header.start]?.zone : "";
   if (zone) return zone;
   const parts = header.start ? timeWithZone.formatToParts(zonedDate(header.start)) : [];
   return parts.find(part => part.type === "timeZoneName")?.value ?? "";
 };
+function columnLabel(column) {
+  const zone = column.key === "time" ? zoneLabel() : "";
+  return zone ? "Time (" + zone + ")" : column.label;
+}
 function renderColumnHead() {
   columnHead.replaceChildren();
   for (const c of columns) {
     const head = element("span", "c-" + c.key + (c.num ? " num" : ""));
     head.setAttribute("role", "columnheader");
-    const label = c.key === "time" && zoneLabel() ? "Time (" + zoneLabel() + ")" : c.label;
+    const label = columnLabel(c);
     if (c.sort) {
       const button = element("button", "", label);
       button.type = "button";
@@ -1733,8 +1816,17 @@ function renderColumnHead() {
     }
     columnHead.append(head);
   }
+  const filtersJump = element("button", "filters-jump", "Filters");
+  filtersJump.type = "button";
+  filtersJump.setAttribute("aria-controls", "event-controls");
+  columnHead.append(filtersJump);
 }
 columnHead.addEventListener("click", event => {
+  if (event.target.closest(".filters-jump")) {
+    eventControls.scrollIntoView({block: "start"});
+    byID("events-title").focus({preventScroll: true});
+    return;
+  }
   const button = event.target.closest("button[data-sort]");
   if (!button) return;
   const key = button.dataset.sort;
@@ -1997,7 +2089,9 @@ function applyFilters(preferred = cursor, resetScroll = true) {
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
   updateNoteRows(query);
   setCursor(visible.includes(preferred) ? preferred : visible[0] ?? -1, false);
-  if (resetScroll && pinned.getBoundingClientRect().top <= 0) scrollToEvent(visible[0]);
+  const pastControls = narrowQuery.matches ? eventControls.getBoundingClientRect().bottom <= timeline.offsetHeight :
+    pinned.getBoundingClientRect().top <= 0;
+  if (resetScroll && pastControls) scrollToEvent(visible[0]);
   updateFiles();
   updateFileCost();
   requestDraw();
@@ -2218,7 +2312,7 @@ function rowFacts(e, i) {
     line.append(span);
   }
   item("Duration", f.duration == null ? null : duration(f.duration));
-  item("Tool", e.call?.name);
+  item("Tool", e.call?.name ?? e.write?.tool);
   item("Result", f.result?.text, f.result?.failed ? "bad" : "");
   item("Read", f.read == null ? null : number(f.read) + " tokens");
   item("Wrote", f.wrote == null ? null : number(f.wrote) + " tokens");
@@ -2460,8 +2554,9 @@ list.addEventListener("keydown", event => {
     event.preventDefault();
     target.focus({preventScroll: true});
     const top = target.getBoundingClientRect();
-    if (top.top < pinned.getBoundingClientRect().bottom || top.bottom > innerHeight) {
-      window.scrollTo(0, window.scrollY + top.top - pinned.getBoundingClientRect().bottom - (top.bottom > innerHeight ? innerHeight / 3 : 0));
+    const headBottom = columnHead.getBoundingClientRect().bottom;
+    if (top.top < headBottom || top.bottom > innerHeight) {
+      window.scrollTo(0, window.scrollY + top.top - headBottom - (top.bottom > innerHeight ? innerHeight / 3 : 0));
     }
     if (target.dataset.index != null) setCursor(Number(target.dataset.index), true);
   };
@@ -2504,10 +2599,14 @@ function setCursor(i, follow) {
   drawCursor();
 }
 
+function pinnedHeight() {
+  return narrowQuery.matches ? timeline.offsetHeight + columnHead.offsetHeight : pinned.offsetHeight;
+}
+
 function scrollToEvent(i) {
   list.style.minHeight = "";
   naturalScrollEnd = undefined;
-  const top = list.getBoundingClientRect().top + window.scrollY + (rows[i]?.offsetTop ?? 0) - pinned.offsetHeight;
+  const top = list.getBoundingClientRect().top + window.scrollY + (rows[i]?.offsetTop ?? 0) - pinnedHeight();
   const maxTop = document.documentElement.scrollHeight - document.documentElement.clientHeight;
   if (top > maxTop) {
     // Let a jump near the end align beneath the pinned headers as well.
@@ -2551,7 +2650,7 @@ window.addEventListener("scroll", () => {
     if (visible.length === 0 || window.scrollY === jumpTop) return;
     jumpTop = undefined;
     let lo = 0, hi = visible.length;
-    const top = pinned.getBoundingClientRect().bottom - list.getBoundingClientRect().top + 2;
+    const top = columnHead.getBoundingClientRect().bottom - list.getBoundingClientRect().top + 2;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       if (rows[visible[mid]].offsetTop <= top) lo = mid + 1;
@@ -3835,7 +3934,11 @@ function noteTarget(note) {
 function noteRow(note, slot) {
   const row = element("div", "note-row");
   const time = note.offset_ms != null && header.start ? rangeWallTime(note.offset_ms).replace(/ \S+$/, "") : "";
-  row.append(cell("elapsed", "num", noteTime(note.offset_ms)), cell("time", "num", time), cell("kind", "kind note", "Note"), slot);
+  const offset = noteTime(note.offset_ms);
+  measureColumn("elapsed", offset, 0, noteWidths);
+  measureColumn("time", time, 0, noteWidths);
+  measureColumn("kind", "Note", 12, noteWidths);
+  row.append(cell("elapsed", "num", offset), cell("time", "num", time), cell("kind", "kind note", "Note"), slot);
   return row;
 }
 
@@ -3906,7 +4009,7 @@ function openNoteEditor(target, note) {
   grow();
   const node = noteEditor.form.closest(".note-row, .note-block");
   const box = node.getBoundingClientRect();
-  if (box.top < pinned.getBoundingClientRect().bottom || box.bottom > innerHeight) scrollToNoteNode(node);
+  if (box.top < columnHead.getBoundingClientRect().bottom || box.bottom > innerHeight) scrollToNoteNode(node);
   text.focus({preventScroll: true});
   text.setSelectionRange(text.value.length, text.value.length);
 }
@@ -3992,6 +4095,8 @@ async function submitNote() {
 function renderNotes(refilter = true) {
   const active = noteEditor?.form.contains(document.activeElement) ? document.activeElement : null;
   const selection = active && [active.selectionStart, active.selectionEnd];
+  const previousWidths = noteWidths;
+  noteWidths = {};
   for (const node of list.querySelectorAll(".note-block, .note-row")) node.remove();
   noteEvents.clear();
   noteBlocks.clear();
@@ -4032,6 +4137,7 @@ function renderNotes(refilter = true) {
     if (!note.pending) noteNodes.set(note.id, {node: row, card: slot});
     noteRows.push({note, node: row});
   }
+  if (["elapsed", "time", "kind"].some(key => previousWidths[key] !== noteWidths[key])) layoutColumns();
   placeNoteRows();
   if (active) {
     active.focus({preventScroll: true});
@@ -4108,7 +4214,7 @@ function updateNoteRows(query) {
 function scrollToNoteNode(node) {
   list.style.minHeight = "";
   naturalScrollEnd = undefined;
-  const top = list.getBoundingClientRect().top + window.scrollY + node.offsetTop - pinned.offsetHeight;
+  const top = list.getBoundingClientRect().top + window.scrollY + node.offsetTop - pinnedHeight();
   const maxTop = document.documentElement.scrollHeight - document.documentElement.clientHeight;
   if (top > maxTop) {
     list.style.minHeight = Math.ceil(list.getBoundingClientRect().height + top - maxTop) + "px";
@@ -4158,15 +4264,17 @@ function jumpToNote(id) {
 // One quiet "Add note" button follows the hovered or focused event row.
 const noteAdd = element("button", "note-add", "Add note");
 noteAdd.type = "button";
+const noteAddSlot = element("div", "note-add-slot");
+noteAddSlot.append(noteAdd);
 
 function placeNoteAdd(i) {
   noteAddRow = i;
   const row = rows[i];
   if (!row || row.hidden) {
-    noteAdd.remove();
+    noteAddSlot.remove();
     return;
   }
-  if (noteAdd.parentNode !== row) row.firstChild.after(noteAdd);
+  if (noteAddSlot.parentNode !== row) row.firstChild.after(noteAddSlot);
   noteAdd.setAttribute("aria-label", "Add a note on " + eventName(i));
 }
 
@@ -4477,9 +4585,13 @@ if (notesAPI) {
 loadNotes(pageNotes, false);
 
 new ResizeObserver(requestDraw).observe(chart);
-new ResizeObserver(() => {
-  document.documentElement.style.setProperty("--pinned-height", pinned.offsetHeight + "px");
-}).observe(pinned);
+const pinnedResize = new ResizeObserver(() => {
+  document.documentElement.style.setProperty("--timeline-height", timeline.offsetHeight + "px");
+  document.documentElement.style.setProperty("--pinned-height", pinnedHeight() + "px");
+});
+pinnedResize.observe(pinned);
+pinnedResize.observe(timeline);
+pinnedResize.observe(columnHead);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", requestDraw);
 setWindow(0, domain);
 const view = readHash();

@@ -251,10 +251,25 @@ async function testTable(browser, recap) {
   const {events, header} = JSON.parse(await page.locator("#trace-data").textContent());
   const shownRows = () => page.locator("#events .event:not([hidden]) > .row-button").evaluateAll(buttons => buttons.map(b => Number(b.dataset.index)));
   const timeOrder = await shownRows();
+  const summaryWidth = () => page.locator("#column-head .c-summary").evaluate(head => head.getBoundingClientRect().width);
+  const initialSummaryWidth = await summaryWidth();
+  assert.equal(await page.locator("#files-panel").isVisible(), true);
+  assert.ok(initialSummaryWidth >= 320, "Summary with Files open: " + initialSummaryWidth + "px");
+  const clippedHeads = await page.locator("#column-head [role='columnheader']").evaluateAll(heads => heads.filter(head => {
+    const label = head.querySelector("button[data-sort]") ?? head;
+    return getComputedStyle(label).whiteSpace !== "nowrap" || label.scrollWidth > label.clientWidth;
+  }).map(head => head.textContent));
+  assert.deepEqual(clippedHeads, [], "column heads fit on one line");
+
+  const costDecimals = () => page.locator("#events .row-cost:visible").evaluateAll(cells => cells
+    .filter(cell => getComputedStyle(cell).visibility === "visible")
+    .map(cell => /^(?:under )?\$\d+\.(\d+)$/.exec(cell.textContent)?.[1].length ?? 0));
+  const decimals = await costDecimals();
+  assert.ok(decimals.length > 1 && decimals[0] >= 2 && decimals.every(n => n === decimals[0]), "visible costs use the same number of decimals");
 
   // One line per row: at least 16 rows show as the page opens, and 25 with the timeline pinned.
   const fullRows = () => page.evaluate(() => {
-    const top = Math.max(0, document.querySelector("#pinned").getBoundingClientRect().bottom);
+    const top = Math.max(0, document.querySelector("#column-head").getBoundingClientRect().bottom);
     return [...document.querySelectorAll("#events > :not([hidden])")].filter(row => {
       const box = row.getBoundingClientRect();
       return box.top >= top - 1 && box.bottom <= innerHeight + 1;
@@ -300,6 +315,7 @@ async function testTable(browser, recap) {
   assert.match(await page.locator("#count").textContent(), new RegExp("^" + folded.length + " of "));
   // A folded response row still carries its duration, result and cost. This response changed no files.
   for (const column of ["duration", "result", "cost"]) assert.notEqual(await group.locator(".c-" + column).textContent(), "", column);
+  assert.ok((await costDecimals()).every(n => n === decimals[0]), "folded costs keep the page's decimal places");
   await group.locator(".group-button").click();
   assert.ok((await shownRows()).length > folded.length, "clicking a response row unfolds it");
   await page.locator("#fold-all").click();
@@ -327,6 +343,7 @@ async function testTable(browser, recap) {
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#column-head .c-tool").isVisible(), false);
   assert.equal(await page.locator("#events .event:not([hidden]) .c-tool").first().isVisible(), false);
+  assert.ok(await summaryWidth() > initialSummaryWidth, "hiding Tool gives its width to Summary");
   await page.reload();
   assert.equal(await page.locator("#column-head .c-tool").isVisible(), false);
   assert.ok(await page.locator("#events .event:not([hidden]) > .row-button").first().evaluate(b => b.getBoundingClientRect().height) > rowHeight);
@@ -378,6 +395,20 @@ async function testTable(browser, recap) {
   await page.locator("#notes-view .note-item", {hasText: "Inside a response group"}).click();
   assert.equal(await page.locator(`#events .row-button[data-index="${noted}"]`).isVisible(), true);
   assert.equal(await page.locator(".note-card", {hasText: "Inside a response group"}).isVisible(), true);
+
+  // On a phone the controls scroll above the timeline, and Filters brings them back.
+  await page.setViewportSize({width: 390, height: 844});
+  await page.reload();
+  await page.evaluate(() => window.scrollBy(0, document.querySelector("#events").getBoundingClientRect().top + 150));
+  const [timelineBox, headBox, searchBox] = await Promise.all(["#timeline", "#column-head", "#search"].map(id => page.locator(id).boundingBox()));
+  assert.ok(Math.abs(timelineBox.y) <= 1, "the timeline stays pinned");
+  assert.ok(Math.abs(headBox.y - timelineBox.y - timelineBox.height) <= 1, "the column head stays below the timeline");
+  assert.ok(searchBox.y + searchBox.height <= 0, "the search box scrolls off screen");
+  const phoneRows = await fullRows();
+  assert.ok(phoneRows >= 12, "fully visible rows on a phone: " + phoneRows);
+  await page.getByRole("button", {name: "Filters", exact: true}).click();
+  const returnedSearch = await page.locator("#search").boundingBox();
+  assert.ok(returnedSearch.y >= timelineBox.height && returnedSearch.y + returnedSearch.height <= 844, "Filters brings search back");
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -1149,7 +1180,7 @@ async function testCost(browser, url, unknownURL) {
   // At 390 the table keeps Elapsed, Kind, Summary and Result; an open row shows the rest.
   await page.setViewportSize({width: 390, height: 900});
   assert.equal(await cost.isVisible(), false);
-  assert.deepEqual(await page.locator("#column-head > *").evaluateAll(heads => heads.filter(h => h.offsetWidth).map(h => h.textContent)),
+  assert.deepEqual(await page.locator("#column-head [role='columnheader']").evaluateAll(heads => heads.filter(h => h.offsetWidth).map(h => h.textContent)),
     ["Elapsed", "Kind", "Summary", "Result"]);
   await first.press("Enter");
   assert.match(await first.locator("xpath=..").locator(".row-facts").textContent(), new RegExp("Cost \\" + await page.evaluate(i => money(events[i].cost.total), biggest)));
