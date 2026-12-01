@@ -25,6 +25,7 @@ Display clock and time zone settings affect HTML and text only. JSON and [CSV](t
 | `time` | Wall time in milliseconds. See Timing. |
 | `tokens` | Sums of the reported usage for distinct model responses, with absent fields omitted. |
 | `cost` | List-price estimates and responses that could not be priced. See Cost. |
+| `reported_cost` | The session cost the source CLI saved for itself, when it saved one. See Reported cost. |
 | `records` | Object keyed by transcript record type. Every record contributes once to `shown`, `folded`, or `not_shown`. A `reason` explains omitted records when `not_shown` is nonzero. |
 | `record_subtypes` | Breakdown of record families such as `event_msg`, `response_item`, `attachment`, and `queue-operation`. Subtype counts are included in the main counts. Records without a subtype appear only in `records`. |
 | `run_settings` | First recorded value for each available main-agent setting. See Settings and timing. |
@@ -56,7 +57,9 @@ Each event also has a `source` object. Its `line` is the one-based physical JSON
 | `settings` | `settings` holds changed values or request settings with no matching response. |
 | `quota` | `quota` holds the recorded Codex quota snapshot. |
 | `notice` | A session notice, such as a Codex error or Gemini CLI warning. |
-| `session_start`, `turn_start`, `turn_context`, `turn_end`, `compaction`, `other` | Structural records. `other` has the summary `Unrecognized record` and its source type in `record_type`. `text` may include details from the source. A session start inferred from the earliest timestamp has `record_type: "inferred"`. |
+| `session_start`, `turn_start`, `turn_context`, `turn_end`, `compaction`, `other` | Structural records. `other` has the summary `Record this version of recap does not read` and its source type in `record_type`. `text` may include details from the source. A session start inferred from the earliest timestamp has `record_type: "inferred"`. |
+
+`images` lists pictures a tool returned to the model, such as a file read by Claude Code's `Read` or an image item in a Codex tool result, and pictures pasted into a prompt. Each has `media_type`, `bytes` (the size of the recorded picture), and `width` and `height` when recap can read them. When the CLI scaled a picture down before the model saw it, `original_width`, `original_height` and `original_bytes` give the original. `data` holds the picture as a data URI only with `--image-data`. A picture's bytes never appear in `call.output`. Claude Code's note to the model about a scaled picture ("[Image: original 2880x1800, displayed at ...]") folds into the call that returned the picture, and its source is kept in `folded_sources`.
 
 `model` appears on events for which the model is available. `record_type` can include a source subtype, such as `response_item.reasoning`. `response_event` links thinking, model messages, tools, commands, usage and related file events to the primary response event. The primary event links to itself, including a standalone usage event when no response body was saved. A prompt can link to the first following response. `folded_sources` keeps source and kind references for notes on reclassified setup, queue operations, or saved tool input.
 
@@ -94,6 +97,10 @@ Monetary amounts are JSON numbers in USD. `header.cost.basis` labels them as est
 
 For attribution, Recap subtracts the previous response's input and output from the next response's input. Positive growth is shared according to the bytes of recorded text added in between. Tool results use delivery order, and Codex runtime records for commands inside a tool are excluded because the tool's result is what the model sees. Each later response contributes its average cost per input token across fresh, cached, and written input. Inferences run separately per agent and end at a compaction, context shrink, or missing input count. Prompt edits, unrecorded input, and different token densities can affect the estimate. Carried costs cover only part of the session total.
 
+#### Reported cost
+
+Claude Code rewrites a `cost-state` record as a session runs. It holds the CLI's own running cost and timings, has no timestamp, and the last one in the file wins. Recap reads it into `header.reported_cost` and counts the record as folded, never as an event. The object has `source` (`Claude Code`), `total_usd`, and when recorded `api_duration_ms`, `tool_duration_ms`, `duration_ms`, `lines_added`, `lines_removed`, `by_model` (USD by model name) and `unknown_model_prices` when the CLI lacked a price for a model. The CLI uses its own price table and can count requests the transcript does not show, such as auto-mode checks, so it can differ from recap's estimate. The page and text output show both.
+
 A file selection sums each response linked to its writes once. Where command or patch runtime records have no link to a response, Recap can show the writes without a response cost.
 
 #### Price lists
@@ -128,7 +135,6 @@ Gemini CLI can report the model and `workspace_directories`. The trace shows exp
 - A command or poll that left no runtime record or identifiable launch or session details. Computed JavaScript arguments and missing timestamps can prevent a reliable match.
 - The end of a background process whose completion was never saved, or the original size of truncated output when the source omitted it.
 - Paths computed by an arbitrary script, write effects hidden by a missing or shortened result, and every filename in a commit when Git reported only totals. The trace does not run shell or Git commands or inspect the workspace.
-- Claude Code's `cost-state` record and image-shaped messages keep their existing representation. No raw Claude Code file was available to verify how those records should be interpreted.
 
 
 ## Notes

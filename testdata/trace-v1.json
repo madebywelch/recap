@@ -225,7 +225,7 @@
       "offset_ms": 0,
       "agent": "main",
       "record_type": "fixture_extra",
-      "summary": "Unrecognized record"
+      "summary": "Record this version of recap does not read"
     },
     {
       "id": "e2",
@@ -1169,7 +1169,7 @@
       "offset_ms": 21000,
       "agent": "main",
       "record_type": "event_msg.future_event",
-      "summary": "Unrecognized record",
+      "summary": "Record this version of recap does not read",
       "model": "codex-example"
     },
     {

@@ -29,6 +29,8 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	verbose := flags.Bool("verbose", false, "include event times and full event bodies in text output")
 	zone := flags.String("tz", "America/New_York", "time zone: IANA name, utc or local (overrides RECAP_TZ)")
 	clock := flags.String("clock", "12", "clock format: 12 or 24 (overrides RECAP_CLOCK)")
+	noImages := flags.Bool("no-images", false, "leave pictures the agent looked at out of the HTML page")
+	imageData := flags.Bool("image-data", false, "include each picture's bytes as a data URI in JSON output")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: recap trace <file> [options]\n       recap trace --latest [--tool claude|codex|gemini] [options]\n\nOptions:")
 		flags.PrintDefaults()
@@ -45,6 +47,12 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	}
 	if *tool != "" && !*latest {
 		return fmt.Errorf("--tool requires --latest")
+	}
+	if *imageData && *format != "json" {
+		return fmt.Errorf("--image-data requires --format json")
+	}
+	if *noImages && *format != "html" {
+		return fmt.Errorf("--no-images requires HTML output")
 	}
 	if *out != "" && *format != "html" {
 		return fmt.Errorf("--out requires --format html")
@@ -90,6 +98,12 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	doc, err := store.Read()
 	if err != nil {
 		return err
+	}
+	if *noImages {
+		trace.WithoutImages()
+	}
+	if *imageData {
+		trace.WithImageData()
 	}
 	if *serve {
 		return serveTrace(stdout, *port, display, trace, store)

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -452,5 +453,90 @@ func TestTraceCLIDatedPrices(t *testing.T) {
 		if !strings.Contains(out.String(), "$0.40 · Rates from 2026-12-01") || !strings.Contains(out.String(), "2026-12-02") {
 			t.Fatalf("trace %v:\n%s", args, out.String())
 		}
+	}
+}
+
+// Pictures: JSON and CSV carry type and size, bytes only on request; the page shows them unless --no-images.
+func TestTraceCLIPictures(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
+	const transcript = "testdata/trace-demo.jsonl"
+	run := func(args ...string) string {
+		t.Helper()
+		var out, stderr bytes.Buffer
+		if err := runTrace(append([]string{transcript}, args...), &out, &stderr); err != nil || stderr.Len() != 0 {
+			t.Fatalf("trace %v: %v, stderr: %s", args, err, stderr.String())
+		}
+		return out.String()
+	}
+	picture := func(doc string) engine.TraceImage {
+		t.Helper()
+		var trace engine.Trace
+		if err := json.Unmarshal([]byte(doc), &trace); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range trace.Events {
+			if len(e.Images) != 0 {
+				return e.Images[0]
+			}
+		}
+		t.Fatal("no picture in the trace")
+		return engine.TraceImage{}
+	}
+	img := picture(run("--format", "json"))
+	if img.MediaType != "image/png" || img.Bytes == 0 || img.Data != "" || img.Size() != "2560x1600" || *img.Width != 2000 {
+		t.Fatalf("picture without data: %+v", img)
+	}
+	if img := picture(run("--format", "json", "--image-data")); !strings.HasPrefix(img.Data, "data:image/png;base64,iVBORw0KGgo") {
+		t.Fatalf("picture data: %.60s", img.Data)
+	}
+	rows, err := csv.NewReader(strings.NewReader(run("--format", "csv"))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, row := range rows[1:] {
+		if row[17] != "" {
+			found = row[17] == "image/png "+strconv.FormatInt(img.Bytes, 10)+" bytes 2560x1600"
+		}
+	}
+	if rows[0][17] != "pictures" || !found {
+		t.Fatalf("CSV pictures column: %v", rows[0])
+	}
+	dir := t.TempDir()
+	page := func(args ...string) string {
+		t.Helper()
+		out := filepath.Join(dir, "trace.html")
+		run(append([]string{"--out", out}, args...)...)
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	html := page()
+	if !strings.Contains(html, "img-src data:;") || !strings.Contains(html, `"images":{"e`) || !strings.Contains(html, "data:image/png;base64,") {
+		t.Fatal("the page should carry the picture and allow data: images")
+	}
+	if html := page("--no-images"); strings.Contains(html, "data:image/png;base64,") || !strings.Contains(html, `"images_omitted":true`) {
+		t.Fatal("--no-images should leave the picture out")
+	}
+	var stderr bytes.Buffer
+	if err := runTrace([]string{transcript, "--image-data"}, &bytes.Buffer{}, &stderr); err == nil {
+		t.Fatal("--image-data needs JSON output")
+	}
+	if err := runTrace([]string{transcript, "--format", "json", "--no-images"}, &bytes.Buffer{}, &stderr); err == nil {
+		t.Fatal("--no-images needs HTML output")
+	}
+}
+
+// Claude Code's own cost record shows in the text header and never as a row.
+func TestTraceCLIReportedCost(t *testing.T) {
+	unsetTraceEnv(t, "RECAP_TZ", "RECAP_CLOCK")
+	var out, stderr bytes.Buffer
+	if err := runTrace([]string{"testdata/trace-demo.jsonl", "--format", "text"}, &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Claude Code reported $0.31\n") || strings.Contains(out.String(), "cost-state") {
+		t.Fatalf("text header: %.600s", out.String())
 	}
 }

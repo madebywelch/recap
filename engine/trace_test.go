@@ -138,16 +138,16 @@ func TestClaudeTrace(t *testing.T) {
 
 func TestTraceDemo(t *testing.T) {
 	trace := readTraceFixture(t, "demo", false)
-	checkTraceOrder(t, trace, 516000)
+	checkTraceOrder(t, trace, 584000)
 	h := trace.Header
-	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 5 || h.FilesWritten != 3 || h.PossibleFiles != 0 || h.ScratchFiles != 1 {
+	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 6 || h.FilesWritten != 3 || h.PossibleFiles != 0 || h.ScratchFiles != 1 {
 		t.Fatalf("unexpected demo header: %+v", h)
 	}
-	wantCalls := map[string]int{"Bash": 16, "Edit": 3, "Glob": 1, "Grep": 4, "Read": 6}
+	wantCalls := map[string]int{"Bash": 19, "Edit": 3, "Glob": 1, "Grep": 4, "Read": 7}
 	if !reflect.DeepEqual(h.ToolCalls, wantCalls) {
 		t.Fatalf("tool calls = %v, want %v", h.ToolCalls, wantCalls)
 	}
-	for kind, want := range map[string]int{"input": 5, "output": 6, "thinking": 7, "usage": 43, "write": 4} {
+	for kind, want := range map[string]int{"input": 6, "output": 8, "thinking": 8, "usage": 47, "write": 4, "commit": 1} {
 		if got := len(traceEventsOf(trace, kind)); got != want {
 			t.Errorf("%s events = %d, want %d", kind, got, want)
 		}
@@ -160,6 +160,41 @@ func TestTraceDemo(t *testing.T) {
 	for _, e := range traceEventsOf(trace, "write") {
 		if e.Write.Certainty == "recorded" && (!strings.HasPrefix(e.Write.Diff, "@@ -") || e.Write.CallEvent == "") {
 			t.Errorf("demo write lacks a numbered diff or tool link: %+v", e.Write)
+		}
+	}
+	// The closing steps: one response with several parts, a commit, a background server and a screenshot.
+	var server, screenshot TraceEvent
+	for _, e := range traceEventsOf(trace, "tool") {
+		if strings.HasPrefix(e.Call.Command, "go run ") {
+			server = e
+		}
+		if len(e.Images) != 0 {
+			screenshot = e
+		}
+	}
+	if !server.Call.Background || server.Call.Status != "ok" {
+		t.Errorf("background server call: %+v", server.Call)
+	}
+	if screenshot.Call == nil || screenshot.Summary != "Read · /tmp/field-notes-empty.png · picture 2560x1600 · 400ms" {
+		t.Errorf("screenshot summary: %q", screenshot.Summary)
+	}
+	if len(screenshot.FoldedSources) != 1 || screenshot.FoldedSources[0].Kind != "input" || *screenshot.Call.Output != "" {
+		t.Errorf("the scaled-picture note should fold into the Read call: %+v", screenshot.FoldedSources)
+	}
+	for _, e := range traceEventsOf(trace, "input") {
+		if strings.Contains(e.Text, "[Image:") || strings.Contains(e.Summary, "[Image:") {
+			t.Errorf("picture note shown as input: %q", e.Summary)
+		}
+	}
+	if r := h.ReportedCost; r == nil || r.TotalUSD != 0.3112 || r.Source != "Claude Code" {
+		t.Errorf("reported cost: %+v", h.ReportedCost)
+	}
+	if got := h.Records["cost-state"]; got.Folded != 1 || got.Shown != 0 {
+		t.Errorf("cost-state record counted as %+v", got)
+	}
+	for _, e := range trace.Events {
+		if e.Kind == "other" {
+			t.Errorf("unrecognized row: %+v", e)
 		}
 	}
 }
@@ -581,5 +616,29 @@ func TestTraceTextHeaderCounts(t *testing.T) {
 		if got := lines[3]; got != c.want {
 			t.Errorf("header = %q, want %q", got, c.want)
 		}
+	}
+}
+
+// A picture in a Codex tool result attaches to the call as type and size, never as output text.
+func TestTraceCodexPicture(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEUlEQVR4nGMQEBAQEBBgYAAAI4UCwVi7ZNcAAAAASUVORK5CYII="
+	transcript := `{"timestamp":"2026-02-11T09:42:00.000Z","type":"session_meta","payload":{"id":"codex-img","cwd":"/workspace/example"}}
+{"timestamp":"2026-02-11T09:42:01.000Z","type":"response_item","payload":{"type":"function_call","name":"view_image","call_id":"v1","arguments":"{\"path\":\"/workspace/example/shot.png\"}"}}
+{"timestamp":"2026-02-11T09:42:02.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"v1","output":[{"type":"input_image","image_url":"data:image/png;base64,` + png + `"}]}}
+`
+	trace, err := ParseTrace(strings.NewReader(transcript), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := traceEventsOf(trace, "tool")
+	if len(calls) != 1 || len(calls[0].Images) != 1 || *calls[0].Call.Output != "" {
+		t.Fatalf("picture call: %+v", calls)
+	}
+	img := calls[0].Images[0]
+	if img.MediaType != "image/png" || img.Size() != "4x3" || img.Data != "" || img.DataURI() != "data:image/png;base64,"+png {
+		t.Fatalf("picture: %+v", img)
+	}
+	if !strings.HasSuffix(calls[0].Summary, "picture 4x3 · 1s") {
+		t.Fatalf("summary: %q", calls[0].Summary)
 	}
 }
