@@ -236,8 +236,8 @@ async function testFiles(browser, url) {
   const shown = path => paths[path] ?? path;
   const files = new Map();
   events.forEach((event, i) => {
-    if (!event.write) return;
-    if (!files.has(event.write.path)) files.set(event.write.path, {path: event.write.path, writes: [], calls: new Set(), lines: 0});
+    if (!event.write?.path) return;
+    if (!files.has(event.write.path)) files.set(event.write.path, {scope: event.write.scope, path: event.write.path, writes: [], calls: new Set(), lines: 0});
     const file = files.get(event.write.path);
     file.writes.push(i);
     file.calls.add(event.write.call_event);
@@ -259,10 +259,18 @@ async function testFiles(browser, url) {
   const hash = () => page.evaluate(() => location.hash);
   const fileHash = file => "file=" + encodeURIComponent(shown(file.path));
 
-  // Every written file is listed exactly once, earliest first.
+  // Every written file is listed exactly once, with project files first and scratch closed.
+  const scratch = page.locator(".scratch-files");
+  const scratchFiles = [...files.values()].filter(file => file.scope === "scratch");
+  const scopeOrder = file => ({project: 0, outside: 1, scratch: 2})[file.scope];
+  assert.ok(scratchFiles.length > 0);
+  assert.equal(await scratch.getAttribute("open"), null);
+  assert.equal(await scratch.locator("summary").textContent(), scratchFiles.length + " scratch file");
+  assert.equal(await scratch.locator(".file-pick").first().isVisible(), false);
+  const ordered = [...files.values()].sort((a, b) => scopeOrder(a) - scopeOrder(b));
   const titles = await listed();
   assert.equal(titles.length, files.size);
-  assert.deepEqual(titles, [...files.keys()]);
+  assert.deepEqual(titles, ordered.map(file => file.path));
   assert.equal(await page.locator("#files-count").textContent(), String(files.size));
   await checkRows(all);
 
@@ -367,9 +375,9 @@ async function testFiles(browser, url) {
   const first = file => events[file.writes[0]].offset_ms;
   await page.locator("#files-sort").selectOption("most");
   assert.deepEqual(await listed(), [...files.values()].sort((a, b) =>
-    b.lines - a.lines || b.writes.length - a.writes.length || first(a) - first(b)).map(file => file.path));
+    scopeOrder(a) - scopeOrder(b) || b.lines - a.lines || b.writes.length - a.writes.length || first(a) - first(b)).map(file => file.path));
   await page.locator("#files-sort").selectOption("path");
-  const grouped = await page.locator("#files .file-list > li:not([hidden])").evaluateAll(items => items.map(item =>
+  const grouped = await page.locator("#files > .file-list > li:not([hidden])").evaluateAll(items => items.map(item =>
     item.classList.contains("file-group") ? {group: item.firstChild.textContent} : {path: item.firstChild.title}));
   const seen = new Set();
   let folder;
@@ -382,16 +390,16 @@ async function testFiles(browser, url) {
       assert.equal(display.slice(0, display.lastIndexOf("/") + 1) || "./", folder);
     }
   }
-  assert.equal(grouped.filter(item => item.path).length, files.size);
-  assert.equal(grouped.at(-1).path.startsWith("/"), true, "paths outside the working directory come last");
+  assert.equal(grouped.filter(item => item.path).length, files.size - scratchFiles.length);
+  assert.equal(await scratch.locator(".file-pick").count(), scratchFiles.length);
   await page.locator("#files-sort").selectOption("first");
-  assert.deepEqual(await listed(), [...files.keys()]);
+  assert.deepEqual(await listed(), ordered.map(file => file.path));
 
   // Rows are buttons: arrows move between them and Enter chooses.
   await page.locator("#files .file-pick").first().focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  const third = [...files.values()][2];
+  const third = ordered[2];
   assert.equal(await page.evaluate(() => document.activeElement.title), third.path);
   await page.keyboard.press("Enter");
   await checkRows(fileEvents(third));
@@ -684,12 +692,18 @@ async function testJoinedNotes(browser, recap) {
   const dir = fs.mkdtempSync(join(os.tmpdir(), "recap-joined-notes-"));
   const notesFile = join(dir, "notes.json");
   const html = join(dir, "trace.html");
-  const add = (where, text) => execFileSync(recap, ["note", "add", fidelity, "--notes", notesFile, ...where, text]);
-  add(["--event", "e3"], "On the folded row");
-  add(["--event", "e6"], "On the attached file");
-  add(["--event", "e12"], "On the queue");
-  add(["--event", "e13"], "On the response");
-  add(["--event", "e21"], "On a token row");
+  const trace = JSON.parse(execFileSync(recap, ["trace", fidelity, "--notes", notesFile, "--format", "json"]));
+  const eventID = (line, kind) => trace.events.find(e => e.source.line === line && e.kind === kind).id;
+  const ids = {
+    folded: eventID(2, "context"), attachment: eventID(5, "context"), queue: eventID(16, "queue"),
+    response: eventID(17, "output"), usage: eventID(22, "usage"), foldedUsage: eventID(15, "usage"),
+  };
+  const add = (id, text) => execFileSync(recap, ["note", "add", fidelity, "--notes", notesFile, "--event", id, text]);
+  add(ids.folded, "On the folded row");
+  add(ids.attachment, "On the attached file");
+  add(ids.queue, "On the queue");
+  add(ids.response, "On the response");
+  add(ids.usage, "On a token row");
   execFileSync(recap, ["trace", fidelity, "--notes", notesFile, "--out", html]);
   const page = await browser.newPage({viewport: {width: 1440, height: 900}});
   const errors = watch(page);
@@ -701,18 +715,18 @@ async function testJoinedNotes(browser, recap) {
   assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Notes"]);
 
   // Closed, the folded row keeps its own note under it and says it holds the inner one.
-  const folded = row("e3");
+  const folded = row(ids.folded);
   assert.match(await folded.textContent(), /7 context additions.*Holds 1 note/);
   assert.equal(await folded.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
   assert.equal(await card("On the folded row").isVisible(), true);
   assert.equal(await card("On the attached file").isVisible(), false);
   assert.match(await page.locator("#count").textContent(), / · 5 notes$/);
   // Token rows stay folded, except one that carries a note.
-  assert.equal(await row("e21").isVisible(), true);
-  assert.equal(await row("e11").isVisible(), false);
+  assert.equal(await row(ids.usage).isVisible(), true);
+  assert.equal(await row(ids.foldedUsage).isVisible(), false);
   // Open, the inner note shows under its addition, and the row's own note stays.
   await folded.locator(".row-button").click();
-  const addition = folded.locator(`details[data-index="${at("e6")}"]`);
+  const addition = folded.locator(`details[data-index="${at(ids.attachment)}"]`);
   assert.equal(await addition.locator("xpath=following-sibling::*[1]").getAttribute("class"), "note-block");
   assert.equal(await card("On the attached file").isVisible(), true);
   assert.equal(await card("On the folded row").isVisible(), true);
@@ -721,7 +735,7 @@ async function testJoinedNotes(browser, recap) {
   assert.equal(await card("On the folded row").isVisible(), true);
 
   // A response's note sits under the whole row, below its token line.
-  const response = row("e13");
+  const response = row(ids.response);
   const metric = await response.locator(".row-metric").boundingBox();
   assert.match(await response.locator(".row-metric").textContent(), /^Read 75k tokens/);
   const callout = await card("On the response").boundingBox();
@@ -734,13 +748,13 @@ async function testJoinedNotes(browser, recap) {
   assert.ok(options.includes("Notes") && options.includes("Token rows"), options.join());
   await page.locator("#kind-filter").selectOption("note");
   const shownRows = () => page.locator("#events .event:not([hidden]) .row-button").evaluateAll(buttons => buttons.map(b => Number(b.dataset.index)));
-  assert.deepEqual(await shownRows(), [at("e3"), at("e12"), at("e13"), at("e21")]);
+  assert.deepEqual(await shownRows(), [at(ids.folded), at(ids.queue), at(ids.response), at(ids.usage)]);
   await page.locator("#kind-filter").selectOption("usage");
   assert.deepEqual(await page.locator(".note-card:visible .note-text").allTextContents(), ["On a token row"]);
   await page.locator("#kind-filter").selectOption("");
   await page.locator("#search").fill("attached file");
   await page.waitForFunction(() => / · 1 note$/.test(document.querySelector("#count").textContent));
-  assert.deepEqual(await shownRows(), [at("e6")]);
+  assert.deepEqual(await shownRows(), [at(ids.attachment)]);
   assert.equal(await card("On the attached file").isVisible(), true);
   await page.locator("#search").fill("");
   await page.goto(pathToFileURL(html).href + "#range=13500-15500");
@@ -825,12 +839,12 @@ async function testGemini(browser, url) {
   assert.match(await page.locator("#tool-name").textContent(), /^Gemini CLI/);
   assert.equal(await page.locator("#cwd").textContent(), "/workspace/field-guide");
   assert.deepEqual(await checkLanes(page), ["Input", "Output", "Thinking", "Tool call", "Disk write", "Context size", "Cost"]);
-  const shell = page.getByRole("button", {name: /run_shell_command.*Command exited with code 1.*Read 1.2k tokens \(320 from cache\)/});
+  const shell = page.getByRole("button", {name: /run_shell_command.*exit 1.*Read 1.2k tokens \(320 from cache\)/});
   await shell.waitFor({state: "visible"});
   await shell.press("Enter");
   const shellRow = shell.locator("xpath=..");
   assert.match(await shellRow.locator(".body").textContent(), /Tool call status recorded by Gemini CLI\s*success/);
-  assert.match(await shellRow.locator(".body").textContent(), /Output · Command exited with code 1/);
+  assert.match(await shellRow.locator(".body").textContent(), /Output · exit 1/);
   assert.deepEqual(await shellRow.locator(".cost-lines tbody th").allTextContents(), ["Fresh input", "Cache read", "Output"]);
   const notes = await shellRow.locator(".cost-note").allTextContents();
   assert.equal(notes.length, 1);
@@ -1077,6 +1091,51 @@ async function testCostWithNotes(browser, recap) {
   await page.close();
 }
 
+async function testRuntimeFacts(browser, recap) {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}});
+  const errors = watch(page);
+  const temp = fs.mkdtempSync(join(os.tmpdir(), "recap-runtime-"));
+  const openFixture = async name => {
+    const input = resolve(__dirname, "../testdata/trace-" + name + ".jsonl");
+    const output = join(temp, name + ".html");
+    execFileSync(recap, ["trace", input, "--out", output, "--notes", join(temp, "notes.json")]);
+    await page.goto(pathToFileURL(output).href);
+  };
+  try {
+    await openFixture("codex-runtime");
+    assert.match(await page.locator("#facts").textContent(), /1 prompt, 11 responses, 7 commands/);
+    assert.match(await page.locator("#facts").textContent(), /Fresh input 385.*Cached input 660.*Cache write 55.*Output 220/);
+    const setup = page.getByRole("button", {name: /Setup given to the model/});
+    assert.equal(await setup.count(), 1);
+    await setup.click();
+    assert.equal(await setup.locator("xpath=..").locator(".body summary").filter({hasText: /^Skills available$/}).isVisible(), true);
+    const failed = page.getByRole("button", {name: /Command shell.*exit 1/});
+    await failed.click();
+    assert.equal(await page.getByText("Tool that ran this command").isVisible(), true);
+    assert.equal(await page.getByText("Output cut short (321 original tokens, 14 original lines)", {exact: false}).isVisible(), true);
+    assert.equal(await page.locator("#files .file-pick[title='$OUT']").count(), 0);
+    assert.equal(await page.locator(".scratch-files").getAttribute("open"), null);
+    await page.locator(".scratch-files > summary").click();
+    assert.equal(await page.locator(".scratch-files .file-pick[title='/tmp/atlas.tmp']").isVisible(), true);
+    const merge = page.getByRole("button", {name: /2 files changed by git merge/});
+    await merge.click();
+    assert.equal(await merge.locator("xpath=..").locator(".body > details").count(), 2);
+    await page.locator(".breakdown").first().locator("summary").click();
+    assert.match(await page.locator("#records tr").filter({hasText: "world_state"}).textContent(), /Internal snapshot of tools, permissions, environment/);
+
+    await openFixture("claude-bookkeeping");
+    assert.equal(await page.getByRole("button", {name: /waited 2 ms in the queue/}).count(), 1);
+    const bash = page.getByRole("button", {name: /Bash.*git merge --no-commit sample/});
+    await bash.click();
+    assert.equal(await page.getByText("Saved tool input", {exact: true}).isVisible(), true);
+    assert.equal(await page.getByRole("button", {name: /2 files changed by git merge/}).count(), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+    fs.rmSync(temp, {recursive: true, force: true});
+  }
+}
+
 async function main() {
   const started = Date.now();
   const [url, longURL, fidelityURL, unknownURL] = process.argv.slice(2, 6).map(file => pathToFileURL(resolve(file)).href);
@@ -1090,6 +1149,7 @@ async function main() {
     if (geminiURL) await testGemini(browser, geminiURL);
     await testCost(browser, longURL ?? url, unknownURL);
     if (recap) {
+      await testRuntimeFacts(browser, recap);
       await testServedNotes(browser, recap);
       await testStaticNotes(browser, recap);
       await testJoinedNotes(browser, recap);

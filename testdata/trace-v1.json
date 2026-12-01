@@ -9,12 +9,23 @@
     "cwd": "/workspace/example",
     "start": "2026-02-11T09:42:00Z",
     "duration_ms": 21000,
+    "prompts": 1,
+    "responses": 8,
+    "commands_run": 3,
+    "commands_failed": 1,
+    "scratch_files": 0,
+    "commits": 0,
+    "time": {
+      "model_ms": 13250,
+      "commands_ms": 1900,
+      "other_ms": 5850,
+      "tool_ms": 3750
+    },
     "turns": 1,
     "tool_calls": {
-      "apply_patch": 2,
+      "apply_patch": 1,
       "exec": 1,
-      "exec_command": 2,
-      "shell": 1
+      "exec_command": 2
     },
     "files_written": 5,
     "possible_files": 3,
@@ -48,6 +59,8 @@
       "responses_priced": 2
     },
     "tokens": {
+      "fresh_input": 192,
+      "cached_input": 128,
       "input": 320,
       "output": 54,
       "cached": 128,
@@ -57,6 +70,93 @@
     },
     "malformed_lines": 1,
     "redacted": true,
+    "record_subtypes": {
+      "event_msg": {
+        "event_msg.future_event": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.item_completed.CommandExecution": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.item_completed.FileChange": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.task_complete": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.task_started": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.thread_settings_applied": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.token_count": {
+          "shown": 2,
+          "folded": 1,
+          "not_shown": 0
+        },
+        "event_msg.turn_aborted": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.turn_started": {
+          "shown": 1,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "event_msg.user_message": {
+          "reason": "Display copy of a message or work recorded elsewhere.",
+          "shown": 0,
+          "folded": 0,
+          "not_shown": 1
+        }
+      },
+      "response_item": {
+        "response_item.custom_tool_call": {
+          "shown": 2,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "response_item.custom_tool_call_output": {
+          "shown": 0,
+          "folded": 2,
+          "not_shown": 0
+        },
+        "response_item.function_call": {
+          "shown": 2,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "response_item.function_call_output": {
+          "shown": 0,
+          "folded": 2,
+          "not_shown": 0
+        },
+        "response_item.message": {
+          "shown": 5,
+          "folded": 0,
+          "not_shown": 0
+        },
+        "response_item.reasoning": {
+          "shown": 4,
+          "folded": 0,
+          "not_shown": 0
+        }
+      }
+    },
     "records": {
       "compacted": {
         "shown": 1,
@@ -64,6 +164,7 @@
         "not_shown": 0
       },
       "event_msg": {
+        "reason": "See the record subtypes for details.",
         "shown": 10,
         "folded": 1,
         "not_shown": 1
@@ -169,7 +270,7 @@
       "offset_ms": 100,
       "agent": "main",
       "record_type": "turn_context",
-      "summary": "Model · codex-example",
+      "summary": "Turn settings for codex-example",
       "model": "codex-example",
       "settings": {
         "approval_policy": "on-request",
@@ -195,15 +296,29 @@
         "part": "block:0",
         "fingerprint": "85c29d57eca13a4fecaea6e9b2bc7ab0"
       },
-      "kind": "input",
+      "kind": "context",
       "timestamp": "2026-02-11T09:42:00.2Z",
       "offset_ms": 200,
       "agent": "main",
       "record_type": "response_item.message",
-      "summary": "Keep test data synthetic.",
+      "summary": "Instructions from the session",
       "text": "Keep test data synthetic.",
+      "group": "e4",
+      "context_rendered": true,
+      "context_label": "instructions from the session",
       "injected": true,
-      "model": "codex-example"
+      "model": "codex-example",
+      "setup": true,
+      "folded_sources": [
+        {
+          "source": {
+            "line": 4,
+            "part": "block:0",
+            "fingerprint": "85c29d57eca13a4fecaea6e9b2bc7ab0"
+          },
+          "kind": "input"
+        }
+      ]
     },
     {
       "id": "e5",
@@ -212,15 +327,29 @@
         "part": "block:0",
         "fingerprint": "7804f9a15af872a7d9616fc23537a704"
       },
-      "kind": "input",
+      "kind": "context",
       "timestamp": "2026-02-11T09:42:00.3Z",
       "offset_ms": 300,
       "agent": "main",
       "record_type": "response_item.message",
-      "summary": "\u003cenvironment_context\u003e",
+      "summary": "Working environment",
       "text": "\u003cenvironment_context\u003e\nUse the example workspace.\n\u003c/environment_context\u003e",
+      "group": "e4",
+      "context_rendered": true,
+      "context_label": "working environment",
       "injected": true,
-      "model": "codex-example"
+      "model": "codex-example",
+      "setup": true,
+      "folded_sources": [
+        {
+          "source": {
+            "line": 5,
+            "part": "block:0",
+            "fingerprint": "7804f9a15af872a7d9616fc23537a704"
+          },
+          "kind": "input"
+        }
+      ]
     },
     {
       "id": "e6",
@@ -236,7 +365,8 @@
       "record_type": "response_item.message",
       "summary": "Update the notes export example.",
       "text": "Update the notes export example.",
-      "model": "codex-example"
+      "model": "codex-example",
+      "response_event": "e12"
     },
     {
       "id": "e7",
@@ -250,7 +380,7 @@
       "offset_ms": 1200,
       "agent": "main",
       "record_type": "event_msg.task_started",
-      "summary": "Turn started",
+      "summary": "Model work started",
       "model": "codex-example",
       "turn_id": "turn-a",
       "root_turn_id": "turn-a",
@@ -274,7 +404,8 @@
       "summary": "The export example needs a small patch.",
       "text": "The export example needs a small patch.",
       "model": "codex-example",
-      "thinking": "text"
+      "thinking": "text",
+      "response_event": "e12"
     },
     {
       "id": "e9",
@@ -291,7 +422,8 @@
       "summary": "Summary · Check the README first.",
       "text": "Check the README first.",
       "model": "codex-example",
-      "thinking": "summary"
+      "thinking": "summary",
+      "response_event": "e12"
     },
     {
       "id": "e10",
@@ -305,9 +437,10 @@
       "offset_ms": 4000,
       "agent": "main",
       "record_type": "response_item.reasoning",
-      "summary": "Encrypted reasoning · no readable text · 5 reasoning tokens",
+      "summary": "Thought, 5 tokens (text encrypted)",
       "model": "codex-example",
       "thinking": "encrypted",
+      "response_event": "e12",
       "tokens": {
         "reasoning": 5
       }
@@ -324,9 +457,10 @@
       "offset_ms": 5000,
       "agent": "main",
       "record_type": "response_item.reasoning",
-      "summary": "No thinking text recorded",
+      "summary": "Thought (text not recorded)",
       "model": "codex-example",
-      "thinking": "empty"
+      "thinking": "empty",
+      "response_event": "e12"
     },
     {
       "id": "e12",
@@ -341,7 +475,275 @@
       "offset_ms": 6000,
       "agent": "main",
       "record_type": "response_item.custom_tool_call",
-      "summary": "apply_patch · *** Add File: export.txt · 1.25s",
+      "summary": "apply_patch · export.txt, README.md, notes.txt, legacy.txt · 1.25s",
+      "model": "codex-example",
+      "wait_ms": 5000,
+      "response_event": "e12",
+      "call": {
+        "output_truncated": false,
+        "id": "patch-1",
+        "name": "apply_patch",
+        "input": "*** Begin Patch\n*** Add File: export.txt\n+One note\n+Second note\n*** Update File: README.md\n@@\n-List notes\n+List or export notes\n*** Update File: notes.old\n*** Move to: notes.txt\n@@\n Keep notes in order\n*** Delete File: legacy.txt\n*** End Patch",
+        "output": "Success. Updated files.",
+        "status": "unknown",
+        "exit_code": null,
+        "error": null,
+        "result_at": "2026-02-11T09:42:07.25Z",
+        "duration_ms": 1250
+      }
+    },
+    {
+      "id": "e13",
+      "source": {
+        "line": 13,
+        "part": "record/write:161661effd4cc6314810500fafe877bf:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:07.25Z",
+      "offset_ms": 7250,
+      "agent": "main",
+      "record_type": "response_item.custom_tool_call",
+      "summary": "export.txt +2 −0 · recorded",
+      "response_event": "e12",
+      "write": {
+        "scope": "project",
+        "cause": "edit",
+        "path": "export.txt",
+        "call_id": "patch-1",
+        "call_event": "e12",
+        "tool": "apply_patch",
+        "certainty": "recorded",
+        "operation": "add",
+        "content": "One note\nSecond note\n",
+        "diff": "*** Add File: export.txt\n+One note\n+Second note\n",
+        "lines_added": 2,
+        "lines_removed": 0
+      }
+    },
+    {
+      "id": "e14",
+      "source": {
+        "line": 13,
+        "part": "record/write:b335630551682c19a781afebcf4d07bf:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:07.25Z",
+      "offset_ms": 7250,
+      "agent": "main",
+      "record_type": "response_item.custom_tool_call",
+      "summary": "README.md +1 −1 · recorded",
+      "response_event": "e12",
+      "write": {
+        "scope": "project",
+        "cause": "edit",
+        "path": "README.md",
+        "call_id": "patch-1",
+        "call_event": "e12",
+        "tool": "apply_patch",
+        "certainty": "recorded",
+        "operation": "edit",
+        "diff": "*** Update File: README.md\n@@\n-List notes\n+List or export notes\n",
+        "lines_added": 1,
+        "lines_removed": 1
+      }
+    },
+    {
+      "id": "e15",
+      "source": {
+        "line": 13,
+        "part": "record/write:e39538e7f27a7bf579cd9b85a103c0f0:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:07.25Z",
+      "offset_ms": 7250,
+      "agent": "main",
+      "record_type": "response_item.custom_tool_call",
+      "summary": "notes.old → notes.txt +0 −0 · recorded",
+      "response_event": "e12",
+      "write": {
+        "scope": "project",
+        "cause": "edit",
+        "path": "notes.txt",
+        "from_path": "notes.old",
+        "call_id": "patch-1",
+        "call_event": "e12",
+        "tool": "apply_patch",
+        "certainty": "recorded",
+        "operation": "move",
+        "diff": "*** Update File: notes.old\n*** Move to: notes.txt\n@@\n Keep notes in order\n",
+        "lines_added": 0,
+        "lines_removed": 0
+      }
+    },
+    {
+      "id": "e16",
+      "source": {
+        "line": 13,
+        "part": "record/write:211ebf5209cb20da63a31108f48ae5f3:0",
+        "item_id": "patch-1",
+        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
+      },
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:07.25Z",
+      "offset_ms": 7250,
+      "agent": "main",
+      "record_type": "response_item.custom_tool_call",
+      "summary": "legacy.txt +0 · recorded",
+      "response_event": "e12",
+      "write": {
+        "scope": "project",
+        "cause": "edit",
+        "path": "legacy.txt",
+        "call_id": "patch-1",
+        "call_event": "e12",
+        "tool": "apply_patch",
+        "certainty": "recorded",
+        "operation": "delete",
+        "diff": "*** Delete File: legacy.txt\n",
+        "lines_added": 0,
+        "lines_removed": null
+      }
+    },
+    {
+      "id": "e17",
+      "source": {
+        "line": 16,
+        "part": "record",
+        "item_id": "shell-1",
+        "fingerprint": "a314ce4dd50f32e887f58b8a979fd047"
+      },
+      "kind": "tool",
+      "timestamp": "2026-02-11T09:42:08Z",
+      "offset_ms": 8000,
+      "agent": "main",
+      "record_type": "response_item.function_call",
+      "summary": "exec_command · cat export.txt · 500ms",
+      "model": "codex-example",
+      "wait_ms": 750,
+      "response_event": "e17",
+      "call": {
+        "command": "cat export.txt",
+        "output_truncated": false,
+        "id": "shell-1",
+        "name": "exec_command",
+        "input": "{\n  \"cmd\": \"cat export.txt\",\n  \"password\": \"[REDACTED]\"\n}",
+        "output": "Process exited with code 0\n\u003c/script\u003e\u003cscript\u003ewindow.traceInjected = true\u003c/script\u003e\n[REDACTED]",
+        "status": "ok",
+        "exit_code": 0,
+        "error": false,
+        "result_at": "2026-02-11T09:42:08.5Z",
+        "duration_ms": 500
+      }
+    },
+    {
+      "id": "e18",
+      "source": {
+        "line": 18,
+        "part": "record",
+        "item_id": "shell-2",
+        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
+      },
+      "kind": "tool",
+      "timestamp": "2026-02-11T09:42:09Z",
+      "offset_ms": 9000,
+      "agent": "main",
+      "record_type": "response_item.function_call",
+      "summary": "exec_command · cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt · exit 2 · 1s",
+      "model": "codex-example",
+      "wait_ms": 500,
+      "response_event": "e18",
+      "call": {
+        "command": "cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt",
+        "output_truncated": false,
+        "id": "shell-2",
+        "name": "exec_command",
+        "input": "{\n  \"cmd\": \"cp export.txt reports/copy.txt \\u0026\\u0026 printf \\\"ok\\\" \\u003e reports/check.txt\"\n}",
+        "output": "Process exited with code 2\nDirectory does not exist.",
+        "status": "failed",
+        "exit_code": 2,
+        "error": true,
+        "result_at": "2026-02-11T09:42:10Z",
+        "duration_ms": 1000
+      }
+    },
+    {
+      "id": "e19",
+      "source": {
+        "line": 18,
+        "part": "record/write:d172f195b28a2b1047336ec62ad41606:0",
+        "item_id": "shell-2",
+        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
+      },
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:10Z",
+      "offset_ms": 10000,
+      "agent": "main",
+      "record_type": "response_item.function_call",
+      "summary": "reports/copy.txt · possible",
+      "response_event": "e18",
+      "write": {
+        "scope": "project",
+        "cause": "shell",
+        "path": "reports/copy.txt",
+        "call_id": "shell-2",
+        "call_event": "e18",
+        "tool": "exec_command",
+        "certainty": "possible",
+        "operation": "cp",
+        "content": "cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt",
+        "lines_added": null,
+        "lines_removed": null
+      }
+    },
+    {
+      "id": "e20",
+      "source": {
+        "line": 18,
+        "part": "record/write:bc2b6be32b4567ff8e78ee59e8bfc753:0",
+        "item_id": "shell-2",
+        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
+      },
+      "kind": "write",
+      "timestamp": "2026-02-11T09:42:10Z",
+      "offset_ms": 10000,
+      "agent": "main",
+      "record_type": "response_item.function_call",
+      "summary": "reports/check.txt · possible",
+      "response_event": "e18",
+      "write": {
+        "scope": "project",
+        "cause": "shell",
+        "path": "reports/check.txt",
+        "call_id": "shell-2",
+        "call_event": "e18",
+        "tool": "exec_command",
+        "certainty": "possible",
+        "operation": "redirect",
+        "content": "cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt",
+        "lines_added": null,
+        "lines_removed": null
+      }
+    },
+    {
+      "id": "e21",
+      "source": {
+        "line": 20,
+        "part": "record",
+        "item_id": "wrapper",
+        "fingerprint": "e9e312424cbb1abc8858552cbbb8f489"
+      },
+      "kind": "tool",
+      "timestamp": "2026-02-11T09:42:12Z",
+      "offset_ms": 12000,
+      "agent": "main",
+      "record_type": "response_item.custom_tool_call",
+      "summary": "Ran 1 command: touch reports/complete · 1s",
       "model": "codex-example",
       "cost": {
         "input": 0.00008,
@@ -378,10 +780,10 @@
       },
       "carried_cost": {
         "kind": "tool_result",
-        "tokens_added": 26,
+        "tokens_added": 228,
         "responses_read": 1,
         "priced_reads": 1,
-        "estimated_cost": 0.00003417142857142857
+        "estimated_cost": 0.00029965714285714283
       },
       "usage": {
         "input": 40,
@@ -391,270 +793,21 @@
         "reasoning": 0,
         "total": 52
       },
+      "wait_ms": 2000,
+      "response_event": "e21",
       "model_context_window": 128000,
       "call": {
-        "id": "patch-1",
-        "name": "apply_patch",
-        "input": "*** Begin Patch\n*** Add File: export.txt\n+One note\n+Second note\n*** Update File: README.md\n@@\n-List notes\n+List or export notes\n*** Update File: notes.old\n*** Move to: notes.txt\n@@\n Keep notes in order\n*** Delete File: legacy.txt\n*** End Patch",
-        "output": "Success. Updated files.",
-        "error": null,
-        "result_at": "2026-02-11T09:42:07.25Z",
-        "duration_ms": 1250
-      }
-    },
-    {
-      "id": "e13",
-      "source": {
-        "line": 13,
-        "part": "record/write:161661effd4cc6314810500fafe877bf:0",
-        "item_id": "patch-1",
-        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
-      },
-      "kind": "write",
-      "timestamp": "2026-02-11T09:42:07.25Z",
-      "offset_ms": 7250,
-      "agent": "main",
-      "record_type": "response_item.custom_tool_call",
-      "summary": "export.txt +2 −0 · recorded",
-      "write": {
-        "path": "export.txt",
-        "call_id": "patch-1",
-        "call_event": "e12",
-        "tool": "apply_patch",
-        "certainty": "recorded",
-        "operation": "add",
-        "content": "One note\nSecond note\n",
-        "diff": "*** Add File: export.txt\n+One note\n+Second note\n",
-        "lines_added": 2,
-        "lines_removed": 0
-      }
-    },
-    {
-      "id": "e14",
-      "source": {
-        "line": 13,
-        "part": "record/write:b335630551682c19a781afebcf4d07bf:0",
-        "item_id": "patch-1",
-        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
-      },
-      "kind": "write",
-      "timestamp": "2026-02-11T09:42:07.25Z",
-      "offset_ms": 7250,
-      "agent": "main",
-      "record_type": "response_item.custom_tool_call",
-      "summary": "README.md +1 −1 · recorded",
-      "write": {
-        "path": "README.md",
-        "call_id": "patch-1",
-        "call_event": "e12",
-        "tool": "apply_patch",
-        "certainty": "recorded",
-        "operation": "edit",
-        "diff": "*** Update File: README.md\n@@\n-List notes\n+List or export notes\n",
-        "lines_added": 1,
-        "lines_removed": 1
-      }
-    },
-    {
-      "id": "e15",
-      "source": {
-        "line": 13,
-        "part": "record/write:e39538e7f27a7bf579cd9b85a103c0f0:0",
-        "item_id": "patch-1",
-        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
-      },
-      "kind": "write",
-      "timestamp": "2026-02-11T09:42:07.25Z",
-      "offset_ms": 7250,
-      "agent": "main",
-      "record_type": "response_item.custom_tool_call",
-      "summary": "notes.old → notes.txt +0 −0 · recorded",
-      "write": {
-        "path": "notes.txt",
-        "from_path": "notes.old",
-        "call_id": "patch-1",
-        "call_event": "e12",
-        "tool": "apply_patch",
-        "certainty": "recorded",
-        "operation": "move",
-        "diff": "*** Update File: notes.old\n*** Move to: notes.txt\n@@\n Keep notes in order\n",
-        "lines_added": 0,
-        "lines_removed": 0
-      }
-    },
-    {
-      "id": "e16",
-      "source": {
-        "line": 13,
-        "part": "record/write:211ebf5209cb20da63a31108f48ae5f3:0",
-        "item_id": "patch-1",
-        "fingerprint": "ec71f0a6a03eb518d56e721fa5ea4029"
-      },
-      "kind": "write",
-      "timestamp": "2026-02-11T09:42:07.25Z",
-      "offset_ms": 7250,
-      "agent": "main",
-      "record_type": "response_item.custom_tool_call",
-      "summary": "legacy.txt +0 · recorded",
-      "write": {
-        "path": "legacy.txt",
-        "call_id": "patch-1",
-        "call_event": "e12",
-        "tool": "apply_patch",
-        "certainty": "recorded",
-        "operation": "delete",
-        "diff": "*** Delete File: legacy.txt\n",
-        "lines_added": 0,
-        "lines_removed": null
-      }
-    },
-    {
-      "id": "e17",
-      "source": {
-        "line": 16,
-        "part": "record",
-        "item_id": "shell-1",
-        "fingerprint": "a314ce4dd50f32e887f58b8a979fd047"
-      },
-      "kind": "tool",
-      "timestamp": "2026-02-11T09:42:08Z",
-      "offset_ms": 8000,
-      "agent": "main",
-      "record_type": "response_item.function_call",
-      "summary": "exec_command · cat export.txt · 500ms",
-      "model": "codex-example",
-      "carried_cost": {
-        "kind": "tool_result",
-        "tokens_added": 123,
-        "responses_read": 1,
-        "priced_reads": 1,
-        "estimated_cost": 0.00016165714285714286
-      },
-      "response_event": "e12",
-      "call": {
-        "id": "shell-1",
-        "name": "exec_command",
-        "input": "{\n  \"cmd\": \"cat export.txt\",\n  \"password\": \"[REDACTED]\"\n}",
-        "output": "Process exited with code 0\n\u003c/script\u003e\u003cscript\u003ewindow.traceInjected = true\u003c/script\u003e\n[REDACTED]",
-        "error": false,
-        "result_at": "2026-02-11T09:42:08.5Z",
-        "duration_ms": 500
-      }
-    },
-    {
-      "id": "e18",
-      "source": {
-        "line": 18,
-        "part": "record",
-        "item_id": "shell-2",
-        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
-      },
-      "kind": "tool",
-      "timestamp": "2026-02-11T09:42:09Z",
-      "offset_ms": 9000,
-      "agent": "main",
-      "record_type": "response_item.function_call",
-      "summary": "exec_command · cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt · error · 1s",
-      "model": "codex-example",
-      "carried_cost": {
-        "kind": "tool_result",
-        "tokens_added": 60,
-        "responses_read": 1,
-        "priced_reads": 1,
-        "estimated_cost": 0.00007885714285714286
-      },
-      "response_event": "e12",
-      "call": {
-        "id": "shell-2",
-        "name": "exec_command",
-        "input": "{\n  \"cmd\": \"cp export.txt reports/copy.txt \\u0026\\u0026 printf \\\"ok\\\" \\u003e reports/check.txt\"\n}",
-        "output": "Process exited with code 2\nDirectory does not exist.",
-        "error": true,
-        "result_at": "2026-02-11T09:42:10Z",
-        "duration_ms": 1000
-      }
-    },
-    {
-      "id": "e19",
-      "source": {
-        "line": 18,
-        "part": "record/write:d172f195b28a2b1047336ec62ad41606:0",
-        "item_id": "shell-2",
-        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
-      },
-      "kind": "write",
-      "timestamp": "2026-02-11T09:42:10Z",
-      "offset_ms": 10000,
-      "agent": "main",
-      "record_type": "response_item.function_call",
-      "summary": "reports/copy.txt · possible",
-      "write": {
-        "path": "reports/copy.txt",
-        "call_id": "shell-2",
-        "call_event": "e18",
-        "tool": "exec_command",
-        "certainty": "possible",
-        "operation": "cp",
-        "content": "cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt",
-        "lines_added": null,
-        "lines_removed": null
-      }
-    },
-    {
-      "id": "e20",
-      "source": {
-        "line": 18,
-        "part": "record/write:bc2b6be32b4567ff8e78ee59e8bfc753:0",
-        "item_id": "shell-2",
-        "fingerprint": "75f59a92cf8cdd09c0d4906d803765eb"
-      },
-      "kind": "write",
-      "timestamp": "2026-02-11T09:42:10Z",
-      "offset_ms": 10000,
-      "agent": "main",
-      "record_type": "response_item.function_call",
-      "summary": "reports/check.txt · possible",
-      "write": {
-        "path": "reports/check.txt",
-        "call_id": "shell-2",
-        "call_event": "e18",
-        "tool": "exec_command",
-        "certainty": "possible",
-        "operation": "redirect",
-        "content": "cp export.txt reports/copy.txt \u0026\u0026 printf \"ok\" \u003e reports/check.txt",
-        "lines_added": null,
-        "lines_removed": null
-      }
-    },
-    {
-      "id": "e21",
-      "source": {
-        "line": 20,
-        "part": "record",
-        "item_id": "wrapper",
-        "fingerprint": "e9e312424cbb1abc8858552cbbb8f489"
-      },
-      "kind": "tool",
-      "timestamp": "2026-02-11T09:42:12Z",
-      "offset_ms": 12000,
-      "agent": "main",
-      "record_type": "response_item.custom_tool_call",
-      "summary": "exec · const result = await tools.exec_command({cmd: \"touch reports/complete\"}); · 1s",
-      "model": "codex-example",
-      "carried_cost": {
-        "kind": "tool_result",
-        "tokens_added": 19,
-        "responses_read": 1,
-        "priced_reads": 1,
-        "estimated_cost": 0.00002497142857142857
-      },
-      "response_event": "e12",
-      "call": {
+        "children": [
+          "e22"
+        ],
+        "output_truncated": false,
         "id": "wrapper",
         "name": "exec",
         "input": "const result = await tools.exec_command({cmd: \"touch reports/complete\"});",
         "output": "Command finished.",
-        "error": null,
+        "status": "ok",
+        "exit_code": null,
+        "error": false,
         "result_at": "2026-02-11T09:42:13Z",
         "duration_ms": 1000
       }
@@ -674,11 +827,18 @@
       "record_type": "event_msg.item_completed",
       "summary": "shell · touch reports/complete · 400ms",
       "model": "codex-example",
+      "response_event": "e21",
       "call": {
+        "parent_event": "e21",
+        "ended_at": "2026-02-11T09:42:12.8Z",
+        "command": "touch reports/complete",
+        "output_truncated": false,
         "id": "shell:item-1",
         "name": "shell",
         "input": "[\n  \"/bin/bash\",\n  \"-lc\",\n  \"touch reports/complete\"\n]",
         "output": "",
+        "status": "ok",
+        "exit_code": 0,
         "error": false,
         "result_at": "2026-02-11T09:42:12.8Z",
         "duration_ms": 400
@@ -698,7 +858,10 @@
       "agent": "main",
       "record_type": "event_msg.item_completed",
       "summary": "reports/complete · possible",
+      "response_event": "e21",
       "write": {
+        "scope": "project",
+        "cause": "shell",
         "path": "reports/complete",
         "call_id": "shell:item-1",
         "call_event": "e22",
@@ -724,7 +887,7 @@
       "record_type": "event_msg.token_count",
       "summary": "codex-example · 40 input, 12 output, 0 cached, 0 cache write, 0 reasoning, 52 total",
       "model": "codex-example",
-      "response_event": "e12",
+      "response_event": "e21",
       "model_context_window": 128000,
       "tokens": {
         "input": 40,
@@ -783,6 +946,8 @@
           }
         ]
       },
+      "wait_ms": 3000,
+      "response_event": "e25",
       "turn_id": "turn-a",
       "root_turn_id": "turn-a",
       "model_context_window": 180000,
@@ -834,11 +999,16 @@
       "record_type": "event_msg.item_completed",
       "summary": "apply_patch · example.txt · 400ms",
       "model": "codex-example",
+      "wait_ms": 1000,
+      "response_event": "e27",
       "call": {
+        "output_truncated": false,
         "id": "apply_patch:native-patch",
         "name": "apply_patch",
         "input": "{\n  \"example.txt\": {\n    \"move_path\": null,\n    \"type\": \"update\",\n    \"unified_diff\": \"--- a/example.txt\\n+++ b/example.txt\\n@@ -1 +1,2 @@\\n-old\\n+new\\n+line\\n\"\n  }\n}",
         "output": "Patched example.txt",
+        "status": "ok",
+        "exit_code": null,
         "error": false,
         "result_at": "2026-02-11T09:42:17.4Z",
         "duration_ms": 400
@@ -858,7 +1028,10 @@
       "agent": "main",
       "record_type": "event_msg.item_completed",
       "summary": "example.txt +2 −1 · recorded",
+      "response_event": "e27",
       "write": {
+        "scope": "project",
+        "cause": "edit",
         "path": "example.txt",
         "call_id": "apply_patch:native-patch",
         "call_event": "e27",
@@ -884,7 +1057,9 @@
       "record_type": "response_item.message",
       "summary": "The example now shows the export command.",
       "text": "The example now shows the export command.",
-      "model": "codex-example"
+      "model": "codex-example",
+      "wait_ms": 2000,
+      "response_event": "e29"
     },
     {
       "id": "e30",
@@ -916,7 +1091,8 @@
       "record_type": "response_item.message",
       "summary": "Documentation checked.",
       "text": "Documentation checked.",
-      "model": "codex-example"
+      "model": "codex-example",
+      "response_event": "e31"
     },
     {
       "id": "e32",
@@ -953,7 +1129,7 @@
       "offset_ms": 20400,
       "agent": "main",
       "record_type": "event_msg.turn_started",
-      "summary": "Turn started",
+      "summary": "Model work started",
       "model": "codex-example",
       "turn_id": "turn-b",
       "root_turn_id": "turn-b",

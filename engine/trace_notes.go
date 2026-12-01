@@ -160,17 +160,23 @@ func (t Trace) ResolveNotes(notes []TraceNote) []ResolvedTraceNote {
 			if exact == nil {
 				exact = make(map[sourceKey]*TraceEvent, len(t.Events))
 				moved = make(map[sourceKey]*TraceEvent, len(t.Events))
-				for i := range t.Events {
-					e := &t.Events[i]
-					key := keyFor(e.Source, e.Kind)
+				add := func(e *TraceEvent, source TraceSource, kind string) {
+					key := keyFor(source, kind)
 					exact[key] = e
 					if key.line != 0 {
 						key.line = 0
-						if _, exists := moved[key]; exists {
+						if previous, exists := moved[key]; exists && previous != e {
 							moved[key] = nil
 						} else {
 							moved[key] = e
 						}
+					}
+				}
+				for i := range t.Events {
+					e := &t.Events[i]
+					add(e, e.Source, e.Kind)
+					for _, alias := range e.FoldedSources {
+						add(e, alias.Source, alias.Kind)
 					}
 				}
 			}

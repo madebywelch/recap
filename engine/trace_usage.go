@@ -29,57 +29,135 @@ func tracePreferredResponse(current, next *traceEntry) *traceEntry {
 // followed by a usage record, with legacy cumulative snapshots sometimes
 // echoing it after the tool result.
 func (b *traceBuilder) attachUsage() {
-	claude := map[string][]*traceEntry{}
-	codex := map[string][]*traceEntry{}
-	byResponseID := map[string][]*traceEntry{}
+	groups := map[string][]*traceEntry{}
 	for _, e := range b.entries {
-		if traceResponseRank(e.Kind) == 0 {
-			continue
+		if e.responseKey != "" && traceResponseRank(e.Kind) != 0 {
+			groups[e.responseKey] = append(groups[e.responseKey], e)
 		}
-		if e.responseKey != "" {
-			claude[e.responseKey] = append(claude[e.responseKey], e)
-		}
-		if e.responseID != "" {
-			id := e.Agent + "\x00" + e.responseID
-			byResponseID[id] = append(byResponseID[id], e)
+		if e.responseID != "" && traceResponseRank(e.Kind) != 0 {
+			key := e.Agent + "\x00response:" + e.responseID
+			groups[key] = append(groups[key], e)
 		}
 	}
-	for _, e := range b.entries {
-		if e.Kind == "usage" {
-			parts := claude[e.responseKey]
-			if b.Header.Tool == "codex" {
-				parts = byResponseID[e.Agent+"\x00"+e.responseID]
-				if len(parts) == 0 {
-					parts = codex[e.Agent]
-				}
-				delete(codex, e.Agent)
-			}
-			var response *traceEntry
-			for _, part := range parts {
+	link := func(parts []*traceEntry, usage *traceEntry) {
+		var response *traceEntry
+		for _, part := range parts {
+			if part.response == nil {
 				response = tracePreferredResponse(response, part)
 			}
-			if response != nil && response.Usage == nil {
-				response.Usage = e.Tokens
-				response.ModelContextWindow = e.ModelContextWindow
-				e.response, e.responseStart = response, parts[0]
-				for _, part := range parts {
-					if part != response && part.Call != nil {
-						part.response = response
-					}
-				}
+		}
+		if response == nil {
+			if usage != nil {
+				usage.response, usage.responseStart, usage.responseEnd = usage, usage, usage
 			}
+			return
+		}
+		response.responseStart, response.responseEnd = parts[0], parts[len(parts)-1]
+		for _, part := range parts {
+			if part.response == nil {
+				part.response = response
+			}
+		}
+		if usage == nil {
+			return
+		}
+		response.Usage = usage.Tokens
+		if usage.ModelContextWindow != nil {
+			response.ModelContextWindow = usage.ModelContextWindow
+		}
+		usage.response, usage.responseStart = response, parts[0]
+		if b.Header.Tool == "claude" && response.anchor.After(usage.anchor) {
+			// Put standalone usage at the response and retain its source time.
+			usage.ReportedAt, usage.Timestamp = usage.Timestamp, response.Timestamp
+			usage.anchor = response.anchor
+		}
+		if b.Header.Tool != "codex" || usage.Tokens.Reasoning == nil {
+			return
+		}
+		var reasoning *traceEntry
+		for _, part := range parts {
+			if part.Kind == "thinking" {
+				if reasoning != nil {
+					return // A response total cannot be divided between blocks.
+				}
+				reasoning = part
+			}
+		}
+		if reasoning != nil && reasoning.Tokens == nil {
+			reasoning.Tokens = &TraceTokens{Reasoning: usage.Tokens.Reasoning}
+		}
+	}
+	pending := map[string][]*traceEntry{}
+	for _, e := range traceSortedEntries(b.entries) {
+		if e.Kind == "usage" {
+			parts := groups[e.responseKey]
+			if b.Header.Tool == "codex" {
+				parts = groups[e.Agent+"\x00response:"+e.responseID]
+				if len(parts) == 0 {
+					parts = pending[e.Agent]
+				}
+				delete(pending, e.Agent)
+			}
+			link(parts, e)
 			continue
 		}
 		if b.Header.Tool != "codex" {
 			continue
 		}
 		switch {
-		case e.Kind == "turn_start" || e.Kind == "turn_end" || (e.Kind == "input" && !e.Injected):
-			delete(codex, e.Agent)
+		case e.Kind == "turn_start" || e.Kind == "turn_end" || e.Kind == "input":
+			link(pending[e.Agent], nil)
+			delete(pending, e.Agent)
 		case strings.HasPrefix(e.RecordType, "response_item.") && traceResponseRank(e.Kind) > 0:
-			codex[e.Agent] = append(codex[e.Agent], e)
+			parts := pending[e.Agent]
+			if len(parts) != 0 && parts[len(parts)-1].resultOrder > 0 && parts[len(parts)-1].resultOrder < e.order {
+				link(parts, nil)
+				parts = nil
+			}
+			pending[e.Agent] = append(parts, e)
 		}
 	}
+	for _, parts := range pending {
+		link(parts, nil)
+	}
+	for _, parts := range groups {
+		link(parts, nil)
+	}
+	prompts := map[string]*traceEntry{}
+	for _, e := range traceSortedEntries(b.entries) {
+		if e.Kind == "input" && !e.Injected {
+			prompts[e.Agent] = e
+		}
+		if e.response == e {
+			if prompt := prompts[e.Agent]; prompt != nil {
+				prompt.response = e
+				delete(prompts, e.Agent)
+			}
+		}
+	}
+	for _, e := range b.entries {
+		if e.parent != nil {
+			e.response = e.parent.response
+		} else if e.Call != nil && e.response == nil {
+			e.response, e.responseStart, e.responseEnd = e, e, e
+		}
+	}
+}
+
+func (t TraceTokens) comparable(tool string) TraceTokens {
+	t.CachedInput = t.Cached
+	total := t.Input
+	if total != nil {
+		n := *total
+		if tool == "codex" || tool == "gemini" {
+			n -= traceCount(t.Cached)
+		}
+		if tool == "codex" {
+			n -= traceCount(t.CacheWrite)
+		}
+		t.FreshInput = traceNumber(max(0, n))
+	}
+	return t
 }
 
 func (t TraceTokens) contextSize(tool string) *int64 {

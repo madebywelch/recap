@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"net/url"
 	"path"
 	"strings"
 )
@@ -53,4 +54,22 @@ func tracePathVolume(name string) (volume, rest string) {
 		}
 	}
 	return "", name
+}
+
+// Recent Codex runtime records store the working directory as a file URL.
+func traceRuntimeCwd(value string) string {
+	if !strings.HasPrefix(value, "file:") {
+		return value
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return ""
+	}
+	if u.Host != "" && u.Host != "localhost" {
+		return "//" + u.Host + u.Path
+	}
+	if len(u.Path) >= 4 && u.Path[2] == ':' {
+		return u.Path[1:]
+	}
+	return u.Path
 }

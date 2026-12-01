@@ -106,6 +106,7 @@ details.breakdown summary { cursor: pointer; width: fit-content; }
 #records { margin-top: 8px; text-align: left; font-variant-numeric: tabular-nums; }
 #records caption { text-align: left; font-weight: 600; }
 #records th, #records td { padding: 2px 10px 2px 0; }
+.scratch-files > summary { cursor: pointer; padding: 6px 0; }
 details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 .workspace { --files-width: clamp(235px, 21vw, 300px); padding-right: calc(var(--files-width) + 14px); }
 .pinned {
@@ -572,7 +573,7 @@ summary { cursor: pointer; }
       <div class="cost-tables" id="cost-tables" hidden></div>
       <p id="parse-detail"></p>
       <table id="records"><caption>Records in this file</caption>
-        <thead><tr><th scope="col">Type</th><th scope="col">Shown</th><th scope="col">Folded into events</th><th scope="col">Not shown</th></tr></thead>
+        <thead><tr><th scope="col">Type</th><th scope="col">Shown</th><th scope="col">Folded into events</th><th scope="col">Not shown</th><th scope="col">Why</th></tr></thead>
         <tbody></tbody>
       </table>
     </details>
@@ -1043,16 +1044,17 @@ function appendCostDetails(e, field, body) {
 const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels, notes: pageNotes = [], notes_api: notesAPI} = JSON.parse(document.getElementById("trace-data").textContent);
 const byID = id => document.getElementById(id);
 const labels = {
-  input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write",
+  input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write", commit: "Commit",
   tool_result: "Tool result", usage: "Token usage", session_start: "Session", turn_context: "Context",
   turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Unrecognized", notice: "Notice", context: "Context added", queue: "Queue", settings: "Settings", quota: "Quota"
 };
 const kindDescriptions = {
-  input: "A message given to the model.",
+  input: "A message from the person or program that started or steered the session.",
   output: "Text the model returned.",
   thinking: "Reasoning activity saved by the source.",
-  tool: "A tool the model asked to run.",
-  write: "A recorded or possible change to a file.",
+  tool: "A tool the model asked to run or a command started by it.",
+  write: "A file change recorded by a tool, suggested by a command, or seen in Git.",
+  commit: "A Git commit reported in command output.",
   tool_result: "A result that could not be paired with its call.",
   usage: "The source’s token counts for one model response.",
   session_start: "The start of the session.",
@@ -1232,13 +1234,23 @@ byID("cwd").textContent = header.cwd || "Working directory unavailable";
 const startedDate = header.start ? element("span", "metric-note", dateFormat.format(zonedDate(header.start))) : null;
 if (startedDate) startedDate.dataset.clockDate = header.start;
 fact("Started", timeNode(header.start), startedDate);
-fact("Duration", duration(header.duration_ms));
+const wall = header.time ?? {};
+const timeSplit = wall.model_ms == null ? "" :
+  [duration(wall.model_ms) + " model", duration(wall.commands_ms) + " commands", duration(wall.other_ms) + " other"].join(" · ");
+fact("Duration", duration(header.duration_ms), timeSplit);
 const toolCalls = Object.values(header.tool_calls).reduce((a, b) => a + b, 0);
-fact(noun(header.turns, "Turn"), number(header.turns), number(toolCalls) + " " + noun(toolCalls, "tool call"));
-fact(noun(header.files_written, "File") + " written", number(header.files_written), header.possible_files ?
-  "+" + number(header.possible_files) + " possible " + noun(header.possible_files, "file") : "");
-fact("Tokens recorded", header.tokens.total == null ? (header.tokens.output == null ? "Unavailable" : number(header.tokens.output)) : number(header.tokens.total),
-  header.tokens.total == null && header.tokens.output != null ? "output tokens" : header.tokens.reasoning != null ? number(header.tokens.reasoning) + " reasoning" : "");
+const activity = (n, label) => number(n ?? 0) + " " + noun(n ?? 0, label);
+fact("Activity", [activity(header.prompts, "prompt"), activity(header.responses, "response"), activity(header.commands_run, "command")].join(", "),
+  activity(toolCalls, "tool call") + (header.commands_failed ? " · " + number(header.commands_failed) + " commands failed" : ""));
+const fileFacts = [
+  header.possible_files ? "+" + activity(header.possible_files, "possible file") : "",
+  header.scratch_files ? activity(header.scratch_files, "scratch file") : "",
+  header.commits ? activity(header.commits, "commit") : ""
+];
+fact("Project files changed", number(header.files_written), fileFacts.filter(Boolean).join(" · "));
+const tokenFact = (key, label) => label + " " + (header.tokens[key] == null ? "unavailable" : number(header.tokens[key]));
+fact("Tokens", [tokenFact("fresh_input", "Fresh input"), tokenFact("cached_input", "Cached input")].join(" · "),
+  [tokenFact("cache_write", "Cache write"), tokenFact("output", "Output")].join(" · "));
 const runSettings = byID("run-settings");
 const initial = header.run_settings ?? {};
 const firstSettings = settingsText(initial, ["model", initial.effort != null ? "effort" : "request_effort",
@@ -1257,11 +1269,21 @@ byID("tools-detail").textContent = "Tools · " + (Object.entries(header.tool_cal
 byID("tokens-detail").textContent = "Tokens · " + (tokenText(header.tokens) || "Unavailable");
 byID("parse-detail").textContent = number(header.malformed_lines) + " malformed " + noun(header.malformed_lines, "line") + " skipped" + (header.blank_lines ? " · " + number(header.blank_lines) + " blank" : "");
 for (const [type, count] of Object.entries(header.records ?? {})) {
-  const row = byID("records").tBodies[0].insertRow();
-  const heading = element("th", "mono", type);
-  heading.scope = "row";
-  row.append(heading);
-  for (const n of [count.shown, count.folded, count.not_shown]) row.insertCell().textContent = number(n);
+  const subtypes = Object.entries(header.record_subtypes?.[type] ?? {});
+  const remainder = {...count};
+  for (const [, subtype] of subtypes) {
+    for (const key of ["shown", "folded", "not_shown"]) remainder[key] -= subtype[key];
+  }
+  const entries = [...subtypes];
+  if (remainder.shown + remainder.folded + remainder.not_shown > 0) entries.unshift([type, remainder]);
+  for (const [name, record] of entries) {
+    const row = byID("records").tBodies[0].insertRow();
+    const heading = element("th", "mono", name);
+    heading.scope = "row";
+    row.append(heading);
+    for (const n of [record.shown, record.folded, record.not_shown]) row.insertCell().textContent = number(n);
+    row.insertCell().textContent = record.not_shown > 0 ? record.reason ?? "" : "";
+  }
 }
 
 const list = byID("events");
@@ -1294,14 +1316,14 @@ function rowFor(e, i) {
   button.type = "button";
   button.dataset.index = i;
   button.setAttribute("aria-expanded", "false");
-  const tags = [e.agent !== "main" ? e.agent : "", e.injected ? "injected" : ""].filter(Boolean);
+  const tags = [e.agent !== "main" ? e.agent : "", e.injected && !e.setup ? "injected" : ""].filter(Boolean);
   const label = eventLabels[e.id];
   const summary = (tags.length ? "[" + tags.join(", ") + "] " : "") + (label?.summary ?? e.summary);
   const summaryNode = element("span", "summary" + (e.call || e.write ? " mono" : ""), summary);
   if (label) summaryNode.title = label.paths.join("\n");
   const times = element("span", "row-times");
   times.append(element("span", "mono", elapsed(e.offset_ms)), timeNode(e.timestamp));
-  button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), labels[e.kind]),
+  button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), e.call?.parent_event && e.call.command ? "Command" : labels[e.kind]),
     rowCopy(e, summaryNode));
   if (e.cost) button.append(element("span", "row-cost", money(e.cost.total)));
   button.append(element("span", "chevron"));
@@ -1371,12 +1393,12 @@ function applyFilters(preferred = cursor, resetScroll = true) {
     let show = kind ? kind === e.kind || (kind === "note" && noteEvents.has(i)) : e.kind !== "usage" || Boolean(e.cost) || noteEvents.has(i);
     if (show && query) {
       if (!searchText.has(i)) {
-        const {call, write, tokens, usage, settings, turn, quota, ...fields} = e;
-        const values = [labels[e.kind], ...Object.values(fields)];
+        const {call, write, tokens, usage, settings, turn, quota, commit, ...fields} = e;
+        const values = [labels[e.kind], e.setup ? "Setup given to the model" : "", ...Object.values(fields)];
         const label = eventLabels[e.id];
         if (label) values.push(label.summary, label.paths.join("\n"));
         for (const nested of [call, write, tokens, usage]) if (nested) values.push(...Object.values(nested));
-        for (const nested of [settings, turn, quota, call?.permission_decision]) if (nested) values.push(JSON.stringify(nested));
+        for (const nested of [settings, turn, quota, commit, call?.permission_decision]) if (nested) values.push(JSON.stringify(nested));
         values.push(...noteSearchValues(i));
         searchText.set(i, values.join("\n").toLowerCase());
       }
@@ -1399,7 +1421,10 @@ function applyFilters(preferred = cursor, resetScroll = true) {
     if (rows[i].hidden === show) rows[i].hidden = !show;
   });
   for (const [i, indices] of contextRows) {
-    rows[i].querySelector(".summary").textContent = indices.length === 1 ? events[i].summary : contextGroupSummary(indices);
+    const e = events[i];
+    rows[i].querySelector(".summary").textContent = events[eventIndex.get(e.group)]?.setup ? "Setup given to the model" :
+      e.write ? (indices.length > 1 ? indices.length + " files changed by " + e.write.operation : displayPath(e.write.path)) :
+      indices.length === 1 ? e.summary : contextGroupSummary(indices);
     if (rows[i].classList.contains("open") && previousContext.get(i)?.join() !== indices.join()) {
       expand(i, false);
       expand(i, true);
@@ -1545,6 +1570,7 @@ function eventFacts(e, field, body) {
   if (decision) field("Permission decision", [decision.decision, decision.source, decision.reason_type].filter(Boolean).join(" · "));
   if (e.call?.permission_mode) field("Permission mode at result", e.call.permission_mode);
   if (e.call?.sandboxed != null) field("Sandboxed", settingValue(e.call.sandboxed));
+  measured("Time waiting for this response", e.wait_ms);
   measured("Thinking duration", e.thinking_duration_ms);
   measured("Tool input stream", e.tool_input_stream_ms);
 }
@@ -1574,12 +1600,20 @@ function eventBody(e, allDiffs) {
   else if (e.thinking) field("Tokens", "No per-block reasoning count recorded.");
   appendCostDetails(e, field, body);
   eventFacts(e, field, body);
+  if (e.commit) {
+    const c = e.commit;
+    const changes = c.files_changed == null ? [] : [activity(c.files_changed, "file") + " changed"];
+    if (c.lines_added != null) changes.push(number(c.lines_added) + " lines added");
+    if (c.lines_removed != null) changes.push(number(c.lines_removed) + " lines removed");
+    if (changes.length || c.files?.length) field("Files in commit", [...changes, ...c.files ?? []].join("\n"));
+    body.append(eventLink("Commit command", eventIndex.get(c.call_event), "event-link"));
+  }
   if (e.call) {
     const paths = callWrites.get(e.id);
     if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
     if (paths?.size > 1) {
       const group = element("details", "event-detail diff-group");
-      group.open = true;
+      group.open = allDiffs || paths.size < 8;
       group.append(element("summary", "", "Diff"));
       for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
       body.append(group);
@@ -1589,12 +1623,31 @@ function eventBody(e, allDiffs) {
       body.append(element("p", "diff-note", number(more) + " more " + noun(more, "file") +
         " changed than " + (more === 1 ? "was" : "were") + " recorded."));
     }
+    if (e.call.parent_event) body.append(eventLink("Tool that ran this command", eventIndex.get(e.call.parent_event), "event-link"));
+    for (const [title, ids] of [["Commands and edits", e.call.children], ["Related calls", e.call.checks]]) {
+      if (ids?.length) body.append(disclosure(title, "event-detail", false, details => {
+        for (const id of ids) {
+          const i = eventIndex.get(id);
+          if (i != null) details.append(eventLink(events[i].summary, i, "event-link"), element("br"));
+        }
+      }));
+    }
     body.append(disclosure("Input", "event-detail", false,
-      details => details.append(element("pre", "", e.call.input || "No input recorded"))));
-    let status = e.call.error === true ? "Error" : e.call.error === false ? "Success" : "Status unavailable";
-    if (e.call.exit_code != null) status = "Command exited with code " + e.call.exit_code;
-    if (e.call.status) field("Tool call status recorded by Gemini CLI", e.call.status.replaceAll("_", " "));
+      details => details.append(element("pre", "", e.call.command || e.call.input || "No input recorded"))));
+    for (const input of e.call.saved_inputs ?? []) field("Saved tool input", input);
+    if (e.call.background && e.call.ended_at) {
+      const ended = element("p", "muted");
+      ended.append("Command ended in the background at ", timeNode(e.call.ended_at));
+      body.append(ended);
+    }
+    let status = {ok: "Success", failed: "Failed", running: "Still running", unknown: "Status unavailable"}[e.call.status] ?? "Status unavailable";
+    if (e.call.exit_code != null) status = "exit " + e.call.exit_code;
+    if (e.call.source_status) field("Tool call status recorded by Gemini CLI", e.call.source_status.replaceAll("_", " "));
     if (e.call.duration_ms != null) status += " · " + duration(e.call.duration_ms);
+    const original = [];
+    if (e.call.original_output_tokens != null) original.push(number(e.call.original_output_tokens) + " original tokens");
+    if (e.call.original_output_lines != null) original.push(number(e.call.original_output_lines) + " original lines");
+    if (e.call.output_truncated) status += " · Output cut short" + (original.length ? " (" + original.join(", ") + ")" : "");
     const outputLabel = element("span", "", "Output · " + status);
     if (e.call.result_at) outputLabel.append(" · ", timeNode(e.call.result_at));
     body.append(disclosure(outputLabel, "event-detail", false,
@@ -1604,6 +1657,7 @@ function eventBody(e, allDiffs) {
     const w = e.write;
     body.append(writeDiff([diffs[e.id]], "Diff · ", true));
     if (w.call_event) body.append(eventLink("Tool call · " + w.tool, eventIndex.get(w.call_event), "event-link"));
+    for (const id of w.seen_in_git ?? []) body.append(" ", eventLink("Seen in Git", eventIndex.get(id), "event-link"));
   }
   return body;
 }
@@ -1622,7 +1676,12 @@ function expand(i, open = !rows[i].classList.contains("open"), allDiffs = false)
       const body = element("div", "body");
       for (const index of group) {
         const item = events[index];
-        const addition = disclosure(item.summary, "event-detail", true, details => {
+        const label = item.write ? displayPath(item.write.path) || "Path unavailable" : item.summary;
+        const addition = disclosure(label, "event-detail", !item.write, details => {
+          if (item.write || item.turn) {
+            details.append(eventBody(item, allDiffs));
+            return;
+          }
           const record = element("p", "muted mono", elapsed(item.offset_ms) + " · ");
           record.append(timeNode(item.timestamp), " · " + item.record_type);
           details.append(record);
@@ -1749,13 +1808,13 @@ window.addEventListener("scroll", () => {
 // Choosing a row filters the events to that file, the way the timeline filters to a range.
 const files = new Map();
 events.forEach((e, i) => {
-  if (!e.write) return;
-  const path = e.write.path || "";
+  if (!e.write?.path || e.write.scope === "unresolved") return;
+  const path = e.write.path;
   if (!files.has(path)) {
     const shown = displayPath(path);
     const slash = shown.lastIndexOf("/") + 1;
     files.set(path, {
-      path, address: shown, name: shown.slice(slash) || "Path unavailable", dir: shown.slice(0, slash),
+      path, scope: e.write.scope ?? "project", address: shown, name: shown.slice(slash) || "Path unavailable", dir: shown.slice(0, slash),
       writes: [], events: new Set(), added: 0, removed: 0, counted: false, possible: 0
     });
   }
@@ -1763,7 +1822,11 @@ events.forEach((e, i) => {
   file.writes.push(i);
   file.events.add(i);
   const call = eventIndex.get(e.write.call_event);
-  if (call != null) file.events.add(call);
+  if (call != null) {
+    file.events.add(call);
+    const parent = eventIndex.get(events[call].call?.parent_event);
+    if (parent != null) file.events.add(parent);
+  }
   if (e.write.certainty === "possible") file.possible++;
   const diff = diffs[e.id];
   if (diff.added != null || diff.removed != null) file.counted = true;
@@ -1874,15 +1937,20 @@ function hoverTick(file, event) {
 }
 
 const fileItems = element("ol", "file-list");
+const scratchItems = element("ol", "file-list");
+const scratchSection = element("details", "scratch-files");
+const scratchLabel = element("summary");
+scratchSection.append(scratchLabel, scratchItems);
 const fileGroups = new Map();
 if (fileList.length === 0) filePanel.append(element("p", "empty", "No file writes found."));
 else {
   const axis = element("div", "files-axis");
   axis.setAttribute("aria-hidden", "true");
   axis.append(element("span", "", elapsed(0, 0)), element("span", "", elapsed(header.duration_ms ?? 0, 0)));
-  filePanel.append(axis, fileItems);
+  filePanel.append(axis, fileItems, scratchSection);
   for (const file of fileList) {
-    fileItems.append(fileRow(file));
+    (file.scope === "scratch" ? scratchItems : fileItems).append(fileRow(file));
+    if (file.scope === "scratch") continue;
     if (!fileGroups.has(file.dir)) {
       const group = element("li", "file-group");
       group.setAttribute("aria-hidden", "true");
@@ -1891,7 +1959,7 @@ else {
     }
     fileGroups.get(file.dir).files.push(file);
   }
-  fileList[0].pick.tabIndex = 0;
+  (fileList.find(file => file.scope !== "scratch") ?? fileList[0]).pick.tabIndex = 0;
 }
 byID("files-tools").hidden = fileList.length < 8;
 
@@ -1904,13 +1972,20 @@ function sortFiles() {
   else if (by === "path") order.sort((a, b) => a.dir.startsWith("/") - b.dir.startsWith("/") ||
     a.dir.localeCompare(b.dir) || a.name.localeCompare(b.name));
   else order.sort((a, b) => first(a) - first(b));
+  order.sort((a, b) => (a.scope !== "project") - (b.scope !== "project"));
   const fragment = document.createDocumentFragment();
+  const scratch = document.createDocumentFragment();
   let dir;
   for (const file of order) {
+    if (file.scope === "scratch") {
+      scratch.append(file.item);
+      continue;
+    }
     if (by === "path" && file.dir !== dir) fragment.append(fileGroups.get(dir = file.dir).node);
     fragment.append(file.item);
   }
   fileItems.replaceChildren(fragment);
+  scratchItems.replaceChildren(scratch);
   filePanel.classList.toggle("grouped", by === "path");
   updateFiles();
 }
@@ -1967,6 +2042,9 @@ function updateFiles() {
     node.hidden = listed === 0;
     node.lastChild.textContent = (listed < files.length ? number(listed) + " of " : "") + number(files.length) + " " + noun(files.length, "file");
   }
+  const scratchCount = fileList.filter(file => file.scope === "scratch" && !file.item.hidden).length;
+  scratchLabel.textContent = activity(scratchCount, "scratch file");
+  scratchSection.hidden = scratchCount === 0;
   let count = number(fileList.length);
   if (shown < touched || range) count = number(shown) + " of " + count;
   byID("files-count").textContent = count + (range ? " in range" : "");
@@ -1974,6 +2052,7 @@ function updateFiles() {
 
 function setFile(file, write = true) {
   selectedFile = file;
+  if (file?.scope === "scratch") scratchSection.open = true;
   fileChip.hidden = !file;
   if (file) {
     byID("file-chip-name").textContent = file.address || file.name;
@@ -2008,22 +2087,29 @@ byID("file-chip-clear").addEventListener("click", () => {
   if (file && !filesToggle.offsetWidth) file.pick.focus({preventScroll: true});
 });
 
-fileItems.addEventListener("keydown", event => {
-  const moves = {ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity};
-  if (!(event.key in moves) || !event.target.matches(".file-pick")) return;
-  event.preventDefault();
-  const picks = [...fileItems.querySelectorAll(".file:not([hidden]) > .file-pick")];
-  const at = picks.indexOf(event.target);
-  const next = picks[clamp(at + moves[event.key], 0, picks.length - 1)];
-  if (!next) return;
-  event.target.tabIndex = -1;
-  next.tabIndex = 0;
-  next.focus();
-});
-fileItems.addEventListener("focusin", event => {
-  if (!event.target.matches(".file-pick")) return;
-  for (const pick of fileItems.querySelectorAll(".file-pick[tabindex='0']")) if (pick !== event.target) pick.tabIndex = -1;
-  event.target.tabIndex = 0;
+for (const items of [fileItems, scratchItems]) {
+  items.addEventListener("keydown", event => {
+    const moves = {ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity};
+    if (!(event.key in moves) || !event.target.matches(".file-pick")) return;
+    event.preventDefault();
+    const picks = [...items.querySelectorAll(".file:not([hidden]) > .file-pick")];
+    const at = picks.indexOf(event.target);
+    const next = picks[clamp(at + moves[event.key], 0, picks.length - 1)];
+    if (!next) return;
+    event.target.tabIndex = -1;
+    next.tabIndex = 0;
+    next.focus();
+  });
+  items.addEventListener("focusin", event => {
+    if (!event.target.matches(".file-pick")) return;
+    for (const pick of items.querySelectorAll(".file-pick[tabindex='0']")) if (pick !== event.target) pick.tabIndex = -1;
+    event.target.tabIndex = 0;
+  });
+}
+scratchSection.addEventListener("toggle", () => {
+  if (!scratchSection.open || scratchItems.querySelector(".file-pick[tabindex='0']")) return;
+  const first = scratchItems.querySelector(".file:not([hidden]) > .file-pick");
+  if (first) first.tabIndex = 0;
 });
 
 const chart = byID("chart");
@@ -2139,8 +2225,8 @@ function updateRangeSummary() {
   let calls = 0, reasoning = 0, hasReasoning = false;
   for (const e of events) {
     if (!inRange(e, range)) continue;
-    if (e.call) calls++;
-    if (e.write?.path) (e.write.certainty === "recorded" ? written : possible).add(e.write.path);
+    if (e.call && !e.call.parent_event && e.record_type !== "event_msg.item_completed") calls++;
+    if (e.write?.path && e.write.scope === "project") (e.write.certainty !== "possible" || e.write.seen_in_git?.length ? written : possible).add(e.write.path);
     if (e.kind === "usage" && e.tokens) {
       for (const [field, value] of Object.entries(e.tokens)) tokens[field] = (tokens[field] ?? 0) + value;
     }
@@ -2283,12 +2369,18 @@ function drawChart() {
     const start = e.offset_ms;
     if (lane < 0 || start == null) continue;
     const end = endTime(e);
-    if (end < left || start > left + span) continue;
+    const ended = e.call?.background && (e.call.ended_at ? Date.parse(e.call.ended_at) - Date.parse(header.start) : header.duration_ms);
+    if (Math.max(end, ended || 0) < left || start > left + span) continue;
     const a = Math.max(margin, Math.min(width - right - 3, xFor(start)));
     const b = Math.min(width - right, Math.max(a + 3, xFor(end)));
     const y = yStart + lane * rowHeight;
     pen.fillStyle = laneColors[lane];
     pen.globalAlpha = inRange(e, bounds) && (!selectedFile || selectedFile.events.has(i)) ? 1 : 0.22;
+    if (ended > end) {
+      const until = Math.min(width - right, xFor(ended));
+      pen.fillRect(b, y + 5, Math.max(0, until - b), 1);
+    }
+    if (end < left) continue;
     if (markedStop(e)) {
       pen.fillStyle = color("remove-ink");
       pen.beginPath();

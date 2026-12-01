@@ -10,6 +10,18 @@
     "cwd": "/workspace/field-guide",
     "start": "2026-11-12T14:00:00Z",
     "duration_ms": 44000,
+    "prompts": 2,
+    "responses": 6,
+    "commands_run": 1,
+    "commands_failed": 1,
+    "scratch_files": 0,
+    "commits": 0,
+    "time": {
+      "model_ms": 21200,
+      "commands_ms": 3950,
+      "other_ms": 18850,
+      "tool_ms": 12800
+    },
     "turns": 2,
     "tool_calls": {
       "read_file": 1,
@@ -57,6 +69,8 @@
       "responses_priced": 6
     },
     "tokens": {
+      "fresh_input": 5980,
+      "cached_input": 2910,
       "input": 8890,
       "output": 260,
       "cached": 2910,
@@ -149,7 +163,8 @@
       "agent": "main",
       "record_type": "user",
       "summary": "Why should we check the deployment checklist first? Please update it and read it back.",
-      "text": "Why should we check the deployment checklist first? Please update it and read it back."
+      "text": "Why should we check the deployment checklist first? Please update it and read it back.",
+      "response_event": "e6"
     },
     {
       "id": "e4",
@@ -167,7 +182,8 @@
       "summary": "Summary · Check the existing workflow",
       "text": "Check the existing workflow\n\nVerify the input before changing the checklist.",
       "model": "gemini-2.5-flash",
-      "thinking": "summary"
+      "thinking": "summary",
+      "response_event": "e6"
     },
     {
       "id": "e5",
@@ -208,7 +224,7 @@
       "offset_ms": 3050,
       "agent": "main",
       "record_type": "gemini",
-      "summary": "run_shell_command · cat absent.txt \u003e validation.txt · Command exited with code 1 · 3.95s",
+      "summary": "run_shell_command · cat absent.txt \u003e validation.txt · exit 1 · 3.95s",
       "model": "gemini-2.5-flash",
       "cost": {
         "input": 0.000264,
@@ -255,12 +271,17 @@
         "tool": 8,
         "total": 1302
       },
+      "wait_ms": 2050,
+      "response_event": "e6",
       "call": {
+        "command": "cat absent.txt \u003e validation.txt",
+        "output_truncated": false,
         "id": "run_shell_command__call_3",
         "name": "run_shell_command",
         "input": "{\n  \"command\": \"cat absent.txt \\u003e validation.txt\",\n  \"dir_path\": \".\"\n}",
         "output": "\u003cuntrusted_context\u003e\nOutput: cat: absent.txt: No such file or directory\nExit Code: 1\nProcess Group PGID: 12345\n\u003c/untrusted_context\u003e",
-        "status": "success",
+        "source_status": "success",
+        "status": "failed",
         "exit_code": 1,
         "error": true,
         "result_at": "2026-11-12T14:00:07Z",
@@ -282,7 +303,10 @@
       "agent": "main",
       "record_type": "gemini",
       "summary": "validation.txt · possible",
+      "response_event": "e6",
       "write": {
+        "scope": "project",
+        "cause": "shell",
         "path": "validation.txt",
         "call_id": "run_shell_command__call_3",
         "call_event": "e6",
@@ -380,12 +404,17 @@
         "tool": 6,
         "total": 1377
       },
+      "wait_ms": 3050,
+      "response_event": "e9",
       "call": {
+        "output_truncated": false,
         "id": "write_file__call_5",
         "name": "write_file",
         "input": "{\n  \"content\": \"Run the smoke test.\\n\",\n  \"file_path\": \"/workspace/field-guide/checklist.md\"\n}",
         "output": "Successfully created and wrote to new file: /workspace/field-guide/checklist.md. Here is the updated code:\nRun the smoke test.\n",
-        "status": "success",
+        "source_status": "success",
+        "status": "ok",
+        "exit_code": null,
         "error": false,
         "result_at": "2026-11-12T14:00:13Z",
         "duration_ms": 2950
@@ -395,7 +424,7 @@
       "id": "e10",
       "source": {
         "line": 15,
-        "part": "call:d099e2ddc41930db7980cc41a7acd868/write:1d9364059eede0691572bd881e2e6ceb:0",
+        "part": "call:d099e2ddc41930db7980cc41a7acd868/write:607320b352abe6fc7b30b3abd7e8e450:0",
         "record_id": "f1ea9842-3c39-431b-87a1-000000000005",
         "item_id": "write_file__call_5",
         "fingerprint": "cdf36f3a8cf970895c1922ab63fb7a1d"
@@ -406,7 +435,10 @@
       "agent": "main",
       "record_type": "gemini",
       "summary": "/workspace/field-guide/checklist.md +1 −0 · recorded",
+      "response_event": "e9",
       "write": {
+        "scope": "project",
+        "cause": "edit",
         "path": "/workspace/field-guide/checklist.md",
         "call_id": "write_file__call_5",
         "call_event": "e9",
@@ -505,12 +537,17 @@
         "tool": 5,
         "total": 1538
       },
+      "wait_ms": 2050,
+      "response_event": "e12",
       "call": {
+        "output_truncated": false,
         "id": "replace__call_7",
         "name": "replace",
         "input": "{\n  \"file_path\": \"/workspace/field-guide/checklist.md\",\n  \"instruction\": \"In the checklist, move the smoke test before deploy.\",\n  \"new_string\": \"Run the smoke test before deploy.\",\n  \"old_string\": \"Run the smoke test.\"\n}",
         "output": "Successfully modified file: /workspace/field-guide/checklist.md (1 replacements). Here is the updated code:\nRun the smoke test before deploy.\n",
-        "status": "success",
+        "source_status": "success",
+        "status": "ok",
+        "exit_code": null,
         "error": false,
         "result_at": "2026-11-12T14:00:18Z",
         "duration_ms": 2950
@@ -520,7 +557,7 @@
       "id": "e13",
       "source": {
         "line": 21,
-        "part": "call:bc0b69eefaada24aa80ae681fbaaa3f6/write:1d9364059eede0691572bd881e2e6ceb:0",
+        "part": "call:bc0b69eefaada24aa80ae681fbaaa3f6/write:607320b352abe6fc7b30b3abd7e8e450:0",
         "record_id": "f1ea9842-3c39-431b-87a1-000000000007",
         "item_id": "replace__call_7",
         "fingerprint": "6bf53fbe56b200a06ae47cb2011936c7"
@@ -531,7 +568,10 @@
       "agent": "main",
       "record_type": "gemini",
       "summary": "/workspace/field-guide/checklist.md +1 −1 · recorded",
+      "response_event": "e12",
       "write": {
+        "scope": "project",
+        "cause": "edit",
         "path": "/workspace/field-guide/checklist.md",
         "call_id": "replace__call_7",
         "call_event": "e12",
@@ -630,12 +670,17 @@
         "tool": 4,
         "total": 1605
       },
+      "wait_ms": 3050,
+      "response_event": "e15",
       "call": {
+        "output_truncated": false,
         "id": "read_file__call_9",
         "name": "read_file",
         "input": "{\n  \"file_path\": \"/workspace/field-guide/checklist.md\"\n}",
         "output": "Run the smoke test before deploy.\n",
-        "status": "success",
+        "source_status": "success",
+        "status": "ok",
+        "exit_code": null,
         "error": false,
         "result_at": "2026-11-12T14:00:24Z",
         "duration_ms": 2950
@@ -694,7 +739,9 @@
         "reasoning": 0,
         "tool": 3,
         "total": 1683
-      }
+      },
+      "wait_ms": 3000,
+      "response_event": "e16"
     },
     {
       "id": "e17",
@@ -762,7 +809,8 @@
         "responses_read": 1,
         "priced_reads": 1,
         "estimated_cost": 0.000006157894736842105
-      }
+      },
+      "response_event": "e21"
     },
     {
       "id": "e20",
@@ -833,7 +881,9 @@
         "reasoning": 13,
         "tool": 2,
         "total": 1773
-      }
+      },
+      "wait_ms": 8000,
+      "response_event": "e21"
     },
     {
       "id": "e22",

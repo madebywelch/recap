@@ -18,7 +18,7 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	latest := flags.Bool("latest", false, "use the newest local transcript")
 	tool := flags.String("tool", "", "source with --latest: claude, codex or gemini (default all three)")
-	format := flags.String("format", "html", "output format: html, text or json")
+	format := flags.String("format", "html", "output format: html, text, json or csv")
 	out := flags.String("out", "", "HTML output path (default <session>.trace.html)")
 	prices := flags.String("prices", "", "trace price list file (overrides RECAP_PRICES)")
 	notes := flags.String("notes", "", "session notes file (overrides RECAP_NOTES_DIR)")
@@ -49,8 +49,8 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	if *out != "" && *format != "html" {
 		return fmt.Errorf("--out requires --format html")
 	}
-	if *format != "html" && *format != "json" && *format != "text" {
-		return fmt.Errorf("unknown trace format %q (expected html, text or json)", *format)
+	if *format != "html" && *format != "json" && *format != "text" && *format != "csv" {
+		return fmt.Errorf("unknown trace format %q (expected html, text, json or csv)", *format)
 	}
 
 	chosen := make(map[string]bool)
@@ -96,6 +96,8 @@ func runTrace(args []string, stdout, stderr io.Writer) error {
 	}
 	trace.Notes = trace.ResolveNotes(doc.Notes)
 	switch *format {
+	case "csv":
+		return engine.WriteTraceCSV(stdout, trace)
 	case "json":
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")

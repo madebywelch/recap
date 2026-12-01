@@ -38,6 +38,7 @@ func (b *traceBuilder) claudeContext(l traceLine, e traceEntry) {
 	if a.Type != "" {
 		e.RecordType += "." + a.Type
 		b.recordNames[a.Type] = true
+		b.recordSubtype(e.Source.Line, e.RecordType)
 	}
 	if len(l.Rendered) != 0 {
 		var parts []string
@@ -48,6 +49,17 @@ func (b *traceBuilder) claudeContext(l traceLine, e traceEntry) {
 		}
 		e.Text = strings.Join(parts, "\n\n")
 		e.ContextRendered = e.Text != ""
+	}
+	if a.Type == "deferred_tools_record" {
+		for _, raw := range a.ToolInputCopies {
+			var copy struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(raw, &copy) == nil && copy.ID != "" {
+				e.savedInputIDs = append(e.savedInputIDs, copy.ID)
+				e.savedInputs = append(e.savedInputs, traceDisplay(raw, b.Header.Redacted))
+			}
+		}
 	}
 	var fallback string
 	e.ContextLabel, e.Summary, fallback = a.describe(b.Header.Redacted)
@@ -114,6 +126,14 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 			return "date change", traceContextPreview("Date changed", a.Date), a.Date
 		}
 		return "date change", traceContextPreview("Date changed", preview), text
+	case "model":
+		return "model instructions", "Model instructions provided", text
+	case "auto_mode":
+		return "automatic mode", "Automatic mode enabled", text
+	case "session_context":
+		return "session details", "Session details provided", text
+	case "command_permissions":
+		return "command permissions", "Command permissions updated", text
 	case "queued_command":
 		return "queued message", traceContextPreview("Queued message delivered", preview), text
 	}
@@ -121,7 +141,7 @@ func (a claudeAttachment) describe(redacted bool) (label, summary, detail string
 	if name == "" {
 		name = "Details unavailable"
 	}
-	return "other addition", traceContextPreview("Context addition: "+name, preview), text
+	return name, "Session supplied " + name, text
 }
 
 func traceContextPreview(label, preview string) string {
@@ -151,14 +171,33 @@ func traceWords(s string) string {
 }
 
 func groupTraceContext(entries []*traceEntry) {
+	setup := map[string]*traceEntry{}
+	for _, e := range entries {
+		if e.Setup {
+			if setup[e.Agent] == nil {
+				setup[e.Agent] = e
+			}
+			e.Group = setup[e.Agent].ID
+		}
+	}
+	seenPrompt := map[string]bool{}
+	for _, e := range entries {
+		if e.Kind == "input" {
+			seenPrompt[e.Agent] = true
+		}
+		if group := setup[e.Agent]; group != nil && e.order >= group.order && !seenPrompt[e.Agent] &&
+			(e.Kind == "turn_start" || e.Kind == "turn_context") {
+			e.Group = group.ID
+		}
+	}
 	for i := 0; i < len(entries); {
 		first := entries[i]
-		if first.Kind != "context" {
+		if first.Kind != "context" || first.Setup {
 			i++
 			continue
 		}
 		end := i + 1
-		for end < len(entries) && entries[end].Kind == "context" && entries[end].Agent == first.Agent {
+		for end < len(entries) && entries[end].Kind == "context" && !entries[end].Setup && entries[end].Agent == first.Agent {
 			end++
 		}
 		if end-i > 1 {
@@ -171,6 +210,9 @@ func groupTraceContext(entries []*traceEntry) {
 }
 
 func traceContextGroup(events []TraceEvent) string {
+	if len(events) != 0 && events[0].Setup {
+		return "Setup given to the model"
+	}
 	var labels []string
 	counts := map[string]int{}
 	for _, e := range events {

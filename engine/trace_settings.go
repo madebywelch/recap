@@ -379,7 +379,18 @@ func (b *traceBuilder) codexTurn(e traceEntry, p codexTracePayload) {
 
 func (b *traceBuilder) codexQuota(e traceEntry, raw json.RawMessage) {
 	snapshot := traceStructured(raw, b.Header.Redacted)
-	if snapshot == nil {
+	var quota map[string]json.RawMessage
+	if json.Unmarshal(snapshot, &quota) != nil {
+		return
+	}
+	useful := false
+	for name, value := range quota {
+		if name != "limit_id" && name != "limit_name" && string(value) != "null" {
+			useful = true
+			break
+		}
+	}
+	if !useful {
 		return
 	}
 	if bytes.Equal(snapshot, b.quota[e.Agent]) {
