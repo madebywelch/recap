@@ -9,7 +9,7 @@ Tools  apply_patch ×1 · exec ×1 · exec_command ×2
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
 Estimated cost $0.00099 · list prices in USD · 2000-01-01
 
-    +0.000s  RECORD   Unrecognized record
+    +0.000s  RECORD   Record this version of recap does not read
     +0.000s  START    Session started
     +0.100s  CONTEXT  Turn settings for codex-example
     +0.200s  ADDED    Setup given to the model
@@ -41,5 +41,5 @@ Estimated cost $0.00099 · list prices in USD · 2000-01-01
    +20.100s  END      Turn ended
    +20.400s  TURN     Model work started
    +20.500s  SETUP    Settings changed · Approval policy · never · Effort · low
-   +21.000s  RECORD   Unrecognized record
+   +21.000s  RECORD   Record this version of recap does not read
    +21.000s  END      Turn ended with an error

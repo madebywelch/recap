@@ -15,7 +15,7 @@ func WriteTraceCSV(w io.Writer, trace Trace) error {
 	if err := out.Write([]string{
 		"id", "parent", "response", "elapsed_ms", "time", "kind", "tool", "summary",
 		"status", "exit_code", "duration_ms", "tokens_read", "tokens_written", "cost",
-		"files", "lines_added", "lines_removed",
+		"files", "lines_added", "lines_removed", "pictures",
 	}); err != nil {
 		return err
 	}
@@ -33,7 +33,7 @@ func WriteTraceCSV(w io.Writer, trace Trace) error {
 	for _, event := range trace.Events {
 		row := []string{
 			event.ID, "", event.ResponseEvent, traceCSVNumber(event.OffsetMS), "", event.Kind, "", event.Summary,
-			"", "", "", "", "", "", "", "", "",
+			"", "", "", "", "", "", "", "", "", "",
 		}
 		if event.Timestamp != nil {
 			row[4] = event.Timestamp.UTC().Format(time.RFC3339Nano)
@@ -71,6 +71,7 @@ func WriteTraceCSV(w io.Writer, trace Trace) error {
 		if event.ThinkingDurationMS != nil && event.Kind == "thinking" {
 			row[10] = traceCSVNumber(event.ThinkingDurationMS)
 		}
+		row[17] = traceCSVPictures(event.Images)
 		if err := out.Write(row); err != nil {
 			return err
 		}
@@ -84,4 +85,17 @@ func traceCSVNumber(n *int64) string {
 		return ""
 	}
 	return strconv.FormatInt(*n, 10)
+}
+
+// traceCSVPictures names each picture's type, bytes and size, one per line, such as
+// "image/png 38625 bytes 2880x1800".
+func traceCSVPictures(images []TraceImage) string {
+	lines := make([]string, len(images))
+	for i, img := range images {
+		lines[i] = img.MediaType + " " + strconv.FormatInt(img.Bytes, 10) + " bytes"
+		if size := img.Size(); size != "" {
+			lines[i] += " " + size
+		}
+	}
+	return strings.Join(lines, "\n")
 }

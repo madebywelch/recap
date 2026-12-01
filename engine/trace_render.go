@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"sort"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ func (c TraceClock) WriteNotesHTML(w io.Writer, trace Trace, api *TraceNotesPage
 	// Attach display labels without replacing transcript paths or summaries.
 	paths := make(map[string]string)
 	labels := make(map[string]traceEventLabel)
+	briefs := make(map[string]string)
 	for _, e := range trace.Events {
 		if e.Write != nil {
 			if short := traceRelativePath(trace.Header.Cwd, e.Write.Path); short != e.Write.Path {
@@ -45,17 +47,32 @@ func (c TraceClock) WriteNotesHTML(w io.Writer, trace Trace, api *TraceNotesPage
 		if label := traceDisplayLabel(e, trace.Header.Cwd); len(label.Paths) != 0 {
 			labels[e.ID] = label
 		}
+		if e.brief != "" {
+			briefs[e.ID] = e.brief
+		}
+	}
+	images := make(map[string][]string)
+	for _, e := range trace.Events {
+		for _, img := range e.Images {
+			if uri := img.DataURI(); uri != "" {
+				images[e.ID] = append(images[e.ID], uri)
+			}
+		}
 	}
 	data, err := json.Marshal(struct {
 		Trace
-		Notes  []ResolvedTraceNote        `json:"notes"`
-		API    *TraceNotesPage            `json:"notes_api,omitempty"`
-		Clock  traceClockData             `json:"clock"`
-		Diffs  map[string]traceDiff       `json:"diffs"`
-		Paths  map[string]string          `json:"paths"`
-		Labels map[string]traceEventLabel `json:"event_labels"`
+		Images        map[string][]string        `json:"images"`
+		ImagesOmitted bool                       `json:"images_omitted,omitempty"`
+		Briefs        map[string]string          `json:"briefs"`
+		Notes         []ResolvedTraceNote        `json:"notes"`
+		API           *TraceNotesPage            `json:"notes_api,omitempty"`
+		Clock         traceClockData             `json:"clock"`
+		Diffs         map[string]traceDiff       `json:"diffs"`
+		Paths         map[string]string          `json:"paths"`
+		Labels        map[string]traceEventLabel `json:"event_labels"`
 	}{
-		Trace: trace, Notes: append([]ResolvedTraceNote{}, trace.Notes...), API: api,
+		Trace: trace, Images: images, ImagesOmitted: trace.Header.ImagesOmitted, Briefs: briefs,
+		Notes: append([]ResolvedTraceNote{}, trace.Notes...), API: api,
 		Clock: c.withDefaults().pageClock(trace), Diffs: traceDiffs(trace), Paths: paths, Labels: labels,
 	})
 	if err != nil {
@@ -102,6 +119,50 @@ func traceDisplayLabel(e TraceEvent, cwd string) traceEventLabel {
 	return label
 }
 
+// traceCallBrief is a call's summary for the page's Summary column: what it ran or
+// touched, without the tool name, result and duration that have columns of their own.
+// preset is a summary the source parser chose, such as a Codex program's commands.
+func traceCallBrief(e TraceEvent, preset string, showPath func(string) string) string {
+	call := e.Call
+	if e.Kind != "tool" || call == nil {
+		return ""
+	}
+	var s string
+	switch {
+	case preset != "":
+		s = strings.TrimPrefix(preset, call.Name+" · ")
+	case call.Command != "":
+		s = traceCommandSummary(call.Command)
+	default:
+		s = traceToolKey(call, showPath)
+		var args struct {
+			Pattern string `json:"pattern"`
+			Path    string `json:"path"`
+		}
+		if json.Unmarshal([]byte(call.Input), &args) == nil && args.Pattern != "" {
+			s = traceFirstLine(args.Pattern)
+			if args.Path != "" && showPath != nil {
+				if where := showPath(args.Path); where != "." && where != "" {
+					s += " in " + where
+				}
+			}
+		}
+	}
+	if pictures := traceImageSummary(e.Images); pictures != "" {
+		if s != "" {
+			s += " · "
+		}
+		s += pictures
+	}
+	if detail := traceMoreFiles(call.MoreFiles); detail != "" {
+		if s != "" {
+			s += " · "
+		}
+		s += detail
+	}
+	return s
+}
+
 func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	switch e.Kind {
 	case "settings":
@@ -114,7 +175,7 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 	case "context", "queue":
 		return traceFirstLine(e.Summary)
 	case "other":
-		return "Unrecognized record"
+		return "Record this version of recap does not read"
 	case "session_start":
 		return "Session started"
 	case "turn_context":
@@ -163,6 +224,9 @@ func traceSummaryWithPaths(e TraceEvent, showPath func(string) string) string {
 			} else if key := traceToolKey(call, showPath); key != "" {
 				s += " · " + key
 			}
+		}
+		if pictures := traceImageSummary(e.Images); pictures != "" {
+			s += " · " + pictures
 		}
 		if call.ExitCode != nil && *call.ExitCode != 0 {
 			s += fmt.Sprintf(" · exit %d", *call.ExitCode)
@@ -512,6 +576,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		for _, message := range messages {
 			fmt.Fprintln(out, message)
 		}
+	}
+	if r := h.ReportedCost; r != nil {
+		fmt.Fprintf(out, "%s reported %s\n", r.Source, traceAmount{Rat: new(big.Rat).SetFloat64(r.TotalUSD)}.dollars())
 	}
 	fmt.Fprintln(out)
 	timed, attached := traceTimelineNotes(trace.Notes)

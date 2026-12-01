@@ -21,3 +21,4 @@ Run `recap trace SESSION --format csv` to export one data row per JSON event in 
 | `files` | File paths from the event or its commands, one per line when several are available. |
 | `lines_added` | Recorded number of lines added by a file change or commit. |
 | `lines_removed` | Recorded number of lines removed by a file change or commit. |
+| `pictures` | Pictures on the event, one per line, as media type, bytes and size, such as `image/png 38625 bytes 2880x1800`. The size is the original when the CLI scaled the picture down. |

@@ -107,6 +107,9 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 		}
 		before := len(b.entries)
 		if s, ok := traceString(m.Content); ok {
+			if l.Type == "user" && l.Meta && b.claudeImageNoteFor(l, e, s) {
+				return
+			}
 			b.message(e, s)
 		} else {
 			var rawBlocks []json.RawMessage
@@ -171,9 +174,29 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 						event.bashEdits = claudeBashEdits(l.ToolUseResult)
 					}
 					b.result(event, block.ToolUseID, output, failed)
+					if last := &b.results[len(b.results)-1]; len(last.images) != 0 {
+						claudeImageFile(last.images, l.ToolUseResult)
+						if l.UUID != "" {
+							b.imageResults[l.UUID] = block.ToolUseID
+						}
+					}
 					if counts := claudeWriteCounts(l.ToolUseResult); counts != nil && block.ToolUseID != "" {
 						b.completions[block.ToolUseID] = traceCompletion{lineCounts: counts}
 					}
+				case "image":
+					var fields map[string]json.RawMessage
+					_ = json.Unmarshal(raw, &fields)
+					if img, ok := traceImageBlock(fields); ok {
+						event.Images = []TraceImage{img}
+						event.Summary = "Picture"
+						if size := img.Size(); size != "" {
+							event.Summary += " " + size
+						}
+						b.emit(event)
+						break
+					}
+					event.Kind, event.Text = "other", "A picture in a format recap does not read."
+					b.emit(event)
 				default:
 					event.Kind, event.Text = "other", traceDisplay(raw, b.Header.Redacted)
 					b.emit(event)
@@ -228,6 +251,11 @@ func (b *traceBuilder) claude(l traceLine, e traceEntry) {
 			e.Summary = traceContextPreview("Message queue updated", traceWords(l.Operation))
 		}
 		b.emit(e)
+	case "cost-state":
+		if !b.claudeCost(l.raw, e.Source.Line) {
+			e.Kind, e.Text = "other", "Claude Code saved its cost record in a shape recap does not read."
+			b.emit(e)
+		}
 	case "progress", "file-history-snapshot", "custom-title",
 		"api-request-blob", "api-request-shape", "atis-latch", "last-prompt", "tools-used":
 		// Bookkeeping can repeat the same tool payload many times.
@@ -789,8 +817,9 @@ func (b *traceBuilder) result(e traceEntry, id string, output json.RawMessage, f
 	if e.Source.ItemID == "" && e.RecordType != "event_msg.item_completed" {
 		e.Source.ItemID = redact(id)
 	}
+	text, images := traceResultContent(output, b.Header.Redacted)
 	b.results = append(b.results, traceResult{
-		event: e, id: id, output: traceResultDisplay(output, b.Header.Redacted), failed: failed,
+		event: e, id: id, output: text, images: images, failed: failed,
 	})
 }
 
@@ -931,6 +960,34 @@ func redactTraceValue(value any, key string) any {
 		}
 	}
 	return value
+}
+
+// traceResultContent separates pictures from the text of a tool result, so their
+// bytes never show as text.
+func traceResultContent(raw json.RawMessage, redacted bool) (string, []TraceImage) {
+	var blocks []map[string]json.RawMessage
+	if json.Unmarshal(raw, &blocks) != nil || len(blocks) == 0 {
+		return traceResultDisplay(raw, redacted), nil
+	}
+	var images []TraceImage
+	rest := make([]json.RawMessage, 0, len(blocks))
+	var items []json.RawMessage
+	_ = json.Unmarshal(raw, &items)
+	for i, block := range blocks {
+		if img, ok := traceImageBlock(block); ok {
+			images = append(images, img)
+			continue
+		}
+		rest = append(rest, items[i])
+	}
+	if len(images) == 0 {
+		return traceResultDisplay(raw, redacted), nil
+	}
+	if len(rest) == 0 {
+		return "", images
+	}
+	joined, _ := json.Marshal(rest)
+	return traceResultDisplay(joined, redacted), images
 }
 
 func traceResultDisplay(raw json.RawMessage, redacted bool) string {

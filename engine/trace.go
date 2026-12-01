@@ -44,6 +44,7 @@ type TraceHeader struct {
 	FilesWritten   int                                    `json:"files_written"`
 	PossibleFiles  int                                    `json:"possible_files"`
 	Cost           *TraceCostSummary                      `json:"cost,omitempty"`
+	ReportedCost   *TraceReportedCost                     `json:"reported_cost,omitempty"`
 	Tokens         TraceTokens                            `json:"tokens"`
 	MalformedLines int                                    `json:"malformed_lines"`
 	Redacted       bool                                   `json:"redacted"`
@@ -51,6 +52,7 @@ type TraceHeader struct {
 	Records        map[string]TraceRecordCount            `json:"records"`
 	RunSettings    TraceSettings                          `json:"run_settings,omitempty"`
 	BlankLines     int                                    `json:"blank_lines,omitempty"`
+	ImagesOmitted  bool                                   `json:"-"`
 }
 
 // TraceRecordCount classifies each transcript record once.
@@ -108,7 +110,9 @@ type TraceEvent struct {
 	ThinkingDurationMS *int64                   `json:"thinking_duration_ms,omitempty"`
 	Tokens             *TraceTokens             `json:"tokens,omitempty"`
 	Call               *TraceCall               `json:"call,omitempty"`
+	Images             []TraceImage             `json:"images,omitempty"`
 	Write              *TraceWrite              `json:"write,omitempty"`
+	brief              string
 }
 
 // TraceSource identifies a part of the original record independently of export order.
@@ -233,6 +237,7 @@ type traceResult struct {
 	call         *traceEntry
 	id           string
 	output       string
+	images       []TraceImage
 	exitCode     *int64
 	failed       *bool
 	unknownStart bool
@@ -260,6 +265,8 @@ type traceBuilder struct {
 	records          map[int]traceRecord
 	recordNames      map[string]bool
 	codexItemTimes   map[string]traceItemTime
+	imageResults     map[string]string
+	imageNotes       map[string][]traceImageNote
 }
 
 func traceNumber(n int64) *int64 { return &n }
@@ -357,6 +364,7 @@ func ParseTraceWithPrices(r io.Reader, noRedact bool, pricePath string) (Trace, 
 		capacities: make(map[string]*int64), quota: make(map[string]json.RawMessage),
 		writes: make(map[*traceEntry][]TraceWrite), usage: make(map[string]*traceEntry),
 		agentByRecord: make(map[string]string), responses: make(map[string]map[string]*traceEntry), completions: make(map[string]traceCompletion),
+		imageResults: make(map[string]string), imageNotes: make(map[string][]traceImageNote),
 	}
 	header, rest := probeGemini(r)
 	if header.firstLine != 0 {
@@ -382,6 +390,9 @@ func ParseTraceWithPrices(r io.Reader, noRedact bool, pricePath string) (Trace, 
 				b.Header.MalformedLines++
 			} else {
 				line.fingerprint = traceFingerprint(raw)
+				if line.Type == "cost-state" {
+					line.raw = append([]byte(nil), raw...)
+				}
 				if b.Header.Tool != "" {
 					b.parseLine(line, order)
 				} else {
@@ -416,6 +427,7 @@ func ParseTraceWithPrices(r io.Reader, noRedact bool, pricePath string) (Trace, 
 type traceLine struct {
 	traceBilling
 	unreadable         bool
+	raw                []byte
 	order              int
 	fingerprint        string
 	Type               string          `json:"type"`
@@ -656,6 +668,8 @@ func (b *traceBuilder) finish(prices tracePriceList) Trace {
 		case "usage":
 			b.Header.Tokens.add(*e.Tokens)
 		}
+		cwd := b.Header.Cwd
+		e.brief = traceCallBrief(e.TraceEvent, e.Summary, func(file string) string { return traceRelativePath(cwd, file) })
 		e.Summary = traceSummary(e.TraceEvent)
 		if b.recordNames[e.Summary] || e.Summary == e.RecordType {
 			e.Summary = traceKindSummary(e.Kind) + " · " + e.Summary
@@ -729,6 +743,10 @@ func (b *traceBuilder) pairTools() {
 	pair := func(event *traceEntry, result traceResult) {
 		call := event.Call
 		call.Output, call.Error, call.ResultAt = &result.output, result.failed, result.event.Timestamp
+		if len(result.images) != 0 {
+			event.Images = append(event.Images, result.images...)
+		}
+		b.attachImageNotes(event, call.ID)
 		if result.exitCode != nil {
 			call.ExitCode = result.exitCode
 		}
@@ -758,6 +776,7 @@ func (b *traceBuilder) pairTools() {
 		}
 		if event == nil || event.Call.Output != nil {
 			result.event.Kind, result.event.Text = "tool_result", result.output
+			result.event.Images = result.images
 			result.event.resultBytes = len(result.output)
 			if result.id != "" {
 				result.event.Text = "Call " + result.id + "\n" + result.output
@@ -810,6 +829,9 @@ func (b *traceBuilder) pairTools() {
 			event.cwd = b.Header.Cwd
 		}
 		normalizeTraceCall(call, b.Header.Tool)
+		if b.Header.Tool == "claude" && call.Name == "Bash" && claudeBackground(call.Input) {
+			call.Background = true
+		}
 		if call.Command != "" && bashEdits == nil {
 			writes = addTraceScriptWrites(call.Command, writes)
 		}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">
 <meta name="color-scheme" content="light dark">
 <title>Session trace · recap</title>
 <style>
@@ -46,42 +46,30 @@ button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accen
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mono, time, pre, .path { font-family: var(--mono); }
 .muted, dt { color: var(--muted); }
-.masthead { display: flex; align-items: center; gap: 12px; margin-bottom: 7px; font-size: 12px; }
-.wordmark { color: var(--accent); font-weight: 750; letter-spacing: .025em; font-size: 14px; }
-.masthead .privacy { margin-left: auto; color: var(--muted); }
-.identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; }
-.clock-controls { display: flex; flex-wrap: wrap; gap: 5px; margin-left: auto; align-self: center; }
-.clock-controls select { min-height: 30px; font-size: 12px; }
-#cwd { margin-top: 5px; color: var(--muted); overflow-wrap: anywhere; }
-#tool-name { overflow-wrap: anywhere; }
-.facts {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-block: 1px solid var(--strong-rule); margin: 10px 0 7px; padding: 7px 0;
-}
-.facts > div { padding: 0 15px; border-right: 1px solid var(--rule); min-width: 0; }
-.facts > div:first-child { padding-left: 0; }
-.facts > div:last-child { border: 0; }
-dt { font-size: 11px; margin-bottom: 3px; }
-dd { overflow-wrap: anywhere; }
-.metric { font-weight: 650; font-size: 15px; font-variant-numeric: tabular-nums; }
-.metric-note { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .panel { border: 1px solid var(--strong-rule); border-radius: 10px; background: var(--sheet); min-width: 0; }
 .panel-head { padding: 6px 14px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
-.timeline-head { padding-block: 3px; }
+.timeline-head { padding-block: 2px; }
 .timeline-title { display: flex; align-items: baseline; gap: 10px; }
 .chart-actions, .diff-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-.chart-actions button { min-width: 29px; min-height: 29px; padding: 3px 7px; font-size: 12px; }
-.chart-wrap { padding: 0 14px 2px; border-bottom: 1px solid var(--rule); }
-.chart-plot { position: relative; }
+.chart-actions button { min-width: 26px; min-height: 25px; padding: 2px 7px; font-size: 12px; }
+.chart-wrap { padding: 0 14px 0; border-bottom: 1px solid var(--rule); }
+.chart-plot { position: relative; overflow-x: clip; }
 #chart { display: block; width: 100%; height: 114px; cursor: crosshair; border-radius: 5px; touch-action: pan-y; }
 .cursor-line { position: absolute; top: 4px; left: 0; border-left: 1px dashed var(--accent); pointer-events: none; }
 .cursor-line::after { content: ""; position: absolute; bottom: 0; left: -3px; width: 5px; height: 3px; background: var(--accent); }
-.chart-guide { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 14px; }
+.chart-guide { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 11px; line-height: 14px; flex: 1 1 auto; min-width: 0; }
+.timeline-head { gap: 6px 10px; flex-wrap: wrap; }
+@media (min-width: 1001px) {
+  /* One line, whatever the cursor readout says, so the pinned header keeps its height while scrolling. */
+  .timeline-head { flex-wrap: nowrap; }
+  .timeline-title, .chart-actions { flex: none; }
+  #chart-help { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 #chart-help { color: var(--muted); }
 #chart-help span { white-space: nowrap; }
 .hint-clear::before { content: "· "; }
 .shortcuts { position: relative; }
-.shortcuts > summary { padding: 5px 7px; border-radius: 5px; color: var(--accent); white-space: nowrap; }
+.shortcuts > summary { padding: 3px 7px; border-radius: 5px; color: var(--accent); white-space: nowrap; }
 .shortcuts > summary:hover, .shortcuts[open] > summary { background: var(--soft); }
 .shortcut-list {
   position: absolute; z-index: 1; top: calc(100% + 4px); right: 0;
@@ -93,11 +81,8 @@ dd { overflow-wrap: anywhere; }
 .shortcuts:not([open]) .shortcut-list { display: none; }
 .shortcut-list dt { margin: 0; font-size: inherit; }
 #chart-cursor { color: var(--accent); white-space: nowrap; font-size: 11px; }
-details.breakdown { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
-details.breakdown summary { cursor: pointer; width: fit-content; }
-#run-settings { margin: 0 0 7px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-#run-settings strong { color: var(--ink); font-weight: 600; }
 #key p { max-width: 100ch; }
+details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
 #key .key-heading { margin: 10px 0 0; color: var(--ink); font-weight: 600; }
 #key dl { columns: 2 380px; column-gap: 40px; margin: 4px 0 0; }
 #key dl > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 12px; padding: 2px 0; break-inside: avoid; }
@@ -106,75 +91,21 @@ details.breakdown summary { cursor: pointer; width: fit-content; }
 #records { margin-top: 8px; text-align: left; font-variant-numeric: tabular-nums; }
 #records caption { text-align: left; font-weight: 600; }
 #records th, #records td { padding: 2px 10px 2px 0; }
-.scratch-files > summary { cursor: pointer; padding: 6px 0; }
-details.breakdown p { margin-top: 7px; overflow-wrap: anywhere; }
+.side-files > summary { cursor: pointer; padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--rule); }
+.commit-list { padding: 6px 0 8px; }
+.commit-head { margin: 0; padding: 2px 12px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.commit-link {
+  display: flex; gap: 6px; align-items: baseline; width: 100%; min-height: 0; padding: 4px 12px; border: 0; border-radius: 0;
+  background: transparent; text-align: left; font-size: 12px; overflow: hidden; white-space: nowrap;
+}
+.commit-link > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
+.commit-link .mono { color: var(--accent); }
 .workspace { --files-width: clamp(235px, 21vw, 300px); padding-right: calc(var(--files-width) + 14px); }
 .pinned {
-  position: sticky; top: 0; z-index: 1; padding-top: 6px;
+  position: sticky; top: 0; z-index: 1; padding-top: 4px;
   background: var(--paper); box-shadow: 0 4px 6px -4px #0005;
 }
 .pinned-main { border-radius: 10px 10px 0 0; border-bottom: 0; }
-.events-head { justify-content: flex-start; padding-block: 4px; }
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 14px 6px; }
-.filters input { flex: 1 1 160px; min-width: 0; }
-.filters button, .filters input, .filters select, #clear-range { min-height: 29px; padding: 4px 8px; font-size: 12px; }
-#count, #range-times, #range-summary, #files-count { font-size: 12px; font-variant-numeric: tabular-nums; }
-#range-times { color: var(--accent); }
-#clear-range { min-height: 26px; margin-left: auto; color: var(--accent); white-space: nowrap; }
-.range-meta {
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-  gap: 4px 12px; padding: 0 14px 5px;
-}
-.range-meta[hidden] { display: none; }
-#range-summary { color: var(--muted); }
-.column-head, .row-button {
-  display: grid; align-items: center;
-}
-.column-head {
-  grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
-  gap: 12px; padding: 0 14px;
-  background: var(--soft); color: var(--muted); border-block: 1px solid var(--rule);
-  border-bottom-color: var(--strong-rule);
-  height: 27px; font-size: 11px; letter-spacing: .015em;
-}
-#events {
-  --row-note-width: 64px;
-  --row-gap: 12px;
-  --row-padding: 14px;
-  --row-chevron-width: 14px;
-  position: relative; min-height: max(100px, calc(100dvh - var(--pinned-height, 290px) - 1px));
-  border-top: 0; border-radius: 0 0 10px 10px;
-}
-.event { display: grid; grid-template-columns: minmax(0, 1fr); border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto 42px; }
-.event[hidden] { display: none; }
-/* An open row lays out at its real height, so jumps never measure a stale placeholder. */
-.event.open { content-visibility: visible; }
-#events button, #events summary, #events [tabindex] { scroll-margin-top: var(--pinned-height, 290px); }
-.row-button {
-  grid-area: 1 / 1;
-  /* Reserve the Add note column even when the button is elsewhere. */
-  grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) auto var(--row-note-width) var(--row-chevron-width);
-  column-gap: var(--row-gap); padding: 0 var(--row-padding);
-  width: 100%; min-height: 42px; border: 0; border-radius: 0; background: transparent; text-align: left;
-}
-.row-button:focus-visible { outline-offset: -2px; }
-.row-button[aria-expanded="true"] { background: var(--accent-soft); }
-.event.current .row-button { box-shadow: inset 3px 0 var(--accent); }
-.row-times { display: grid; gap: 2px; color: var(--muted); font-size: 11px; line-height: 1.15; }
-.row-times time { overflow-wrap: anywhere; }
-.kind { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; white-space: nowrap; }
-.kind.muted { white-space: normal; line-height: 1.2; }
-.kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
-.input { color: var(--input); } .output { color: var(--output); } .thinking { color: var(--thinking); }
-.tool { color: var(--tool); } .write { color: var(--write); }
-.summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.summary.mono { font-size: 12px; }
-.row-copy { grid-column: 3; min-width: 0; display: grid; gap: 2px; }
-.row-button:not(:has(.row-cost)) .row-copy { grid-column-end: 5; }
-.stop-mark { color: var(--remove-ink); font-weight: 600; }
-.row-metric { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chevron { grid-column: 6; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
-[aria-expanded="true"] .chevron { transform: rotate(225deg); }
 .body { padding: 12px 15px 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 .detail-label { margin: 11px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
 pre {
@@ -306,44 +237,6 @@ summary { cursor: pointer; }
   }
   .files-panel.open { display: flex; }
 }
-@media (max-width: 780px) {
-  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
-  .facts > div { padding: 0; border: 0; }
-  .column-head { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 7px; padding-inline: 9px; }
-  .row-button { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) auto var(--row-note-width) var(--row-chevron-width); }
-  #events { --row-gap: 7px; --row-padding: 9px; --row-chevron-width: 10px; }
-}
-@media (max-width: 420px) {
-  main { padding-inline: 10px; }
-  .clock-controls { margin-left: 0; }
-  .panel-head, .chart-wrap, .filters, .range-meta { padding-inline: 9px; }
-  .panel-head h2 { font-size: 15px; }
-  .timeline-title { display: grid; gap: 2px; }
-  .chart-actions { justify-content: flex-end; }
-  .chart-actions button { min-width: 25px; padding-inline: 5px; }
-  .hint-clear { display: block; }
-  .hint-clear::before { content: none; }
-  .filters input { flex-basis: 110px; }
-  .column-head, .row-button {
-    --row-time-width: clamp(80px, 26vw, 104px);
-    --row-kind-width: clamp(56px, 17vw, 64px);
-  }
-  .column-head { grid-template-columns: var(--row-time-width) var(--row-kind-width) minmax(0, 1fr) 8px; gap: 6px; }
-  .row-button {
-    grid-template-columns: var(--row-time-width) var(--row-kind-width) minmax(0, 1fr) var(--row-note-width) var(--row-chevron-width);
-    row-gap: 2px; padding-block: 4px;
-  }
-  .row-button:has(.row-cost) { grid-template-rows: auto 24px; }
-  .row-button:has(.row-cost) .row-copy { grid-column-end: 5; }
-  .row-button:not(:has(.row-cost)) .row-copy { grid-column-end: 4; }
-  .row-button .chevron { grid-column: 5; grid-row: 1; }
-  #events { --row-gap: 6px; --row-chevron-width: 8px; }
-  .summary {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-    white-space: normal; overflow-wrap: anywhere;
-  }
-  .row-button time, .kind, .summary.mono { font-size: 11px; }
-}
 /* Notes: a person's own words on an event, a moment or a period. Their colour is not a lane colour. */
 :root { --note: #ad3170; --note-soft: #fbf0f5; --note-rule: #ecc9da; }
 @media (prefers-color-scheme: dark) {
@@ -361,33 +254,8 @@ summary { cursor: pointer; }
 }
 .note-moment:hover:not(:disabled), #note-period:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); }
 #chart-cursor:empty + .note-moment { display: none; }
-#note-period { min-height: 26px; padding: 4px 8px; font-size: 12px; color: var(--note); white-space: nowrap; }
+#note-period { min-height: 25px; padding: 2px 7px; font-size: 12px; color: var(--note); white-space: nowrap; }
 #clear-range[hidden] + #note-period { display: none; }
-.note-add {
-  grid-area: 1 / 1; place-self: center end;
-  width: var(--row-note-width); white-space: nowrap;
-  margin-right: calc(var(--row-padding) + var(--row-chevron-width) + var(--row-gap));
-  min-height: 24px; padding: 2px 8px; font-size: 11px; color: var(--muted); background: var(--sheet); border-color: var(--rule);
-}
-.note-add:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); background: var(--sheet); }
-.note-add:focus-visible { outline-offset: 1px; }
-.note-block, .note-row {
-  display: grid; grid-template-columns: minmax(115px, 14%) 104px minmax(0, 1fr) 14px;
-  gap: 6px 12px; padding: 0 14px; border-bottom: 1px solid var(--rule);
-}
-.note-block { padding-bottom: 9px; }
-.note-block[hidden], .note-row[hidden] { display: none; }
-.event:has(+ .note-block:not([hidden])) { border-bottom-color: transparent; }
-.event.open:has(+ .note-block:not([hidden])) { border-bottom-color: var(--rule); }
-.event.open + .note-block { padding-top: 9px; }
-/* A row with a second line (tokens, a stop, held notes) sits tighter; keep its note as clear as on a one-line row. */
-.event:not(.open):has(.row-metric) + .note-block { padding-top: 3px; }
-.note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 3 / 5; }
-.note-row { align-items: start; padding-block: 8px; }
-.note-row > .row-times, .note-row > .kind { margin-top: 8px; }
-.body > .note-block { display: block; padding: 0; margin: 6px 0 10px; border: 0; }
-.row-metric.note-held { color: var(--note); }
-#events .note-block, #events .note-row { scroll-margin-top: var(--pinned-height, 290px); }
 .note-card {
   background: var(--note-soft); border-left: 2px solid var(--note); border-radius: 0 6px 6px 0;
   padding: 7px 10px 6px 11px; min-width: 0;
@@ -483,18 +351,7 @@ summary { cursor: pointer; }
 .note-toast[hidden] { display: none; }
 .note-toast.error { border-color: var(--remove-ink); color: var(--remove-ink); }
 .note-toast button { min-height: 22px; padding: 0 6px; border: 0; background: transparent; color: inherit; font-size: 14px; line-height: 1; }
-@media (max-width: 780px) {
-  .note-block, .note-row { grid-template-columns: minmax(104px, 17%) 80px minmax(0, 1fr) 10px; gap: 6px 7px; padding-inline: 9px; }
-}
-@media (max-width: 420px) {
-  .note-block, .note-row { grid-template-columns: 104px 84px minmax(0, 1fr) 8px; gap: 6px; }
-  .note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 1 / -1; }
-  .event:has(.row-cost) > .note-add { align-self: end; margin-bottom: 4px; }
-  .note-hint { display: none; }
-}
-</style>
 <style>
-.facts.with-cost { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .cost-status { font-size: 12px; color: var(--muted); margin-bottom: 7px; overflow-wrap: anywhere; }
 .cost-tables[hidden] { display: none; }
 .cost-tables { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 22px; margin: 8px 0 10px; }
@@ -511,13 +368,6 @@ summary { cursor: pointer; }
 #where-cost .carried-details { display: block; padding: 2px 0 1px; }
 .cost-table th, .cost-table td { vertical-align: baseline; }
 #where-cost .cost-table button { line-height: inherit; min-height: 0; }
-.row-cost { grid-column: 4; color: var(--muted); text-align: right; white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
-@media (max-width: 780px) {
-  .facts.with-cost { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 420px) {
-  .row-cost { grid-column: 2 / 4; grid-row: 2; }
-}
 #key .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 1px; vertical-align: -1px; background: var(--swatch); }
 .cost-breakdown { margin-bottom: 4px; }
 .cost-lines { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -530,29 +380,253 @@ summary { cursor: pointer; }
 .cost-note { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
 .cursor-cost::before { content: " · "; }
 .note-moment { white-space: nowrap; }
-@media (max-width: 780px) {
-  .cursor-cost { display: block; }
-  .cursor-cost::before { content: none; }
-}
+
 #file-cost { white-space: nowrap; font-variant-numeric: tabular-nums; }
 #file-chip.with-cost { max-width: min(355px, 100%); }
-@media (min-width: 1000px) {
-  .pinned:has(#chart.with-cost) { padding-top: 4px; }
-  .pinned-main:has(#chart.with-cost) .timeline-head { padding-block: 1px; }
-  .pinned-main:has(#chart.with-cost) .chart-actions button { min-height: 26px; }
-  .pinned-main:has(#chart.with-cost) .shortcuts > summary { padding-block: 2px; }
-  .pinned-main:has(#chart.with-cost) .events-head { padding-block: 2px; }
-  .pinned-main:has(#chart.with-cost) .filters { padding-bottom: 3px; }
-  .pinned-main:has(#chart.with-cost) .column-head { height: 24px; }
+/* Header: one compact band. Title, tool and model, facts and run settings, then the closed sections. */
+.top { margin-bottom: 8px; }
+.identity { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; min-width: 0; }
+.wordmark { color: var(--accent); font-weight: 750; letter-spacing: .025em; font-size: 13px; }
+.identity h1 { font-size: 19px; letter-spacing: -.03em; }
+#tool-name { color: var(--ink); font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+#cwd { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.privacy { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.clock-controls { display: flex; gap: 5px; margin-left: auto; align-self: center; }
+.clock-controls select { min-height: 26px; padding: 2px 6px; font-size: 12px; }
+.facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0;
+  border-block: 1px solid var(--strong-rule); margin: 6px 0 5px; padding: 5px 0;
+}
+.facts > div { padding: 0 12px; border-right: 1px solid var(--rule); min-width: 0; }
+.facts > div:first-child { padding-left: 0; }
+.facts > div:last-child { border: 0; }
+.facts dt { font-size: 11px; margin: 0 0 1px; }
+.metric { font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.metric-note { display: block; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.3; }
+.reported-cost { color: var(--ink); }
+#run-settings { margin: 0 0 3px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#run-settings strong { color: var(--ink); font-weight: 600; }
+.sections { display: flex; flex-wrap: wrap; gap: 0 18px; }
+details.breakdown { margin: 0; font-size: 12px; color: var(--muted); }
+details.breakdown[open] { flex-basis: 100%; order: 1; padding-bottom: 6px; }
+details.breakdown summary { cursor: pointer; width: fit-content; color: var(--accent); }
+#key-table dt, #key-marks dt, #key-kinds dt { font-size: 12px; }
+
+/* The pinned bar above the table. */
+.events-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; justify-content: flex-start; padding: 2px 10px 1px 14px; }
+.events-head h2 { margin-right: 2px; }
+.events-head input { flex: 1 1 160px; min-width: 0; max-width: 320px; }
+.events-head button, .events-head input, .events-head select, .filters button {
+  min-height: 26px; padding: 2px 8px; font-size: 12px;
+}
+.head-tools { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+#count { white-space: nowrap; }
+#count, #range-times, #range-summary, #files-count { font-size: 12px; font-variant-numeric: tabular-nums; }
+#range-times { color: var(--accent); }
+.range-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 0 10px 4px 14px; }
+.range-meta[hidden] { display: none; }
+#range-summary { color: var(--muted); }
+#clear-range { color: var(--accent); white-space: nowrap; }
+.range-meta p { line-height: 18px; }
+/* With a period selected, Clear range and Note this period take the hint's place. */
+@media (min-width: 601px) {
+  .timeline-head:has(#clear-range:not([hidden])) :is(#chart-help, .note-moment) { display: none; }
+}
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 5px; padding: 0 10px 2px 14px; }
+.filters .diff-actions button { min-height: 24px; padding: 1px 8px; }
+.filters .diff-actions { margin-left: auto; }
+.filters { flex-wrap: nowrap; }
+.kind-chips { display: flex; gap: 5px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding-block: 1px; }
+.kind-chips .chip { flex: none; }
+.kind-chips.overflows { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.filters > .file-chip, .filters > .sort-chip, .filters .diff-actions { flex: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 24px !important; padding: 1px 8px !important;
+  border-radius: 12px; font-size: 12px; color: var(--ink); border-color: var(--rule);
+}
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--chip, var(--muted)); }
+.chip .chip-count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chip[aria-pressed="true"] .chip-count { color: inherit; }
+.sort-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 2px 0 8px;
+  border: 1px solid var(--accent); border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 12px; white-space: nowrap;
+}
+.sort-chip[hidden] { display: none; }
+.filters .sort-chip button { min-height: 20px; padding: 0 6px; border: 0; background: transparent; color: inherit; text-decoration: underline; }
+.columns-control { position: relative; }
+.columns-menu {
+  position: absolute; z-index: 3; top: calc(100% + 4px); right: 0; width: 230px;
+  display: grid; gap: 2px; padding: 8px 10px 10px; border: 1px solid var(--strong-rule); border-radius: 7px;
+  background: var(--sheet); box-shadow: 0 6px 16px #0003; font-size: 12px;
+}
+.columns-menu[hidden] { display: none; }
+.columns-menu p { margin: 4px 0 2px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.columns-menu label { display: flex; align-items: center; gap: 7px; min-height: 24px; cursor: pointer; }
+.columns-menu input { min-height: 0; margin: 0; }
+.columns-menu .density { display: flex; gap: 0; margin-top: 2px; }
+.columns-menu .density button { flex: 1; min-height: 26px; border-radius: 0; font-size: 12px; }
+.columns-menu .density button:first-child { border-radius: 5px 0 0 5px; }
+.columns-menu .density button:last-child { border-radius: 0 5px 5px 0; margin-left: -1px; }
+
+/* The table. One template for the head, the rows and the response rows, set by the page from the shown columns. */
+#events {
+  --row-height: 24px; --indent: 14px;
+  position: relative; min-height: max(100px, calc(100dvh - var(--pinned-height, 290px) - 1px));
+  border-top: 0; border-radius: 0 0 10px 10px;
+}
+#events.comfortable { --row-height: 34px; }
+.column-head, .row-button, .group-button, .note-row, .note-block {
+  display: grid; grid-template-columns: var(--columns); column-gap: 8px; align-items: center; padding: 0 10px 0 14px;
+}
+.column-head {
+  background: var(--soft); color: var(--muted); border-block: 1px solid var(--rule); border-bottom-color: var(--strong-rule);
+  height: 22px; font-size: 11px; letter-spacing: .01em;
+}
+.column-head > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: inherit !important; font-size: 11px !important; color: inherit; }
+.column-head button {
+  min-height: 0; height: 22px; padding: 0; border: 0; background: transparent; color: inherit; font-size: inherit;
+  text-align: inherit; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.column-head button:hover:not(:disabled) { background: transparent; color: var(--ink); text-decoration: underline; }
+.column-head [aria-sort] button { color: var(--accent); font-weight: 650; }
+.column-head .num, .column-head .num button { text-align: right; }
+.column-head .c-summary { padding-left: 12px; }
+.event, .group-row { border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-block-size: auto var(--row-height); }
+.event { display: grid; grid-template-columns: minmax(0, 1fr); }
+.event[hidden], .group-row[hidden] { display: none; }
+.event.open { content-visibility: visible; }
+#events button, #events summary, #events [tabindex] { scroll-margin-top: var(--pinned-height, 290px); }
+/* Mixed type sizes in a row share one baseline; the line sits in the middle of the row. */
+.row-button, .group-button { align-items: baseline; align-content: center; }
+.row-button, .group-button {
+  grid-area: 1 / 1; width: 100%; min-height: var(--row-height); height: var(--row-height);
+  border: 0; border-radius: 0; background: transparent; text-align: left; font-size: 12px; line-height: 1.2;
+}
+.row-button:focus-visible, .group-button:focus-visible { outline-offset: -2px; }
+.row-button[aria-expanded="true"] { background: var(--accent-soft); }
+.event.current .row-button, .group-row.current .group-button { box-shadow: inset 3px 0 var(--accent); }
+.group-row { background: color-mix(in srgb, var(--soft) 55%, var(--sheet)); }
+.group-button { font-weight: 600; }
+.group-button .c-summary { font-weight: 600; }
+.cell { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-elapsed { grid-column: elapsed; } .c-time { grid-column: time; } .c-duration { grid-column: duration; } .c-kind { grid-column: kind; }
+.c-tool { grid-column: tool; } .c-summary { grid-column: summary; } .c-result { grid-column: result; } .c-read { grid-column: read; }
+.c-wrote { grid-column: wrote; } .c-cost { grid-column: cost; } .c-files { grid-column: files; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.c-elapsed { font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+.c-time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.c-duration, .c-read, .c-wrote, .row-cost, .c-files { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.c-duration.long { color: var(--ink); font-weight: 600; }
+.c-tool { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.kind { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kind.muted { color: var(--muted); }
+.kind::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.kind.response { color: var(--ink); }
+.kind.response::before { border-radius: 1px; }
+.input { color: var(--input); } .output { color: var(--output); } .thinking { color: var(--thinking); }
+.tool { color: var(--tool); } .write { color: var(--write); } .commit { color: var(--accent); }
+.c-summary { display: flex; align-items: center; gap: 4px; padding-left: calc(var(--level, 0) * var(--indent)); }
+.summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.summary.mono { font-size: 11.5px; }
+.twisty {
+  flex: none; width: 16px; height: 18px; margin-left: -4px; display: inline-grid; place-items: center; border-radius: 3px; color: var(--muted);
+}
+.twisty::before { content: ""; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-1px, -1px); }
+.folded .twisty::before { transform: rotate(-45deg); }
+.twisty:hover { background: var(--strong-rule); color: var(--ink); }
+.twisty.none { visibility: hidden; }
+.fold-count { flex: none; color: var(--muted); font-size: 11px; font-weight: 400; }
+.c-result { font-size: 11.5px; }
+.c-result.ok { color: var(--muted); }
+.c-result.bad, .stop-mark { color: var(--remove-ink); font-weight: 600; }
+.c-result.running { color: var(--write); font-weight: 600; }
+.c-files .add { color: var(--add-ink); }
+.c-files .remove { color: var(--remove-ink); }
+.c-files .why { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+#events.outline .on-group { visibility: hidden; }
+.note-held { flex: none; color: var(--note); font-size: 11px; border: 1px solid var(--note-rule); border-radius: 3px; padding: 0 4px; }
+.body { padding: 10px 14px 14px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.row-facts { display: flex; flex-wrap: wrap; gap: 3px 14px; margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.row-facts b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.row-facts .bad { color: var(--remove-ink); }
+.capped .more { margin-top: 5px; font-size: 12px; min-height: 26px; padding: 2px 8px; }
+.pictures { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.picture { margin: 0; max-width: min(100%, 560px); }
+.picture img { display: block; max-width: 100%; max-height: 50vh; height: auto; border: 1px solid var(--rule); border-radius: 5px; background: var(--soft); }
+.picture figcaption { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.source-record { margin-top: 10px; font-size: 12px; color: var(--muted); }
+.source-record > summary { width: fit-content; }
+.source-record dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin-top: 6px; }
+.source-record dt { margin: 0; font-size: 12px; }
+.source-record dd { font-family: var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.event-detail { margin-top: 7px; }
+.event-detail > summary {
+  border: 1px solid var(--rule); border-radius: 5px; padding: 5px 9px; font-size: 12px;
+  font-weight: 600; background: var(--soft); overflow-wrap: anywhere;
+}
+.event-detail[open] > summary { margin-bottom: 5px; }
+
+/* Notes sit in the Summary column and run to the end of the row. */
+.note-add {
+  grid-area: 1 / 1; place-self: center end; margin-right: 8px; white-space: nowrap;
+  min-height: 20px; padding: 1px 8px; font-size: 11px; color: var(--muted); background: var(--sheet); border-color: var(--rule);
+}
+.note-add:hover:not(:disabled) { color: var(--note); border-color: var(--note-rule); background: var(--sheet); }
+.note-add:focus-visible { outline-offset: 1px; }
+.note-block { padding-bottom: 7px; border-bottom: 1px solid var(--rule); row-gap: 6px; }
+.note-block[hidden], .note-row[hidden] { display: none; }
+.event:has(+ .note-block:not([hidden])) { border-bottom-color: transparent; }
+.event.open:has(+ .note-block:not([hidden])) { border-bottom-color: var(--rule); }
+.event.open + .note-block { padding-top: 8px; }
+.note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: summary / end; }
+.note-row { align-items: start; padding-block: 6px; border-bottom: 1px solid var(--rule); }
+.note-row > .c-elapsed { grid-column: elapsed; margin-top: 7px; }
+.note-row > .c-time { grid-column: time; margin-top: 7px; }
+.note-row > .kind { grid-column: kind; margin-top: 7px; }
+.body > .note-block { display: block; padding: 0; margin: 6px 0 10px; border: 0; }
+#events .note-block, #events .note-row { scroll-margin-top: var(--pinned-height, 290px); }
+.row-cost { color: var(--muted); }
+
+@media (max-width: 780px) {
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; }
+  .facts > div { padding: 0; border: 0; }
+  .head-tools { margin-left: 0; }
+}
+@media (max-width: 600px) {
+  main { padding-inline: 10px; }
+  .identity h1 { font-size: 17px; }
+  .clock-controls { margin-left: 0; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel-head, .chart-wrap, .filters, .range-meta, .events-head { padding-inline: 9px; }
+  .column-head, .row-button, .group-button, .note-row, .note-block { padding-inline: 9px; column-gap: 7px; }
+  .panel-head h2 { font-size: 15px; }
+  .timeline-title { display: grid; gap: 2px; }
+  .chart-actions { justify-content: flex-end; }
+  .chart-actions button { min-width: 25px; padding-inline: 5px; }
+  .hint-clear { display: block; }
+  .hint-clear::before { content: none; }
+  .events-head input { flex-basis: 100%; max-width: none; order: 5; }
+  .filters .diff-actions { margin-left: 0; }
+  .filters { flex-wrap: wrap; }
+  .columns-control { display: none; }
+  .timeline-title { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  .note-block > *, .note-row > .note-card, .note-row > .note-editor { grid-column: 1 / -1; }
+  .note-hint { display: none; }
+  #events { --indent: 10px; }
+  .shortcut-list { gap: 2px 10px; padding: 7px 9px; font-size: 11px; line-height: 14px; }
 }
 </style>
 </head>
 <body>
 <main>
-  <header>
-    <div class="masthead"><span class="wordmark">recap</span><span class="privacy" id="privacy"></span></div>
+  <header class="top">
     <div class="identity">
-      <h1>Session trace</h1><span id="tool-name" class="muted"></span>
+      <span class="wordmark">recap</span>
+      <h1>Session trace</h1>
+      <span id="tool-name"></span>
+      <span id="cwd" class="mono"></span>
+      <span class="privacy" id="privacy"></span>
       <div class="clock-controls">
         <select id="clock-format" aria-label="Clock format">
           <option value="12">12-hour</option><option value="24">24-hour</option>
@@ -562,10 +636,10 @@ summary { cursor: pointer; }
         </select>
       </div>
     </div>
-    <p id="cwd" class="mono"></p>
     <dl class="facts" id="facts"></dl>
     <p id="run-settings" hidden></p>
     <p class="cost-status" id="cost-status" hidden></p>
+    <div class="sections">
     <details class="breakdown">
       <summary>Tool and token breakdown</summary>
       <p id="tools-detail"></p>
@@ -581,9 +655,21 @@ summary { cursor: pointer; }
       <summary>What am I looking at</summary>
       <p class="key-heading">Kinds of row</p>
       <dl id="key-kinds"></dl>
+      <p class="key-heading">In the events table</p>
+      <dl id="key-table">
+        <div><dt>Outline</dt><dd>Rows group by model response. A response row sums its parts: how long the step took, what it cost, its result and the lines it changed. Commands and file changes sit under the call that made them. Use the arrow beside a row, or Left and Right Arrow, to fold and unfold.</dd></div>
+        <div><dt>Read</dt><dd>Tokens the model was given to read for a response, including tokens reused from cache.</dd></div>
+        <div><dt>Wrote</dt><dd>Tokens the model produced for a response.</dd></div>
+        <div><dt>Duration</dt><dd>How long a call kept the model waiting, how long thinking took, or how long the model took to respond.</dd></div>
+        <div><dt>Files</dt><dd>Lines added and removed, when the session recorded them.</dd></div>
+        <div><dt>Keys</dt><dd>In the table, Up and Down Arrow move between rows, Right and Left Arrow unfold and fold, and Enter opens a row.</dd></div>
+      </dl>
       <p class="key-heading">On the timeline</p>
       <dl id="key-marks">
-        <div><dt>Bars</dt><dd>An event in its lane, from when it started to when it ended.</dd></div>
+        <div><dt>Bars</dt><dd>An event in its lane, from when it started to when it ended. Tool calls that overlap stack in up to three rows.</dd></div>
+        <div><dt>Thin lines</dt><dd>A command that kept running in the background after the model moved on.</dd></div>
+        <div><dt>Red bars</dt><dd>A command or tool call that failed.</dd></div>
+        <div><dt>Commit flags</dt><dd>A Git commit made in the session, in the Disk write lane.</dd></div>
         <div><dt>Hollow ticks</dt><dd>Possible file writes inferred from shell commands.</dd></div>
         <div><dt>Diamond marks</dt><dd>A response or turn that stopped in an unusual way.</dd></div>
         <div><dt>Context size</dt><dd>How many tokens the model was given to read for each response, with the peak named.</dd></div>
@@ -598,6 +684,7 @@ summary { cursor: pointer; }
       <p>Estimated carried cost comes from input that later responses read again. It covers part of the session total.</p>
       <div class="cost-tables" id="carried-tables"></div>
     </details>
+    </div>
   </header>
   <div class="workspace">
     <section aria-labelledby="events-title">
@@ -606,24 +693,11 @@ summary { cursor: pointer; }
           <section aria-labelledby="overview-title">
             <div class="panel-head timeline-head">
               <div class="timeline-title">
-                <h2 id="overview-title">Timeline overview</h2>
+                <h2 id="overview-title">Timeline</h2>
                 <span id="chart-cursor" class="mono"></span>
               </div>
-              <div class="chart-actions">
-                <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
-                <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
-                <button id="zoom-selection" type="button" disabled>Zoom to selection</button>
-                <button id="reset" type="button">Reset</button>
-              </div>
-            </div>
-            <div class="chart-wrap">
-              <div class="chart-plot">
-                <canvas id="chart" tabindex="0" aria-label="Event timeline" aria-describedby="chart-help chart-keyboard-help"></canvas>
-                <p id="chart-keyboard-help" hidden>Use Left or Right Arrow to step between events. Hold Shift to extend the range. Enter zooms to the range. Escape clears it. Open Shortcuts for more controls.</p>
-                <span class="cursor-line" id="cursor-line" aria-hidden="true" hidden></span>
-              </div>
               <div class="chart-guide">
-                <p id="chart-help"><span>Drag to select a period ·</span> <span>Click to jump to an event</span> <span class="hint-clear">Double-click to clear</span></p>
+                <p id="chart-help"><span>Drag to select a period ·</span> <span>Click to jump</span> <span class="hint-clear">Double-click to clear</span></p>
                 <details class="shortcuts" id="shortcuts">
                   <summary>Shortcuts</summary>
                   <dl class="shortcut-list" id="chart-shortcuts">
@@ -638,12 +712,39 @@ summary { cursor: pointer; }
                   </dl>
                 </details>
               </div>
+              <div class="chart-actions">
+                <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+                <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+                <button id="clear-range" type="button" hidden>Clear range</button>
+                <button id="zoom-selection" type="button" disabled>Zoom to selection</button>
+                <button id="reset" type="button">Reset</button>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <div class="chart-plot">
+                <canvas id="chart" tabindex="0" aria-label="Event timeline" aria-describedby="chart-help chart-keyboard-help"></canvas>
+                <p id="chart-keyboard-help" hidden>Use Left or Right Arrow to step between events. Hold Shift to extend the range. Enter zooms to the range. Escape clears it. Open Shortcuts for more controls.</p>
+                <span class="cursor-line" id="cursor-line" aria-hidden="true" hidden></span>
+              </div>
             </div>
           </section>
           <div class="panel-head events-head">
             <h2 id="events-title">Events</h2>
             <span id="count" class="muted" aria-live="polite"></span>
-            <button id="clear-range" type="button" hidden>Clear range</button>
+            <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
+            <button id="failed-only" type="button" aria-pressed="false">Failed only</button>
+            <select id="slower-than" aria-label="Duration">
+              <option value="">Any duration</option><option value="1000">Slower than 1 s</option><option value="5000">Slower than 5 s</option>
+              <option value="30000">Slower than 30 s</option><option value="60000">Slower than 1 min</option><option value="300000">Slower than 5 min</option>
+            </select>
+            <span class="head-tools">
+              <button id="fold-all" type="button" aria-pressed="false">Fold to responses</button>
+              <span class="columns-control">
+                <button id="columns-button" type="button" aria-expanded="false" aria-controls="columns-menu">Columns</button>
+                <div class="columns-menu" id="columns-menu" role="group" aria-label="Columns and row height" hidden></div>
+              </span>
+              <button id="files-toggle" type="button" aria-controls="files-panel" aria-expanded="false">Files</button>
+            </span>
           </div>
           <div class="range-meta" id="range-meta" hidden>
             <p id="range-times"></p>
@@ -651,16 +752,14 @@ summary { cursor: pointer; }
           </div>
           <div class="filters" role="search" aria-label="Filter events">
             <span class="file-chip" id="file-chip" hidden><span>File</span><b id="file-chip-name"></b><button id="file-chip-clear" type="button" aria-label="Show all files">×</button></span>
-            <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
-            <select id="kind-filter" aria-label="Event kind"><option value="">All kinds</option></select>
-            <button id="writes-only" type="button" aria-pressed="false">Disk writes only</button>
+            <span class="sort-chip" id="sort-chip" hidden><span id="sort-chip-name"></span><button id="sort-clear" type="button">Time order</button></span>
+            <span class="kind-chips" id="kind-chips" role="group" aria-label="Kinds of event"></span>
             <div class="diff-actions">
               <button id="expand-diffs" type="button">Expand all diffs</button>
               <button id="collapse-diffs" type="button">Collapse all</button>
             </div>
-            <button id="files-toggle" type="button" aria-controls="files-panel" aria-expanded="false">Files</button>
           </div>
-          <div class="column-head" aria-hidden="true"><span>Elapsed / Time</span><span>Kind</span><span>Summary</span></div>
+          <div class="column-head" id="column-head" role="row"></div>
         </div>
         <aside class="panel files-panel" id="files-panel" aria-labelledby="files-title">
           <div class="panel-head"><h2 id="files-title">Files</h2><span id="files-count" class="muted"></span></div>
@@ -759,9 +858,22 @@ function costTable(title, entries) {
   return table;
 }
 
-let expensiveFirst = false;
+// Claude Code saves its own running cost. It shows beside recap's estimate, never as a row.
+function reportedCostNote() {
+  const reported = header.reported_cost;
+  if (!reported) return null;
+  const note = element("span", "metric-note");
+  note.append(element("span", "reported-cost", reported.source + " reported " + money(reported.total_usd)));
+  if (header.cost?.responses_priced) note.append(", recap estimates " + money(header.cost.total));
+  note.title = reported.source + " saved this figure in the session file. It uses the prices Claude Code knows and can count requests the transcript does not show.";
+  return note;
+}
+
 function renderCostHeader() {
   const cost = header.cost;
+  if (!cost || !cost.responses_priced) {
+    if (header.reported_cost) fact("Reported cost", money(header.reported_cost.total_usd), reportedCostNote());
+  }
   if (!cost) return;
   const status = byID("cost-status");
   const gaps = Object.entries(cost.unpriced ?? {}).map(([message, n]) => message + " (" + number(n) + " " + noun(n, "response") + ")");
@@ -771,8 +883,11 @@ function renderCostHeader() {
   }
   if (!cost.responses_priced) return;
   byID("facts").classList.add("with-cost");
-  fact("Estimated cost", money(cost.total), "List prices in USD · " + cost.price_list_date +
+  const listNote = element("span", "metric-note", "List prices in USD · " + cost.price_list_date +
     (cost.base_price_list_date ? " (base " + cost.base_price_list_date + ")" : ""));
+  const reported = reportedCostNote();
+  fact("Estimated cost", money(cost.total), reported ?? listNote);
+  if (reported) byID("facts").lastChild.querySelector("dd").title = listNote.textContent;
   const breakdown = byID("cost-tables");
   breakdown.hidden = false;
   breakdown.append(
@@ -784,22 +899,6 @@ function renderCostHeader() {
       return [event ? eventLink(elapsed(events[index].offset_ms) + " · " + label, index, "event-link") : label, total];
     }))
   );
-  const order = element("button", "", "Most expensive first");
-  order.type = "button";
-  order.id = "cost-order";
-  order.setAttribute("aria-pressed", "false");
-  order.addEventListener("click", () => {
-    expensiveFirst = !expensiveFirst;
-    order.setAttribute("aria-pressed", String(expensiveFirst));
-    const indices = rows.map((_, i) => i);
-    if (expensiveFirst) indices.sort(compareCost);
-    const ordered = document.createDocumentFragment();
-    for (const i of indices) ordered.append(rows[i]);
-    list.prepend(ordered);
-    placeNoteRows();
-    resetFilters();
-  });
-  writesOnly.after(order);
   const fileCost = element("span");
   fileCost.id = "file-cost";
   fileCost.hidden = true;
@@ -808,15 +907,11 @@ function renderCostHeader() {
   renderCarriedCosts();
 }
 
-function compareCost(a, b) {
-  return (events[b].cost?.total ?? -1) - (events[a].cost?.total ?? -1) || a - b;
-}
-
-// Standalone notes (moments and periods) sit at their time, or last when rows go by cost.
+// Standalone notes (moments and periods) sit at their time, or last when the table is sorted.
 // Notes on an event follow that event's row either way, and carry no cost.
 function placeNoteRows() {
   for (const {note, node} of noteRows) {
-    const next = expensiveFirst || note.offset_ms == null ? -1 : events.findIndex(e => e.offset_ms != null && e.offset_ms > note.offset_ms);
+    const next = sortKey || note.offset_ms == null ? -1 : events.findIndex(e => e.offset_ms != null && e.offset_ms > note.offset_ms);
     (next < 0 ? empty : rows[next]).before(node);
   }
 }
@@ -1041,12 +1136,12 @@ function appendCostDetails(e, field, body) {
   appendCarriedDetails(e, field);
 }
 
-const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels, notes: pageNotes = [], notes_api: notesAPI} = JSON.parse(document.getElementById("trace-data").textContent);
+const {header, events, clock, diffs, paths: relativePaths, event_labels: eventLabels, briefs = {}, images = {}, images_omitted: imagesOmitted = false, notes: pageNotes = [], notes_api: notesAPI} = JSON.parse(document.getElementById("trace-data").textContent);
 const byID = id => document.getElementById(id);
 const labels = {
   input: "Input", output: "Output", thinking: "Thinking", tool: "Tool call", write: "Disk write", commit: "Commit",
   tool_result: "Tool result", usage: "Token usage", session_start: "Session", turn_context: "Context",
-  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Unrecognized", notice: "Notice", context: "Context added", queue: "Queue", settings: "Settings", quota: "Quota"
+  turn_start: "Turn start", turn_end: "Turn end", compaction: "Compaction", other: "Other record", notice: "Notice", context: "Context added", queue: "Queue", settings: "Settings", quota: "Quota"
 };
 const kindDescriptions = {
   input: "A message from the person or program that started or steered the session.",
@@ -1062,7 +1157,7 @@ const kindDescriptions = {
   turn_start: "The start of a recorded turn.",
   turn_end: "The end of a recorded turn.",
   compaction: "Older material was condensed before the model read it again.",
-  other: "A record the trace could not interpret.",
+  other: "A record this version of recap does not read. Open the row for its type and details.",
   notice: "A message about how the session ran.",
   context: "Something the CLI gave the model to read.",
   queue: "A message entered, left, or changed in the queue.",
@@ -1081,7 +1176,8 @@ const tokenLabels = {input: "input", output: "output", cached: "cached", cache_w
 const lanes = ["input", "output", "thinking", "tool", "write"];
 const tokenText = tokens => Object.entries(tokenLabels)
   .filter(([key]) => tokens[key] != null).map(([key, label]) => number(tokens[key]) + " " + label).join(" · ");
-const number = n => Number(n).toLocaleString();
+const numberFormat = new Intl.NumberFormat();
+const number = n => numberFormat.format(Number(n));
 const noun = (n, word) => n === 1 ? word : word + "s";
 const compactTokens = n => n < 1000 ? String(n) : (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
 const inputIncludesCache = header.tool === "codex" || header.tool === "gemini";
@@ -1202,6 +1298,8 @@ function updateClock() {
   configureClock();
   for (const node of document.querySelectorAll("[data-wall-time]")) node.textContent = wallTime(node.dataset.wallTime);
   for (const node of document.querySelectorAll("[data-clock-date]")) node.textContent = dateFormat.format(zonedDate(node.dataset.clockDate));
+  for (const node of document.querySelectorAll("[data-clock-time]")) node.textContent = clockTime(node.dataset.clockTime);
+  renderColumnHead();
   updateChartHover(hovered, hoveredContext);
   updateRangeTimes();
 }
@@ -1289,8 +1387,10 @@ for (const [type, count] of Object.entries(header.records ?? {})) {
 const list = byID("events");
 const pinned = byID("pinned");
 const search = byID("search");
-const kindFilter = byID("kind-filter");
-const writesOnly = byID("writes-only");
+const failedOnly = byID("failed-only");
+const slowerThan = byID("slower-than");
+const foldAll = byID("fold-all");
+const kindChips = byID("kind-chips");
 const expandDiffs = byID("expand-diffs");
 const collapseDiffs = byID("collapse-diffs");
 const callWrites = new Map();
@@ -1309,65 +1409,469 @@ let contextRows = new Map();
 let matching = [], visible = [], cursor = -1, searchDelay, scrollFrame, drawFrame;
 let range, keyboardAnchor, selectedFile = null;
 let jumpTop, naturalScrollEnd;
+// The table's sort: null for time order, else a column key and a direction.
+let sortKey = null, sortDescending = true;
+const kindsShown = new Set();
+const stored = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem("recap-trace:" + key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+const store = (key, value) => {
+  try {
+    localStorage.setItem("recap-trace:" + key, JSON.stringify(value));
+  } catch {}
+};
 
-function rowFor(e, i) {
-  const row = element("article", "event");
-  const button = element("button", "row-button");
-  button.type = "button";
-  button.dataset.index = i;
-  button.setAttribute("aria-expanded", "false");
+// Columns, in order. Numbers sit right-aligned in tabular figures.
+const columns = [
+  {key: "elapsed", label: "Elapsed", width: "60px", num: true, sort: "time"},
+  {key: "time", label: "Time", width: "80px", num: true, sort: "time"},
+  {key: "duration", label: "Duration", width: "58px", num: true, sort: "duration"},
+  {key: "kind", label: "Kind", width: "94px"},
+  {key: "tool", label: "Tool", width: "60px"},
+  {key: "summary", label: "Summary", width: "minmax(120px, 1fr)", always: true},
+  {key: "result", label: "Result", width: "64px"},
+  {key: "read", label: "Read", width: "50px", num: true, sort: "read", title: "Tokens the model was given to read"},
+  {key: "wrote", label: "Wrote", width: "46px", num: true, sort: "wrote", title: "Tokens the model produced"},
+  {key: "cost", label: "Cost", width: "60px", num: true, sort: "cost", title: "Estimated cost at list prices"},
+  {key: "files", label: "Files", width: "76px", num: true, sort: "files", title: "Lines added and removed"}
+];
+const narrowColumns = new Set(["elapsed", "kind", "summary", "result"]);
+const narrowQuery = matchMedia("(max-width: 600px)");
+const hasPrices = Boolean(header.cost?.responses_priced);
+let hiddenColumns = new Set(stored("hidden-columns", []));
+if (!hasPrices) hiddenColumns.add("cost");
+const columnStyle = element("style");
+document.head.append(columnStyle);
+
+// Three widths: everything chosen; at 1000 px and less without Time, Tool, Read and Wrote;
+// at 600 px and less only Elapsed, Kind, Summary and Result. The open row shows the rest.
+const mediumHidden = new Set(["time", "tool", "read", "wrote"]);
+function shownColumns(size = narrowQuery.matches ? "narrow" : matchMedia("(max-width: 1000px)").matches ? "medium" : "wide") {
+  return columns.filter(c => (c.always || !hiddenColumns.has(c.key)) &&
+    (size !== "narrow" || narrowColumns.has(c.key)) && (size !== "medium" || !mediumHidden.has(c.key)));
+}
+
+// Every layout is written as CSS, so a resize needs no script.
+function layoutColumns() {
+  const rules = size => {
+    const shown = shownColumns(size);
+    const width = c => size === "narrow" && c.key === "kind" ? "74px" : c.width;
+    const template = shown.map(c => "[" + c.key + "] " + width(c)).join(" ") + " [end]";
+    const hidden = columns.filter(c => !shown.includes(c)).map(c => ".c-" + c.key).join(", ");
+    return "#pinned, #events { --columns: " + template + "; }" + (hidden ? hidden + " { display: none !important; }" : "");
+  };
+  columnStyle.textContent = rules("wide") + "@media (max-width: 1000px) {" + rules("medium") + "}" +
+    "@media (max-width: 600px) {" + rules("narrow") + "}";
+}
+
+// Values each row shows, computed once.
+const status = {ok: "ok", failed: "failed", running: "still running"};
+function eventResult(e) {
+  if (markedStop(e) && e.kind !== "turn_end") return {text: e.stop_label, cls: "bad stop-mark"};
+  const c = e.call;
+  if (!c) return null;
+  if (c.exit_code != null && c.exit_code !== 0) return {text: "exit " + c.exit_code, cls: "bad", failed: true};
+  if (c.status === "failed") return {text: "failed", cls: "bad", failed: true};
+  if (c.status === "running") return {text: "still running", cls: "running"};
+  if (c.status === "ok") return {text: "ok", cls: "ok"};
+  return null;
+}
+function eventDuration(e) {
+  if (e.call) return e.call.duration_ms ?? null;
+  if (e.kind === "thinking") return e.thinking_duration_ms ?? e.wait_ms ?? null;
+  return e.wait_ms ?? null;
+}
+function eventTokens(e) {
+  const usage = e.usage ?? (e.kind === "usage" ? e.tokens : null);
+  return usage ? {read: contextSize(usage), wrote: usage.output ?? null} : {read: null, wrote: null};
+}
+function diffCounts(list) {
+  let added = 0, removed = 0, counted = false;
+  for (const diff of list) {
+    if (diff.added == null && diff.removed == null) continue;
+    counted = true;
+    added += diff.added ?? 0;
+    removed += diff.removed ?? 0;
+  }
+  return counted ? {added, removed} : null;
+}
+function eventFiles(e) {
+  if (e.write) return diffCounts([diffs[e.id]]);
+  if (e.commit) return e.commit.lines_added != null || e.commit.lines_removed != null ?
+    {added: e.commit.lines_added ?? 0, removed: e.commit.lines_removed ?? 0} : null;
+  if (!e.call) return null;
+  const all = [];
+  for (const id of [e.id, ...e.call.children ?? []]) for (const writes of callWrites.get(id)?.values() ?? []) all.push(...writes);
+  return diffCounts(all);
+}
+const facts = events.map(e => ({duration: eventDuration(e), ...eventTokens(e), cost: e.cost?.total ?? null, files: eventFiles(e), result: eventResult(e)}));
+
+// The outline: each event's parent is the call that ran it or caused it, else its model response.
+// A response with two or more parts gets a row of its own that sums them.
+const responseKinds = new Set(["thinking", "output", "tool", "usage", "tool_result", "commit", "write"]);
+const parentOf = new Array(events.length).fill(null);
+const childrenOf = new Map();
+const groups = [];
+const groupOf = new Map();
+{
+  const byResponse = new Map();
+  events.forEach((e, i) => {
+    const link = e.write?.call_event ?? e.commit?.call_event ?? e.call?.parent_event;
+    const parent = link != null ? eventIndex.get(link) : undefined;
+    if (parent != null && parent !== i) {
+      parentOf[i] = "e" + parent;
+      return;
+    }
+    if (!e.response_event || !responseKinds.has(e.kind) || e.setup) return;
+    if (!byResponse.has(e.response_event)) byResponse.set(e.response_event, []);
+    byResponse.get(e.response_event).push(i);
+  });
+  for (const [response, members] of byResponse) {
+    if (members.filter(i => events[i].kind !== "usage").length < 2) continue;
+    const g = groups.length;
+    const first = members.find(i => events[i].kind !== "usage");
+    const group = {key: "g" + g, index: g, response, primary: eventIndex.get(response), members, first};
+    groups.push(group);
+    for (const i of members) {
+      parentOf[i] = group.key;
+      groupOf.set(i, group);
+    }
+  }
+  events.forEach((e, i) => {
+    const parent = parentOf[i];
+    if (parent == null) return;
+    if (!childrenOf.has(parent)) childrenOf.set(parent, []);
+    childrenOf.get(parent).push(i);
+  });
+}
+function descendants(key, into = []) {
+  for (const i of childrenOf.get(key) ?? []) {
+    into.push(i);
+    descendants("e" + i, into);
+  }
+  return into;
+}
+// A response row's totals: its span of time, its worst result, its lines changed, and the response's tokens and cost.
+for (const group of groups) {
+  const all = descendants(group.key);
+  group.all = all;
+  const primary = events[group.primary];
+  let start = Infinity, end = -Infinity, lastPart = -Infinity;
+  for (const i of all) {
+    const e = events[i];
+    if (e.offset_ms == null) continue;
+    start = Math.min(start, e.offset_ms);
+    lastPart = Math.max(lastPart, e.offset_ms);
+    end = Math.max(end, e.offset_ms + (e.call?.duration_ms ?? 0));
+  }
+  if (primary?.wait_ms != null && lastPart > -Infinity) start = Math.min(start, lastPart - primary.wait_ms);
+  const results = all.map(i => facts[i].result).filter(Boolean);
+  const writes = all.filter(i => events[i].write).map(i => diffs[events[i].id]);
+  const tools = [...new Set(all.flatMap(i => events[i].call && !events[i].call.parent_event ? [events[i].call.name] : []))];
+  const parts = [];
+  const text = group.members.map(i => events[i]).find(e => e.kind === "output");
+  if (text) parts.push(eventLabels[text.id]?.summary ?? text.summary);
+  for (const i of group.members) {
+    const e = events[i];
+    if (e.call) parts.push(e.call.name + " " + (briefs[e.id] ?? ""));
+    if (e.kind === "commit") parts.push("commit " + e.commit.hash);
+  }
+  if (!parts.length) parts.push(eventLabels[events[group.first].id]?.summary ?? events[group.first].summary);
+  Object.assign(group, {
+    start: start === Infinity ? null : start, offset: events[group.first].offset_ms, timestamp: events[group.first].timestamp,
+    duration: start === Infinity ? null : end - start, tools: tools.join(", "), summary: parts.map(part => part.trim()).join(" · "),
+    result: results.find(r => r.failed) ?? results.find(r => r.cls === "running") ?? results.find(r => r.cls?.includes("stop-mark")) ?? results[0] ?? null,
+    files: diffCounts(writes), read: primary ? facts[group.primary].read : null, wrote: primary ? facts[group.primary].wrote : null,
+    cost: primary?.cost?.total ?? null
+  });
+}
+// Time order with each group at its first part and children under their parent.
+const outline = [];
+{
+  const top = [];
+  events.forEach((e, i) => { if (parentOf[i] == null) top.push({at: i, node: i}); });
+  for (const group of groups) top.push({at: group.first - 0.5, node: group});
+  top.sort((a, b) => a.at - b.at);
+  const walk = (node, depth) => {
+    outline.push({node, depth});
+    const key = typeof node === "number" ? "e" + node : node.key;
+    for (const i of childrenOf.get(key) ?? []) walk(i, depth + 1);
+  };
+  for (const {node} of top) walk(node, 0);
+}
+const folded = new Set();
+
+function cell(column, className, text) {
+  const node = document.createElement("span");
+  node.className = "cell c-" + column + (className ? " " + className : "");
+  if (text != null && text !== "") node.textContent = text;
+  return node;
+}
+function clockTime(value) {
+  if (!value) return "";
+  return timeFormat.format(zonedDate(value));
+}
+// Rows are written as one HTML string and parsed at once: far quicker than building
+// tens of thousands of elements one by one. Empty cells are left out; each cell names its column.
+const escapes = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"};
+const esc = text => String(text).replace(/[&<>"]/g, c => escapes[c]);
+const cellHTML = (column, className, text, title) => text == null || text === "" ? "" :
+  '<span class="cell c-' + column + (className ? " " + className : "") + '"' + (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(text) + "</span>";
+function filesHTML(files, e) {
+  if (files) {
+    return '<span class="cell c-files num"><span class="' + (files.added ? "add" : "") + '">+' + number(files.added) + '</span> <span class="' +
+      (files.removed ? "remove" : "") + '">−' + number(files.removed) + "</span></span>";
+  }
+  if (e?.write) return '<span class="cell c-files num" title="' + esc(fileCountReason(e.write)) + '"><span class="why">' +
+    (e.write.certainty === "possible" ? "possible" : "not counted") + "</span></span>";
+  return "";
+}
+const resultHTML = result => result ? cellHTML("result", result.cls, result.text, result.text) : "";
+const fmtDuration = ms => ms == null ? "" : duration(ms);
+const timeHTML = value => value ? '<span class="cell c-time num" data-clock-time="' + esc(value) + '">' + esc(clockTime(value)) + "</span>" : "";
+function summaryHTML(text, mono, title, extra = "") {
+  return '<span class="cell c-summary"><span class="twisty none" aria-hidden="true"></span><span class="summary' + (mono ? " mono" : "") + '"' +
+    (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(text) + "</span>" + extra + "</span>";
+}
+const tokensText = n => n == null ? "" : compactTokens(n);
+
+// A file change in the table: its path, and how it is known unless a tool recorded it. Lines have their own column.
+function writeBrief(w) {
+  let text = w.path ? displayPath(w.path) : "Path unavailable";
+  if (w.from_path) text = displayPath(w.from_path) + " → " + text;
+  if (w.cause === "git" && w.seen_in_git?.length && w.certainty === "possible") return text + " · seen in Git";
+  return w.certainty === "recorded" ? text : text + " · " + w.certainty;
+}
+
+function rowHTML(e, i) {
   const tags = [e.agent !== "main" ? e.agent : "", e.injected && !e.setup ? "injected" : ""].filter(Boolean);
   const label = eventLabels[e.id];
-  const summary = (tags.length ? "[" + tags.join(", ") + "] " : "") + (label?.summary ?? e.summary);
-  const summaryNode = element("span", "summary" + (e.call || e.write ? " mono" : ""), summary);
-  if (label) summaryNode.title = label.paths.join("\n");
-  const times = element("span", "row-times");
-  times.append(element("span", "mono", elapsed(e.offset_ms)), timeNode(e.timestamp));
-  button.append(times, element("span", "kind " + (lanes.includes(e.kind) ? e.kind : "muted"), e.call?.parent_event && e.call.command ? "Command" : labels[e.kind]),
-    rowCopy(e, summaryNode));
-  if (e.cost) button.append(element("span", "row-cost", money(e.cost.total)));
-  button.append(element("span", "chevron"));
-  button.lastChild.setAttribute("aria-hidden", "true");
-  row.append(button);
-  return row;
+  let text = e.call ? briefs[e.id] ?? label?.summary ?? e.summary : e.write ? writeBrief(e.write) : label?.summary ?? e.summary;
+  if (e.call?.background && e.call.status !== "running") text += " · kept running in the background";
+  const summary = (tags.length ? "[" + tags.join(", ") + "] " : "") + text;
+  const f = facts[i];
+  const kind = e.call?.parent_event && e.call.command ? "Command" : labels[e.kind];
+  const onGroup = groupOf.get(i)?.primary === i ? " on-group" : "";
+  const long = f.duration != null && f.duration >= 10000 ? " long" : "";
+  return '<article class="event"><button type="button" class="row-button" data-index="' + i + '" aria-expanded="false">' +
+    cellHTML("elapsed", "num", elapsed(e.offset_ms)) + timeHTML(e.timestamp) + cellHTML("duration", "num" + long, fmtDuration(f.duration)) +
+    cellHTML("kind", "kind " + (lanes.includes(e.kind) || e.kind === "commit" ? e.kind : "muted"), kind) +
+    cellHTML("tool", "", e.call?.name ?? e.write?.tool ?? "") + summaryHTML(summary, e.call || e.write, label?.paths.join("\n")) + resultHTML(f.result) +
+    cellHTML("read", "num" + onGroup, tokensText(f.read)) + cellHTML("wrote", "num" + onGroup, tokensText(f.wrote)) +
+    cellHTML("cost", "num row-cost" + onGroup, f.cost == null ? "" : money(f.cost)) + filesHTML(f.files, e) + "</button></article>";
+}
+
+function groupRowHTML(group) {
+  const long = group.duration != null && group.duration >= 10000 ? " long" : "";
+  const parts = group.all.filter(i => events[i].kind !== "usage").length;
+  return '<div class="group-row"><button type="button" class="group-button" data-group="' + group.index + '" aria-expanded="true" aria-label="' +
+    esc("Response at " + elapsed(group.offset) + ": " + group.summary) + '">' +
+    cellHTML("elapsed", "num", elapsed(group.offset)) + timeHTML(group.timestamp) + cellHTML("duration", "num" + long, fmtDuration(group.duration)) +
+    cellHTML("kind", "kind response", "Response") + cellHTML("tool", "", group.tools) +
+    summaryHTML(group.summary, false, "", '<span class="fold-count">' + parts + " parts</span>") + resultHTML(group.result) +
+    cellHTML("read", "num", tokensText(group.read)) + cellHTML("wrote", "num", tokensText(group.wrote)) +
+    cellHTML("cost", "num row-cost", group.cost == null ? "" : money(group.cost)) + filesHTML(group.files) + "</button></div>";
 }
 
 function markedStop(e) {
   return Boolean(e.stop_label && e.stop_reason !== "end_turn" && e.stop_reason !== "tool_use");
 }
 
-function rowCopy(e, summary) {
-  const copy = element("span", "row-copy");
-  copy.append(summary);
-  if (e.usage || (e.stop_label && e.kind !== "turn_end")) {
-    const line = element("span", "row-metric");
-    const usage = e.usage ? usageLine(e.usage) : "";
-    const pct = e.usage && capacityPercent(contextSize(e.usage), e.model_context_window);
-    const counts = usage ? usage + (pct ? " · " + pct : "") : "";
-    if (markedStop(e)) {
-      line.append(element("span", "stop-mark", e.stop_label));
-      if (counts) line.append(" · " + counts);
-    } else {
-      line.textContent = [counts, e.kind === "turn_end" ? "" : e.stop_label].filter(Boolean).join(" · ");
-    }
-    copy.append(line);
+const rows = new Array(events.length);
+{
+  const html = outline.map(({node}) => typeof node === "number" ? rowHTML(events[node], node) : groupRowHTML(node)).join("");
+  const parsed = document.createRange().createContextualFragment(html);
+  let k = 0;
+  for (const child of parsed.children) {
+    const {node} = outline[k++];
+    if (typeof node === "number") rows[node] = child;
+    else node.row = child;
   }
-  if (markedStop(e) && e.kind === "turn_end") summary.classList.add("stop-mark");
-  return copy;
+  list.append(parsed);
 }
-
-const rows = events.map(rowFor);
-const rowFragment = document.createDocumentFragment();
-for (const row of rows) rowFragment.append(row);
 const empty = element("p", "empty", "No events match these filters.");
-list.append(rowFragment, empty);
-renderCostHeader();
-for (const [kind, label] of Object.entries(labels)) {
-  if (events.some(e => e.kind === kind)) {
-    const option = element("option", "", kind === "usage" ? "Token rows" : label);
-    option.value = kind;
-    kindFilter.append(option);
+function placeRows() {
+  const fragment = document.createDocumentFragment();
+  if (sortKey) {
+    for (const i of visible) fragment.append(rows[i]);
+  } else {
+    for (const {node} of outline) fragment.append(typeof node === "number" ? rows[node] : node.row);
   }
+  list.prepend(fragment);
+  if (!sortKey) list.append(empty);
+}
+list.append(empty);
+
+// The column heads sort the table; Elapsed and Time return it to time order.
+const columnHead = byID("column-head");
+const zoneLabel = () => {
+  const zone = clockZone.value === "configured" ? clock.instants?.[header.start]?.zone : "";
+  if (zone) return zone;
+  const parts = header.start ? timeWithZone.formatToParts(zonedDate(header.start)) : [];
+  return parts.find(part => part.type === "timeZoneName")?.value ?? "";
+};
+function renderColumnHead() {
+  columnHead.replaceChildren();
+  for (const c of columns) {
+    const head = element("span", "c-" + c.key + (c.num ? " num" : ""));
+    head.setAttribute("role", "columnheader");
+    const label = c.key === "time" && zoneLabel() ? "Time (" + zoneLabel() + ")" : c.label;
+    if (c.sort) {
+      const button = element("button", "", label);
+      button.type = "button";
+      button.dataset.sort = c.sort;
+      button.title = c.sort === "time" ? "Time order" : "Sort by " + c.label.toLowerCase() + (c.title ? ": " + c.title.toLowerCase() : "");
+      head.append(button);
+      if ((c.sort === "time" && !sortKey) || c.sort === sortKey) head.setAttribute("aria-sort", c.sort === "time" ? "ascending" : sortDescending ? "descending" : "ascending");
+    } else {
+      head.textContent = label;
+      if (c.title) head.title = c.title;
+    }
+    columnHead.append(head);
+  }
+}
+columnHead.addEventListener("click", event => {
+  const button = event.target.closest("button[data-sort]");
+  if (!button) return;
+  const key = button.dataset.sort;
+  if (key === "time") setSort(null);
+  else setSort(key, sortKey === key ? !sortDescending : true);
+});
+const sortLabels = {duration: ["Duration", "longest first", "shortest first"], read: ["Read", "most first", "fewest first"],
+  wrote: ["Wrote", "most first", "fewest first"], cost: ["Cost", "highest first", "lowest first"], files: ["Files", "most lines first", "fewest lines first"]};
+function sortValue(i) {
+  const f = facts[i];
+  if (sortKey === "files") return f.files ? f.files.added + f.files.removed : null;
+  return f[sortKey];
+}
+function compareRows(a, b) {
+  const x = sortValue(a), y = sortValue(b);
+  if (x == null || y == null) return (x == null) - (y == null) || a - b;
+  return (sortDescending ? y - x : x - y) || a - b;
+}
+function setSort(key, descending = true) {
+  sortKey = key;
+  sortDescending = descending;
+  byID("sort-chip").hidden = !key;
+  if (key) byID("sort-chip-name").textContent = "Sorted by " + sortLabels[key][0] + ", " + sortLabels[key][descending ? 1 : 2];
+  renderColumnHead();
+  resetFilters();
+  if (!key) placeRows();
+  placeNoteRows();
+}
+byID("sort-clear").addEventListener("click", () => setSort(null));
+
+// Columns and row height, remembered in this browser.
+const columnsButton = byID("columns-button");
+const columnsMenu = byID("columns-menu");
+let density = stored("density", "compact");
+function renderColumnsMenu() {
+  columnsMenu.replaceChildren(element("p", "", "Columns"));
+  for (const c of columns) {
+    if (c.always || (c.key === "cost" && !hasPrices)) continue;
+    const label = element("label");
+    const box = element("input");
+    box.type = "checkbox";
+    box.checked = !hiddenColumns.has(c.key);
+    box.dataset.column = c.key;
+    label.append(box, c.label + (c.title ? " · " + c.title.toLowerCase() : ""));
+    columnsMenu.append(label);
+  }
+  columnsMenu.append(element("p", "", "Rows"));
+  const rowsChoice = element("div", "density");
+  for (const [value, text] of [["compact", "Compact"], ["comfortable", "Comfortable"]]) {
+    const button = element("button", "", text);
+    button.type = "button";
+    button.dataset.density = value;
+    button.setAttribute("aria-pressed", String(density === value));
+    rowsChoice.append(button);
+  }
+  columnsMenu.append(rowsChoice);
+}
+function applyDensity() {
+  list.classList.toggle("comfortable", density === "comfortable");
+}
+columnsMenu.addEventListener("change", event => {
+  const key = event.target.dataset.column;
+  if (!key) return;
+  if (event.target.checked) hiddenColumns.delete(key);
+  else hiddenColumns.add(key);
+  store("hidden-columns", [...hiddenColumns].filter(column => column !== "cost" || hasPrices));
+  layoutColumns();
+});
+columnsMenu.addEventListener("click", event => {
+  const value = event.target.dataset?.density;
+  if (!value) return;
+  density = value;
+  store("density", value);
+  for (const button of columnsMenu.querySelectorAll("[data-density]")) button.setAttribute("aria-pressed", String(button.dataset.density === value));
+  applyDensity();
+});
+function toggleColumnsMenu(open) {
+  columnsMenu.hidden = !open;
+  columnsButton.setAttribute("aria-expanded", String(open));
+  if (open) columnsMenu.querySelector("input")?.focus({preventScroll: true});
+}
+columnsButton.addEventListener("click", () => toggleColumnsMenu(columnsMenu.hidden));
+document.addEventListener("click", event => {
+  if (!columnsMenu.hidden && !event.target.closest(".columns-control")) toggleColumnsMenu(false);
+});
+columnsMenu.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  event.stopPropagation();
+  toggleColumnsMenu(false);
+  columnsButton.focus();
+});
+renderColumnsMenu();
+layoutColumns();
+applyDensity();
+renderColumnHead();
+renderCostHeader();
+
+// Kinds as chips with counts. None chosen shows every kind except token rows.
+const chipColors = {input: "input", output: "output", thinking: "thinking", tool: "tool", write: "write", commit: "accent", note: "note"};
+function kindChip(kind, label, count) {
+  const chip = element("button", "chip");
+  chip.type = "button";
+  chip.dataset.kind = kind;
+  chip.setAttribute("aria-pressed", String(kindsShown.has(kind)));
+  if (chipColors[kind]) chip.style.setProperty("--chip", "var(--" + chipColors[kind] + ")");
+  chip.append(label, element("span", "chip-count", count == null ? "" : number(count)));
+  return chip;
+}
+function renderKindChips() {
+  kindChips.replaceChildren();
+  for (const [kind, label] of Object.entries(labels)) {
+    const count = events.filter(e => e.kind === kind).length;
+    if (count && kind !== "session_start") kindChips.append(kindChip(kind, kind === "usage" ? "Token rows" : label, count));
+  }
+  if (notes.length) kindChips.append(kindChip("note", "Notes", notes.length));
+  markChipOverflow();
+}
+// A strip of chips wider than its room scrolls sideways, with a fade at the edge to say so.
+function markChipOverflow() {
+  kindChips.classList.toggle("overflows", kindChips.scrollWidth > kindChips.clientWidth + 1 &&
+    kindChips.scrollLeft + kindChips.clientWidth < kindChips.scrollWidth - 1);
+}
+new ResizeObserver(markChipOverflow).observe(kindChips);
+kindChips.addEventListener("scroll", markChipOverflow, {passive: true});
+kindChips.addEventListener("click", event => {
+  const chip = event.target.closest(".chip");
+  if (!chip) return;
+  const kind = chip.dataset.kind;
+  if (kindsShown.has(kind)) kindsShown.delete(kind);
+  else kindsShown.add(kind);
+  chip.setAttribute("aria-pressed", String(kindsShown.has(kind)));
+  resetFilters();
+});
+function setKinds(kinds) {
+  kindsShown.clear();
+  for (const kind of kinds) kindsShown.add(kind);
+  for (const chip of kindChips.children) chip.setAttribute("aria-pressed", String(kindsShown.has(chip.dataset.kind)));
 }
 
 function contextGroupSummary(indices) {
@@ -1380,36 +1884,45 @@ function contextGroupSummary(indices) {
   return indices.length + " context additions: " + parts.join(", ");
 }
 
+// Does an event pass the kinds, Failed only, Slower than and search? Range and file are separate.
+function passes(e, i, query) {
+  let show = kindsShown.size ? kindsShown.has(e.kind) || (kindsShown.has("note") && noteEvents.has(i)) :
+    e.kind !== "usage" || Boolean(e.cost) || noteEvents.has(i);
+  if (show && failedOnly.getAttribute("aria-pressed") === "true") show = Boolean(facts[i].result?.failed);
+  if (show && slowerThan.value) show = facts[i].duration != null && facts[i].duration >= Number(slowerThan.value);
+  if (show && query) {
+    if (!searchText.has(i)) {
+      const {call, write, tokens, usage, settings, turn, quota, commit, images, ...fields} = e;
+      const values = [labels[e.kind], e.setup ? "Setup given to the model" : "", ...Object.values(fields)];
+      const label = eventLabels[e.id];
+      if (label) values.push(label.summary, label.paths.join("\n"));
+      for (const nested of [call, write, tokens, usage]) if (nested) values.push(...Object.values(nested));
+      for (const nested of [settings, turn, quota, commit, call?.permission_decision]) if (nested) values.push(JSON.stringify(nested));
+      if (images?.length) values.push("picture");
+      values.push(...noteSearchValues(i));
+      searchText.set(i, values.join("\n").toLowerCase());
+    }
+    show = searchText.get(i).includes(query);
+  }
+  return show;
+}
+const filtersActive = () => kindsShown.size > 0 || failedOnly.getAttribute("aria-pressed") === "true" || Boolean(slowerThan.value) || Boolean(search.value.trim());
+
 function applyFilters(preferred = cursor, resetScroll = true) {
   const query = search.value.trim().toLowerCase();
-  const kind = writesOnly.getAttribute("aria-pressed") === "true" ? "write" : kindFilter.value;
   matching = [];
-  visible = [];
-  const groups = new Map();
+  const shown = new Array(events.length).fill(false);
+  const groupsSeen = new Map();
   const previousContext = contextRows;
   contextRows = new Map();
   events.forEach((e, i) => {
-    // Token rows stay folded into their responses unless asked for, unless one carries a note, or unless it is the only place a response's cost is shown.
-    let show = kind ? kind === e.kind || (kind === "note" && noteEvents.has(i)) : e.kind !== "usage" || Boolean(e.cost) || noteEvents.has(i);
-    if (show && query) {
-      if (!searchText.has(i)) {
-        const {call, write, tokens, usage, settings, turn, quota, commit, ...fields} = e;
-        const values = [labels[e.kind], e.setup ? "Setup given to the model" : "", ...Object.values(fields)];
-        const label = eventLabels[e.id];
-        if (label) values.push(label.summary, label.paths.join("\n"));
-        for (const nested of [call, write, tokens, usage]) if (nested) values.push(...Object.values(nested));
-        for (const nested of [settings, turn, quota, commit, call?.permission_decision]) if (nested) values.push(JSON.stringify(nested));
-        values.push(...noteSearchValues(i));
-        searchText.set(i, values.join("\n").toLowerCase());
-      }
-      show = searchText.get(i).includes(query);
-    }
+    let show = passes(e, i, query);
     if (show) matching.push(i);
     show = show && inRange(e, range) && (!selectedFile || selectedFile.events.has(i));
     if (show && e.group) {
-      const first = groups.get(e.group);
+      const first = groupsSeen.get(e.group);
       if (first == null) {
-        groups.set(e.group, i);
+        groupsSeen.set(e.group, i);
         contextRows.set(i, [i]);
       } else {
         contextRows.get(first).push(i);
@@ -1417,8 +1930,7 @@ function applyFilters(preferred = cursor, resetScroll = true) {
         show = false;
       }
     }
-    if (show) visible.push(i);
-    if (rows[i].hidden === show) rows[i].hidden = !show;
+    shown[i] = show;
   });
   for (const [i, indices] of contextRows) {
     const e = events[i];
@@ -1430,11 +1942,60 @@ function applyFilters(preferred = cursor, resetScroll = true) {
       expand(i, true);
     }
   }
-  if (expensiveFirst) visible.sort(compareCost);
+  visible = [];
+  list.classList.toggle("outline", !sortKey);
+  if (sortKey) {
+    events.forEach((e, i) => { if (shown[i]) visible.push(i); });
+    visible.sort(compareRows);
+    for (const group of groups) group.row.hidden = true;
+    events.forEach((e, i) => {
+      if (rows[i].hidden === shown[i]) rows[i].hidden = !shown[i];
+      if (rows[i].outlineState?.endsWith("0") === false) rows[i].style.removeProperty("--level");
+      rows[i].outlineState = undefined;
+    });
+    placeRows();
+  } else {
+    // A row shows when it passes and nothing above it is folded. Its depth counts the rows above it that show.
+    const hasShown = new Map();
+    const any = key => {
+      if (hasShown.has(key)) return hasShown.get(key);
+      const result = (childrenOf.get(key) ?? []).some(i => shown[i] || any("e" + i));
+      hasShown.set(key, result);
+      return result;
+    };
+    // Each stack entry carries the count of shown rows above it and whether anything above is folded.
+    const stack = [];
+    for (const {node, depth} of outline) {
+      stack.length = depth;
+      const key = typeof node === "number" ? "e" + node : node.key;
+      const own = typeof node === "number" ? shown[node] : any(key);
+      const above = stack[depth - 1];
+      const hiddenAbove = above ? above.folded : false;
+      const show = own && !hiddenAbove;
+      const level = above ? above.level + (above.shown ? 1 : 0) : 0;
+      const row = typeof node === "number" ? rows[node] : node.row;
+      if (row.hidden === show) row.hidden = !show;
+      // Only rows that can fold, or whose depth changed, need their markup touched.
+      const parent = childrenOf.has(key) && any(key);
+      const state = (parent ? (folded.has(key) ? "f" : "o") : "-") + level;
+      if (row.outlineState !== state) {
+        row.outlineState = state;
+        row.classList.toggle("folded", folded.has(key) && parent);
+        row.querySelector(".twisty").classList.toggle("none", !parent);
+        if (typeof node !== "number") row.firstChild.setAttribute("aria-expanded", parent ? String(!folded.has(key)) : "true");
+        else if (parent) row.firstChild.setAttribute("data-fold", String(!folded.has(key)));
+        else row.firstChild.removeAttribute("data-fold");
+        if (level) row.style.setProperty("--level", level);
+        else row.style.removeProperty("--level");
+      }
+      if (show && typeof node === "number") visible.push(node);
+      stack.push({shown: show, level, folded: folded.has(key) || hiddenAbove});
+    }
+  }
   empty.hidden = visible.length > 0;
   expandDiffs.disabled = collapseDiffs.disabled = !visible.some(i => hasDiff(events[i]));
   byID("count").textContent = number(visible.length) + " of " + number(events.length) + " events";
-  updateNoteRows(query, kind);
+  updateNoteRows(query);
   setCursor(visible.includes(preferred) ? preferred : visible[0] ?? -1, false);
   if (resetScroll && pinned.getBoundingClientRect().top <= 0) scrollToEvent(visible[0]);
   updateFiles();
@@ -1446,21 +2007,65 @@ search.addEventListener("input", () => {
   clearTimeout(searchDelay);
   searchDelay = setTimeout(resetFilters, 120);
 });
-kindFilter.addEventListener("change", () => {
-  writesOnly.setAttribute("aria-pressed", "false");
+failedOnly.addEventListener("click", () => {
+  failedOnly.setAttribute("aria-pressed", String(failedOnly.getAttribute("aria-pressed") !== "true"));
   resetFilters();
 });
-writesOnly.addEventListener("click", () => {
-  const pressed = writesOnly.getAttribute("aria-pressed") === "true";
-  writesOnly.setAttribute("aria-pressed", String(!pressed));
-  kindFilter.value = "";
-  resetFilters();
-});
+slowerThan.addEventListener("change", resetFilters);
 
 function resetFilters() {
   keyboardAnchor = undefined;
   applyFilters(-1);
 }
+// Clear what hides an event: search, kinds, Failed only and Slower than.
+function clearEventFilters() {
+  clearTimeout(searchDelay);
+  search.value = "";
+  setKinds([]);
+  failedOnly.setAttribute("aria-pressed", "false");
+  slowerThan.value = "";
+}
+
+// Folding: by row, all at once, or to show a row inside a folded group.
+function foldKey(i) {
+  return "e" + i;
+}
+function ancestors(i) {
+  const keys = [];
+  for (let key = parentOf[i]; key != null;) {
+    keys.push(key);
+    key = key.startsWith("g") ? null : parentOf[Number(key.slice(1))];
+  }
+  return keys;
+}
+function syncFoldAll() {
+  const all = folded.size > 0 && allFoldable().every(k => folded.has(k));
+  foldAll.setAttribute("aria-pressed", String(all));
+  foldAll.textContent = all ? "Unfold all" : "Fold to responses";
+}
+function setFold(key, fold) {
+  if (fold) folded.add(key);
+  else folded.delete(key);
+  syncFoldAll();
+  applyFilters(cursor, false);
+}
+function allFoldable() {
+  return [...childrenOf.keys()].filter(key => childrenOf.get(key).some(i => events[i].kind !== "usage" || key.startsWith("g")));
+}
+function unfoldTo(i) {
+  let changed = false;
+  for (const key of ancestors(i)) if (folded.delete(key)) changed = true;
+  if (changed) syncFoldAll();
+  return changed;
+}
+foldAll.addEventListener("click", () => {
+  const fold = foldAll.getAttribute("aria-pressed") !== "true";
+  folded.clear();
+  if (fold) for (const key of allFoldable()) folded.add(key);
+  syncFoldAll();
+  if (sortKey) setSort(null);
+  else applyFilters(cursor, false);
+});
 
 function eventLink(label, index, className) {
   const link = element("button", className, label);
@@ -1542,6 +2147,31 @@ function hasDiff(e) {
   return e.write || callWrites.has(e.id);
 }
 
+// Long text shows its first lines with a button for the rest.
+function cappedText(text, maxLines = 30) {
+  const wrap = element("div", "capped");
+  const lines = text.split("\n");
+  const pre = element("pre", "", lines.length > maxLines ? lines.slice(0, maxLines).join("\n") : text);
+  wrap.append(pre);
+  if (lines.length > maxLines) {
+    const more = element("button", "more", "Show all " + number(lines.length) + " lines");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      pre.textContent = text;
+      more.remove();
+    });
+    wrap.append(more);
+  }
+  return wrap;
+}
+
+function fileCountReason(w) {
+  if (w.certainty === "possible") return "A possible write named by a command. The session has no record of the lines.";
+  if (w.cause === "git") return "Changed by git " + (w.operation || "") + ". Git reported the file but not its lines.";
+  if (w.cause === "shell") return "Changed by a shell command. The session has no record of the lines.";
+  return "The tool recorded the change without its lines.";
+}
+
 function eventFacts(e, field, body) {
   const measured = (label, ms) => { if (ms != null) field(label, duration(ms)); };
   const storedTime = (label, at) => {
@@ -1549,8 +2179,6 @@ function eventFacts(e, field, body) {
   };
   if (e.stop_label && e.kind !== "turn_end") field("Response stopped", e.stop_label);
   if (e.settings) field("Settings", settingsText(e.settings).join("\n"));
-  if (e.turn_id) field("Turn ID", e.turn_id);
-  if (e.root_turn_id) field("Root turn ID", e.root_turn_id);
   const t = e.turn;
   if (t) {
     storedTime("Stored turn start", t.started_at);
@@ -1570,18 +2198,141 @@ function eventFacts(e, field, body) {
   if (decision) field("Permission decision", [decision.decision, decision.source, decision.reason_type].filter(Boolean).join(" · "));
   if (e.call?.permission_mode) field("Permission mode at result", e.call.permission_mode);
   if (e.call?.sandboxed != null) field("Sandboxed", settingValue(e.call.sandboxed));
-  measured("Time waiting for this response", e.wait_ms);
-  measured("Thinking duration", e.thinking_duration_ms);
+  if (e.call) measured("Time waiting for this response", e.wait_ms);
   measured("Tool input stream", e.tool_input_stream_ms);
 }
 
+// The values the table shows, repeated at the top of an open row. On a narrow screen this is the only place they show.
+function rowFacts(e, i) {
+  const f = facts[i];
+  const line = element("p", "row-facts");
+  const item = (label, value, className) => {
+    if (value == null || value === "") return;
+    const span = element("span", "", label + " ");
+    span.append(element("b", className ?? "", value));
+    line.append(span);
+  };
+  if (e.timestamp) {
+    const span = element("span", "", "Time ");
+    span.append(timeNode(e.timestamp, ""));
+    line.append(span);
+  }
+  item("Duration", f.duration == null ? null : duration(f.duration));
+  item("Tool", e.call?.name);
+  item("Result", f.result?.text, f.result?.failed ? "bad" : "");
+  item("Read", f.read == null ? null : number(f.read) + " tokens");
+  item("Wrote", f.wrote == null ? null : number(f.wrote) + " tokens");
+  item("Cost", f.cost == null ? null : money(f.cost));
+  if (f.files) item("Files", "+" + number(f.files.added) + " −" + number(f.files.removed));
+  return line;
+}
+
+// Record type, IDs and source position: kept for reference, closed by default.
+function sourceRecord(e) {
+  return disclosure("Source record", "source-record", false, details => {
+    const dl = element("dl");
+    const add = (label, value) => {
+      if (value == null || value === "") return;
+      dl.append(element("dt", "", label), element("dd", "", String(value)));
+    };
+    add("Record type", e.record_type);
+    add("Event ID", e.id);
+    add("Line in the session file", e.source?.line || null);
+    add("Part of the line", e.source?.part);
+    add("Record ID", e.source?.record_id);
+    add("Item ID", e.source?.item_id);
+    add("Call ID", e.call?.id);
+    add("Model", e.model);
+    add("Turn ID", e.turn_id);
+    add("Root turn ID", e.root_turn_id);
+    add("Recorded at", e.timestamp);
+    add("Reported at", e.reported_at);
+    for (const folded of e.folded_sources ?? []) add("Also from line", folded.source.line + " (" + (labels[folded.kind] ?? folded.kind) + ")");
+    details.append(dl);
+  });
+}
+
+function picturesFor(e) {
+  if (!e.images?.length) return null;
+  const wrap = element("div", "pictures");
+  const data = images[e.id] ?? [];
+  e.images.forEach((image, n) => {
+    const figure = element("figure", "picture");
+    const size = image.original_width ? image.original_width + "×" + image.original_height : image.width ? image.width + "×" + image.height : "";
+    const shown = image.original_width && image.width ? ", shown to the model at " + image.width + "×" + image.height : "";
+    if (data[n]) {
+      const img = element("img");
+      img.src = data[n];
+      img.alt = "Picture the agent looked at" + (size ? ", " + size : "");
+      img.loading = "lazy";
+      figure.append(img);
+    }
+    const caption = element("figcaption", "", (size ? "Picture " + size : "Picture") + shown + " · " + image.media_type + " · " + bytes(image.bytes) +
+      (data[n] ? "" : imagesOmitted ? " · left out of this page (--no-images)" : " · the picture's bytes were not recorded"));
+    figure.append(caption);
+    wrap.append(figure);
+  });
+  return wrap;
+}
+const bytes = n => n < 1024 ? n + " bytes" : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KB" : (n / 1048576).toFixed(1) + " MB";
+
 function eventBody(e, allDiffs) {
+  const i = eventIndex.get(e.id);
   const body = element("div", "body");
-  const record = element("p", "muted mono");
-  record.append(timeNode(e.timestamp), ...[e.record_type, e.model].filter(Boolean).map(text => " · " + text));
-  body.append(record);
   function field(label, text) {
     body.append(element("p", "detail-label", label), element("pre", "", text));
+  }
+  body.append(rowFacts(e, i));
+  if (e.call) {
+    const c = e.call;
+    // What ran, then what came back, at once.
+    body.append(element("p", "detail-label", c.command ? "Command" : "Input"), cappedText(c.command || c.input || "No input recorded", 12));
+    for (const input of c.saved_inputs ?? []) field("Saved tool input", input);
+    let state = {ok: "Success", failed: "Failed", running: "Still running", unknown: "Status unavailable"}[c.status] ?? "Status unavailable";
+    if (c.exit_code != null) state = "exit " + c.exit_code;
+    if (c.source_status) field("Tool call status recorded by Gemini CLI", c.source_status.replaceAll("_", " "));
+    if (c.duration_ms != null) state += " · " + duration(c.duration_ms);
+    const original = [];
+    if (c.original_output_tokens != null) original.push(number(c.original_output_tokens) + " original tokens");
+    if (c.original_output_lines != null) original.push(number(c.original_output_lines) + " original lines");
+    if (c.output_truncated) state += " · Output cut short" + (original.length ? " (" + original.join(", ") + ")" : "");
+    const outputLabel = element("p", "detail-label", "Output · " + state);
+    if (c.result_at) outputLabel.append(" · ", timeNode(c.result_at));
+    body.append(outputLabel);
+    const pictures = picturesFor(e);
+    if (pictures) body.append(pictures);
+    if (c.output || !pictures) body.append(cappedText(c.output ?? "No tool result recorded", 40));
+    if (c.background && c.ended_at) {
+      const ended = element("p", "muted");
+      ended.append("Command ended in the background at ", timeNode(c.ended_at));
+      body.append(ended);
+    } else if (c.background) body.append(element("p", "muted", "The command kept running in the background. The session did not record when it ended."));
+    const paths = callWrites.get(e.id);
+    if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
+    if (paths?.size > 1) {
+      const group = element("details", "event-detail diff-group");
+      group.open = allDiffs || paths.size < 8;
+      group.append(element("summary", "", "Diff"));
+      for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
+      body.append(group);
+    }
+    if (c.more_files > 0) {
+      const more = c.more_files;
+      body.append(element("p", "diff-note", number(more) + " more " + noun(more, "file") +
+        " changed than " + (more === 1 ? "was" : "were") + " recorded."));
+    }
+    if (c.parent_event) body.append(eventLink("Tool that ran this command", eventIndex.get(c.parent_event), "event-link"));
+    for (const [title, ids] of [["Commands and edits", c.children], ["Related calls", c.checks]]) {
+      if (ids?.length) body.append(disclosure(title + " (" + ids.length + ")", "event-detail", false, details => {
+        for (const id of ids) {
+          const at = eventIndex.get(id);
+          if (at != null) details.append(eventLink(events[at].summary, at, "event-link"), element("br"));
+        }
+      }));
+    }
+  } else {
+    const pictures = picturesFor(e);
+    if (pictures) body.append(pictures);
   }
   if (e.thinking) {
     const explanation = {
@@ -1608,57 +2359,14 @@ function eventBody(e, allDiffs) {
     if (changes.length || c.files?.length) field("Files in commit", [...changes, ...c.files ?? []].join("\n"));
     body.append(eventLink("Commit command", eventIndex.get(c.call_event), "event-link"));
   }
-  if (e.call) {
-    const paths = callWrites.get(e.id);
-    if (paths?.size === 1) body.append(writeDiff(paths.values().next().value, "Diff · ", true));
-    if (paths?.size > 1) {
-      const group = element("details", "event-detail diff-group");
-      group.open = allDiffs || paths.size < 8;
-      group.append(element("summary", "", "Diff"));
-      for (const writes of paths.values()) group.append(writeDiff(writes, "", allDiffs));
-      body.append(group);
-    }
-    if (e.call.more_files > 0) {
-      const more = e.call.more_files;
-      body.append(element("p", "diff-note", number(more) + " more " + noun(more, "file") +
-        " changed than " + (more === 1 ? "was" : "were") + " recorded."));
-    }
-    if (e.call.parent_event) body.append(eventLink("Tool that ran this command", eventIndex.get(e.call.parent_event), "event-link"));
-    for (const [title, ids] of [["Commands and edits", e.call.children], ["Related calls", e.call.checks]]) {
-      if (ids?.length) body.append(disclosure(title, "event-detail", false, details => {
-        for (const id of ids) {
-          const i = eventIndex.get(id);
-          if (i != null) details.append(eventLink(events[i].summary, i, "event-link"), element("br"));
-        }
-      }));
-    }
-    body.append(disclosure("Input", "event-detail", false,
-      details => details.append(element("pre", "", e.call.command || e.call.input || "No input recorded"))));
-    for (const input of e.call.saved_inputs ?? []) field("Saved tool input", input);
-    if (e.call.background && e.call.ended_at) {
-      const ended = element("p", "muted");
-      ended.append("Command ended in the background at ", timeNode(e.call.ended_at));
-      body.append(ended);
-    }
-    let status = {ok: "Success", failed: "Failed", running: "Still running", unknown: "Status unavailable"}[e.call.status] ?? "Status unavailable";
-    if (e.call.exit_code != null) status = "exit " + e.call.exit_code;
-    if (e.call.source_status) field("Tool call status recorded by Gemini CLI", e.call.source_status.replaceAll("_", " "));
-    if (e.call.duration_ms != null) status += " · " + duration(e.call.duration_ms);
-    const original = [];
-    if (e.call.original_output_tokens != null) original.push(number(e.call.original_output_tokens) + " original tokens");
-    if (e.call.original_output_lines != null) original.push(number(e.call.original_output_lines) + " original lines");
-    if (e.call.output_truncated) status += " · Output cut short" + (original.length ? " (" + original.join(", ") + ")" : "");
-    const outputLabel = element("span", "", "Output · " + status);
-    if (e.call.result_at) outputLabel.append(" · ", timeNode(e.call.result_at));
-    body.append(disclosure(outputLabel, "event-detail", false,
-      details => details.append(element("pre", "", e.call.output ?? "No tool result recorded"))));
-  }
   if (e.write) {
     const w = e.write;
     body.append(writeDiff([diffs[e.id]], "Diff · ", true));
+    if (!facts[i].files) body.append(element("p", "diff-note", fileCountReason(w)));
     if (w.call_event) body.append(eventLink("Tool call · " + w.tool, eventIndex.get(w.call_event), "event-link"));
     for (const id of w.seen_in_git ?? []) body.append(" ", eventLink("Seen in Git", eventIndex.get(id), "event-link"));
   }
+  body.append(sourceRecord(e));
   return body;
 }
 
@@ -1683,13 +2391,14 @@ function expand(i, open = !rows[i].classList.contains("open"), allDiffs = false)
             return;
           }
           const record = element("p", "muted mono", elapsed(item.offset_ms) + " · ");
-          record.append(timeNode(item.timestamp), " · " + item.record_type);
+          record.append(timeNode(item.timestamp));
           details.append(record);
           if (item.text) details.append(element("p", "detail-label", contextDetailLabel(item)), element("pre", "", item.text));
           appendCarriedDetails(item, (label, text) =>
             details.append(element("p", "detail-label", label), element("pre", "", text)));
           if (item.settings) details.append(element("p", "detail-label", "Settings"),
             element("pre", "", settingsText(item.settings).join("\n")));
+          details.append(sourceRecord(item));
         });
         addition.dataset.index = index;
         body.append(addition);
@@ -1716,11 +2425,67 @@ for (const [button, open] of [[expandDiffs, true], [collapseDiffs, false]]) {
 }
 
 list.addEventListener("click", event => {
+  const twisty = event.target.closest(".twisty");
+  const groupButton = event.target.closest("button[data-group]");
   const button = event.target.closest("button[data-index]");
+  if (groupButton) {
+    const group = groups[Number(groupButton.dataset.group)];
+    setFold(group.key, !folded.has(group.key));
+    setGroupCursor(group);
+    return;
+  }
   if (!button) return;
   const i = Number(button.dataset.index);
+  if (twisty && !twisty.classList.contains("none")) {
+    setFold(foldKey(i), !folded.has(foldKey(i)));
+    setCursor(i, true);
+    return;
+  }
   expand(i);
   setCursor(i, true);
+});
+
+function setGroupCursor(group) {
+  for (const row of list.querySelectorAll(".group-row.current")) row.classList.remove("current");
+  if (group) group.row.classList.add("current");
+}
+
+// Up and Down move between rows, Right unfolds or steps in, Left folds or steps out. Enter opens.
+list.addEventListener("keydown", event => {
+  const button = event.target.closest?.(".row-button, .group-button");
+  if (!button || event.altKey || event.ctrlKey || event.metaKey) return;
+  const all = () => [...list.querySelectorAll(".event:not([hidden]) > .row-button, .group-row:not([hidden]) > .group-button")];
+  const go = target => {
+    if (!target) return;
+    event.preventDefault();
+    target.focus({preventScroll: true});
+    const top = target.getBoundingClientRect();
+    if (top.top < pinned.getBoundingClientRect().bottom || top.bottom > innerHeight) {
+      window.scrollTo(0, window.scrollY + top.top - pinned.getBoundingClientRect().bottom - (top.bottom > innerHeight ? innerHeight / 3 : 0));
+    }
+    if (target.dataset.index != null) setCursor(Number(target.dataset.index), true);
+  };
+  const key = button.dataset.group != null ? groups[Number(button.dataset.group)].key : foldKey(Number(button.dataset.index));
+  const foldable = button.dataset.group != null || button.hasAttribute("data-fold");
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const items = all();
+    go(items[items.indexOf(button) + (event.key === "ArrowDown" ? 1 : -1)]);
+  } else if (event.key === "ArrowRight" && !sortKey) {
+    event.preventDefault();
+    if (foldable && folded.has(key)) setFold(key, false);
+    else if (foldable) {
+      const items = all();
+      go(items[items.indexOf(button) + 1]);
+    }
+  } else if (event.key === "ArrowLeft" && !sortKey) {
+    event.preventDefault();
+    if (foldable && !folded.has(key)) setFold(key, true);
+    else {
+      const i = Number(button.dataset.index);
+      const parent = button.dataset.group == null ? parentOf[i] : null;
+      if (parent) go(parent.startsWith("g") ? groups[Number(parent.slice(1))].row.firstChild : rows[Number(parent.slice(1))].firstChild);
+    }
+  }
 });
 
 function setCursor(i, follow) {
@@ -1755,15 +2520,11 @@ function scrollToEvent(i) {
 
 function jump(i) {
   if (i == null || !rows[i]) return;
-  if (!matching.includes(i)) {
-    clearTimeout(searchDelay);
-    search.value = "";
-    kindFilter.value = "";
-    writesOnly.setAttribute("aria-pressed", "false");
-  }
+  if (!matching.includes(i)) clearEventFilters();
+  const unfolded = unfoldTo(i);
   if (selectedFile && !selectedFile.events.has(i)) setFile(null);
   if (!inRange(events[i], range)) setRange(null, i, false);
-  else if (rows[i].hidden) applyFilters(i, false);
+  else if (rows[i].hidden || unfolded) applyFilters(i, false);
   if (rows[i].hidden && events[i].group) {
     for (const [first, members] of contextRows) {
       if (members.includes(i)) {
@@ -1815,7 +2576,7 @@ events.forEach((e, i) => {
     const slash = shown.lastIndexOf("/") + 1;
     files.set(path, {
       path, scope: e.write.scope ?? "project", address: shown, name: shown.slice(slash) || "Path unavailable", dir: shown.slice(0, slash),
-      writes: [], events: new Set(), added: 0, removed: 0, counted: false, possible: 0
+      writes: [], events: new Set(), added: 0, removed: 0, counted: false, possible: 0, why: ""
     });
   }
   const file = files.get(path);
@@ -1830,6 +2591,9 @@ events.forEach((e, i) => {
   if (e.write.certainty === "possible") file.possible++;
   const diff = diffs[e.id];
   if (diff.added != null || diff.removed != null) file.counted = true;
+  else if (!file.why) file.why = e.write.certainty === "possible" ? "possible" :
+    e.write.cause === "git" ? "changed by git" + (e.write.operation ? " " + e.write.operation : "") :
+    e.write.cause === "shell" ? "changed by a command" : "lines not recorded";
   file.added += diff.added ?? 0;
   file.removed += diff.removed ?? 0;
 });
@@ -1853,10 +2617,10 @@ function toggleFiles(open) {
 }
 filesToggle.addEventListener("click", () => toggleFiles(filesToggle.getAttribute("aria-expanded") !== "true"));
 
-function lineCounts(node, added, removed, counted, possibleOnly) {
+function lineCounts(node, added, removed, counted, why) {
   node.replaceChildren();
   if (counted) node.append(element("span", added ? "add" : "", "+" + number(added)), " ", element("span", removed ? "remove" : "", "−" + number(removed)));
-  else node.append(element("span", "possible", possibleOnly ? "possible" : "no counts"));
+  else node.append(element("span", "possible", why || "lines not recorded"));
 }
 
 function fileRow(file) {
@@ -1938,19 +2702,43 @@ function hoverTick(file, event) {
 
 const fileItems = element("ol", "file-list");
 const scratchItems = element("ol", "file-list");
-const scratchSection = element("details", "scratch-files");
+const scratchSection = element("details", "side-files scratch-files");
 const scratchLabel = element("summary");
 scratchSection.append(scratchLabel, scratchItems);
+const outsideItems = element("ol", "file-list");
+const outsideSection = element("details", "side-files outside-files");
+const outsideLabel = element("summary");
+outsideSection.append(outsideLabel, outsideItems);
+const sideItems = file => file.scope === "scratch" ? scratchItems : file.scope === "outside" ? outsideItems : fileItems;
+// Commits made in the session, each a link to its row.
+const commitList = element("div", "commit-list");
+{
+  const made = events.flatMap((e, i) => e.kind === "commit" ? [i] : []);
+  if (made.length) {
+    commitList.append(element("p", "commit-head", activity(made.length, "commit")));
+    for (const i of made) {
+      const c = events[i].commit;
+      const link = eventLink("", i, "commit-link");
+      link.append(element("span", "mono", c.hash), " ", element("span", "", c.subject || "No subject recorded"));
+      if (c.lines_added != null || c.lines_removed != null) {
+        const counts = element("span", "file-lines");
+        lineCounts(counts, c.lines_added ?? 0, c.lines_removed ?? 0, true);
+        link.append(counts);
+      }
+      commitList.append(link);
+    }
+  }
+}
 const fileGroups = new Map();
-if (fileList.length === 0) filePanel.append(element("p", "empty", "No file writes found."));
+if (fileList.length === 0) filePanel.append(element("p", "empty", "No file writes found."), commitList);
 else {
   const axis = element("div", "files-axis");
   axis.setAttribute("aria-hidden", "true");
   axis.append(element("span", "", elapsed(0, 0)), element("span", "", elapsed(header.duration_ms ?? 0, 0)));
-  filePanel.append(axis, fileItems, scratchSection);
+  filePanel.append(axis, fileItems, outsideSection, scratchSection, commitList);
   for (const file of fileList) {
-    (file.scope === "scratch" ? scratchItems : fileItems).append(fileRow(file));
-    if (file.scope === "scratch") continue;
+    sideItems(file).append(fileRow(file));
+    if (file.scope === "scratch" || file.scope === "outside") continue;
     if (!fileGroups.has(file.dir)) {
       const group = element("li", "file-group");
       group.setAttribute("aria-hidden", "true");
@@ -1959,7 +2747,7 @@ else {
     }
     fileGroups.get(file.dir).files.push(file);
   }
-  (fileList.find(file => file.scope !== "scratch") ?? fileList[0]).pick.tabIndex = 0;
+  (fileList.find(file => file.scope === "project") ?? fileList[0]).pick.tabIndex = 0;
 }
 byID("files-tools").hidden = fileList.length < 8;
 
@@ -1975,10 +2763,11 @@ function sortFiles() {
   order.sort((a, b) => (a.scope !== "project") - (b.scope !== "project"));
   const fragment = document.createDocumentFragment();
   const scratch = document.createDocumentFragment();
+  const outside = document.createDocumentFragment();
   let dir;
   for (const file of order) {
-    if (file.scope === "scratch") {
-      scratch.append(file.item);
+    if (file.scope === "scratch" || file.scope === "outside") {
+      (file.scope === "scratch" ? scratch : outside).append(file.item);
       continue;
     }
     if (by === "path" && file.dir !== dir) fragment.append(fileGroups.get(dir = file.dir).node);
@@ -1986,6 +2775,7 @@ function sortFiles() {
   }
   fileItems.replaceChildren(fragment);
   scratchItems.replaceChildren(scratch);
+  outsideItems.replaceChildren(outside);
   filePanel.classList.toggle("grouped", by === "path");
   updateFiles();
 }
@@ -2017,7 +2807,7 @@ function updateFiles() {
     file.item.classList.toggle("idle", !writes);
     file.band.hidden = !band;
     if (band) [file.band.style.left, file.band.style.width] = band;
-    if (writes) lineCounts(file.lines, added, removed, counted, file.possible === file.writes.length);
+    if (writes) lineCounts(file.lines, added, removed, counted, file.possible === file.writes.length ? "possible" : file.why);
     else file.lines.replaceChildren();
     file.writesNode.textContent = "×" + number(writes);
     const scope = range ? " in the range" : "";
@@ -2045,6 +2835,9 @@ function updateFiles() {
   const scratchCount = fileList.filter(file => file.scope === "scratch" && !file.item.hidden).length;
   scratchLabel.textContent = activity(scratchCount, "scratch file");
   scratchSection.hidden = scratchCount === 0;
+  const outsideCount = fileList.filter(file => file.scope === "outside" && !file.item.hidden).length;
+  outsideLabel.textContent = activity(outsideCount, "file") + " outside the project";
+  outsideSection.hidden = outsideCount === 0;
   let count = number(fileList.length);
   if (shown < touched || range) count = number(shown) + " of " + count;
   byID("files-count").textContent = count + (range ? " in range" : "");
@@ -2053,6 +2846,7 @@ function updateFiles() {
 function setFile(file, write = true) {
   selectedFile = file;
   if (file?.scope === "scratch") scratchSection.open = true;
+  if (file?.scope === "outside") outsideSection.open = true;
   fileChip.hidden = !file;
   if (file) {
     byID("file-chip-name").textContent = file.address || file.name;
@@ -2087,7 +2881,7 @@ byID("file-chip-clear").addEventListener("click", () => {
   if (file && !filesToggle.offsetWidth) file.pick.focus({preventScroll: true});
 });
 
-for (const items of [fileItems, scratchItems]) {
+for (const items of [fileItems, outsideItems, scratchItems]) {
   items.addEventListener("keydown", event => {
     const moves = {ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity};
     if (!(event.key in moves) || !event.target.matches(".file-pick")) return;
@@ -2363,8 +3157,41 @@ function drawChart() {
     pen.globalAlpha = 1;
   }
   const laneColors = lanes.map(color);
+  // Overlapping tool calls stack in up to three rows of the Tool call lane, assigned in time order.
+  const toolLane = lanes.indexOf("tool");
+  const stackRow = new Map();
+  let stackRows = 1;
+  {
+    const ends = [];
+    for (const i of matching) {
+      const e = events[i];
+      if (e.kind !== "tool" || e.offset_ms == null) continue;
+      const a = xFor(e.offset_ms), b = Math.max(a + 3, xFor(endTime(e)));
+      if (b < margin || a > width - right) continue;
+      let row = ends.findIndex(end => end <= a);
+      if (row < 0) row = ends.length < 3 ? ends.length : ends.indexOf(Math.min(...ends));
+      ends[row] = Math.max(ends[row] ?? -Infinity, b + 1);
+      stackRow.set(i, row);
+    }
+    stackRows = Math.max(1, ends.length);
+  }
+  const failColor = color("remove-ink");
   for (const i of matching) {
     const e = events[i];
+    if (e.kind === "commit" && e.offset_ms != null && e.offset_ms >= left && e.offset_ms <= left + span) {
+      // A commit: a flag on a short pole in the Disk write lane.
+      const x = Math.round(xFor(e.offset_ms)) + 0.5, y = yStart + lanes.indexOf("write") * rowHeight;
+      pen.globalAlpha = inRange(e, bounds) && (!selectedFile || selectedFile.events.has(i)) ? 1 : 0.22;
+      pen.fillStyle = color("accent");
+      pen.fillRect(x - 0.5, y - laneHeight / 2, 1.5, laneHeight);
+      pen.beginPath();
+      pen.moveTo(x + 1, y - laneHeight / 2);
+      pen.lineTo(x + 7, y - laneHeight / 2 + 2.5);
+      pen.lineTo(x + 1, y - laneHeight / 2 + 5);
+      pen.fill();
+      marks[lanes.indexOf("write")].push({a: x - 2, b: x + 7, i});
+      continue;
+    }
     const lane = lanes.indexOf(e.kind === "turn_end" && markedStop(e) ? "output" : e.kind);
     const start = e.offset_ms;
     if (lane < 0 || start == null) continue;
@@ -2373,12 +3200,18 @@ function drawChart() {
     if (Math.max(end, ended || 0) < left || start > left + span) continue;
     const a = Math.max(margin, Math.min(width - right - 3, xFor(start)));
     const b = Math.min(width - right, Math.max(a + 3, xFor(end)));
-    const y = yStart + lane * rowHeight;
-    pen.fillStyle = laneColors[lane];
+    let y = yStart + lane * rowHeight, barHeight = 8;
+    if (lane === toolLane && stackRows > 1) {
+      barHeight = (laneHeight - 2 - (stackRows - 1)) / stackRows;
+      y = yStart + lane * rowHeight - laneHeight / 2 + 1 + (stackRow.get(i) ?? 0) * (barHeight + 1) + barHeight / 2;
+    }
+    const failed = facts[i].result?.failed;
+    pen.fillStyle = failed ? failColor : laneColors[lane];
     pen.globalAlpha = inRange(e, bounds) && (!selectedFile || selectedFile.events.has(i)) ? 1 : 0.22;
     if (ended > end) {
+      // The time a command kept running in the background: a thin line.
       const until = Math.min(width - right, xFor(ended));
-      pen.fillRect(b, y + 5, Math.max(0, until - b), 1);
+      pen.fillRect(b, Math.round(y + barHeight / 2 - 1), Math.max(0, until - b), 1);
     }
     if (end < left) continue;
     if (markedStop(e)) {
@@ -2392,7 +3225,7 @@ function drawChart() {
     } else if (e.write?.certainty === "possible") {
       pen.strokeStyle = laneColors[lane];
       pen.strokeRect(a + 0.5, y - 3.5, Math.max(2, b - a - 1), 7);
-    } else pen.fillRect(a, y - 4, b - a, 8);
+    } else pen.fillRect(a, y - barHeight / 2, b - a, barHeight);
     marks[lane].push({a, b, i});
   }
   pen.globalAlpha = 1;
@@ -2665,7 +3498,7 @@ chart.addEventListener("keydown", event => {
   event.preventDefault();
   clearTimeout(clickJump);
   const direction = event.key === "ArrowRight" ? 1 : -1;
-  const indices = event.shiftKey ? matching : expensiveFirst ? [...visible].sort((a, b) => a - b) : visible;
+  const indices = event.shiftKey ? matching : [...visible].sort((a, b) => a - b);
   let index = indices.indexOf(cursor) + direction;
   if (event.shiftKey) {
     const at = events[cursor]?.offset_ms;
@@ -3001,10 +3834,8 @@ function noteTarget(note) {
 
 function noteRow(note, slot) {
   const row = element("div", "note-row");
-  const times = element("span", "row-times");
-  times.append(element("span", "mono", noteTime(note.offset_ms)));
-  if (note.offset_ms != null && header.start) times.append(element("time", "", rangeWallTime(note.offset_ms)));
-  row.append(times, element("span", "kind note", "Note"), slot);
+  const time = note.offset_ms != null && header.start ? rangeWallTime(note.offset_ms).replace(/ \S+$/, "") : "";
+  row.append(cell("elapsed", "num", noteTime(note.offset_ms)), cell("time", "num", time), cell("kind", "kind note", "Note"), slot);
   return row;
 }
 
@@ -3212,15 +4043,8 @@ function renderNotes(refilter = true) {
     chart.classList.toggle("with-notes", lane);
     layoutChart();
   }
-  let option = kindFilter.querySelector("option[value='note']");
-  if (lane && !option) {
-    option = element("option", "", "Notes");
-    option.value = "note";
-    kindFilter.append(option);
-  } else if (!lane && option) {
-    if (kindFilter.value === "note") kindFilter.value = "";
-    option.remove();
-  }
+  if (!lane) kindsShown.delete("note");
+  renderKindChips();
   byID("notes-tab-count").textContent = notes.length ? number(notes.length) : "";
   filesToggle.setAttribute("aria-label", lane ? "Files and notes" : "Files");
   renderNotesList();
@@ -3254,8 +4078,8 @@ function placeNoteBlocks() {
     const row = rows[holder];
     let mark = row.querySelector(".note-held");
     if (!mark) {
-      mark = element("span", "row-metric note-held");
-      row.querySelector(".row-copy").append(mark);
+      mark = element("span", "note-held");
+      row.querySelector(".c-summary").append(mark);
     }
     mark.textContent = "Holds " + number(count) + " " + noun(count, "note");
   }
@@ -3263,10 +4087,15 @@ function placeNoteBlocks() {
 }
 
 // Called by applyFilters: a note hides with its event, or by its own time, kind and text.
-function updateNoteRows(query, kind) {
+// Standalone notes show unless kinds other than Notes are chosen, or Failed only or Slower than is on.
+function looseNotesShown() {
+  return (!kindsShown.size || kindsShown.has("note")) && failedOnly.getAttribute("aria-pressed") !== "true" && !slowerThan.value;
+}
+
+function updateNoteRows(query) {
   let shown = placeNoteBlocks();
   for (const {note, node} of noteRows) {
-    const show = note.pending || (!kind || kind === "note") && noteMatches(note, query) && noteInRange(note, range) && !selectedFile;
+    const show = note.pending || looseNotesShown() && noteMatches(note, query) && noteInRange(note, range) && !selectedFile;
     node.hidden = !show;
     note.shown = show;
     if (show && !note.pending) shown++;
@@ -3296,15 +4125,12 @@ function jumpToNote(id) {
   toggleFiles(false);
   const i = noteEventIndex(note);
   if (i != null) {
-    if (!matching.includes(i)) {
-      clearTimeout(searchDelay);
-      search.value = "";
-      kindFilter.value = "";
-      writesOnly.setAttribute("aria-pressed", "false");
-    }
+    if (!matching.includes(i)) clearEventFilters();
+    // A note inside a folded group unfolds it.
+    const unfolded = unfoldTo(i);
     if (selectedFile && !selectedFile.events.has(i)) setFile(null);
     if (!inRange(events[i], range)) setRange(null, i, false);
-    else if (rows[i].hidden) applyFilters(i, false);
+    else if (rows[i].hidden || unfolded) applyFilters(i, false);
     const holder = [...contextRows].find(([first, indices]) => first !== i && indices.includes(i))?.[0];
     if (holder != null) {
       expand(holder, true);
@@ -3318,13 +4144,7 @@ function jumpToNote(id) {
     const entry = noteRows.find(item => item.note === note);
     if (entry.node.hidden) {
       const query = search.value.trim().toLowerCase();
-      const kind = writesOnly.getAttribute("aria-pressed") === "true" ? "write" : kindFilter.value;
-      if ((kind && kind !== "note") || !noteMatches(note, query)) {
-        clearTimeout(searchDelay);
-        search.value = "";
-        kindFilter.value = "";
-        writesOnly.setAttribute("aria-pressed", "false");
-      }
+      if (!looseNotesShown() || !noteMatches(note, query)) clearEventFilters();
       if (selectedFile) setFile(null);
       setRange(noteInRange(note, range) ? range : null, cursor, false);
     }
