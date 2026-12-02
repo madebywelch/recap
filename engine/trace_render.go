@@ -580,6 +580,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 	if r := h.ReportedCost; r != nil {
 		fmt.Fprintf(out, "%s reported %s\n", r.Source, traceAmount{Rat: new(big.Rat).SetFloat64(r.TotalUSD)}.dollars())
 	}
+	if line := h.CacheRebuilds.headline(); line != "" {
+		fmt.Fprintln(out, line)
+	}
 	fmt.Fprintln(out)
 	timed, attached := traceTimelineNotes(trace.Notes)
 	eventGroups := map[string][]TraceEvent{}
@@ -656,6 +659,13 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		if e.StopLabel != "" && e.Kind != "turn_end" {
 			summary += " · " + traceTerminal(e.StopLabel)
 		}
+		if r := e.CacheRebuild; r != nil {
+			mark := "[" + r.Label() + "]"
+			if color {
+				mark = "\x1b[33m" + mark + "\x1b[0m"
+			}
+			summary += " " + mark
+		}
 		if e.Kind == "settings" {
 			summary += " · " + traceTerminal(strings.ReplaceAll(traceSettingsText(e.Settings, false), "\n", " · "))
 		}
@@ -667,6 +677,9 @@ func (clock TraceClock) WriteTextWithUsageRows(w io.Writer, trace Trace, verbose
 		fmt.Fprintf(out, "%11s  %s  %s%s\n", offset, label, when, summary)
 		if verbose {
 			writeTraceEventFacts(out, clock, e)
+			if e.CacheRebuild != nil {
+				traceTextBody(out, "Cache rebuild · estimate at list prices", e.CacheRebuild.Sentence)
+			}
 			if e.Cost != nil {
 				traceTextBody(out, "Cost breakdown", e.Cost.details())
 			}

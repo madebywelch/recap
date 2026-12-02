@@ -284,7 +284,7 @@ async function testTable(browser, recap) {
   await page.evaluate(() => window.scrollTo(0, 0));
 
   // Claude Code's own cost record shows beside the estimate and never as a row.
-  assert.match(await page.locator("#facts").textContent(), /Claude Code reported \$0\.31, recap estimates \$0\.\d+/);
+  assert.match(await page.locator("#facts").textContent(), /Claude Code reported \$0\.37, recap estimates \$0\.\d+/);
   assert.equal(await page.locator("#events", {hasText: "Unrecognized"}).count(), 0);
 
   // Sort by a column, then back to time order.
@@ -362,6 +362,25 @@ async function testTable(browser, recap) {
   assert.deepEqual(await shownRows(), failed.filter(i => events[i].call.duration_ms >= 5000));
   await page.locator("#failed-only").click();
   await page.locator("#slower-than").selectOption("");
+  assert.deepEqual(await shownRows(), timeOrder);
+
+  // Cache rebuilds only: the one response whose cache was rebuilt after the end-to-end run.
+  const rebuilt = events.flatMap((e, i) => e.cache_rebuild ? [i] : []);
+  assert.equal(rebuilt.length, 1);
+  assert.equal(header.cache_rebuilds.after_pause.count, 1);
+  assert.match(await page.locator("#facts").textContent(), /Cache rebuilds1 after pause/);
+  const rebuildsOnly = page.locator("#rebuilds-only");
+  assert.equal(await rebuildsOnly.isVisible(), true);
+  await rebuildsOnly.click();
+  assert.deepEqual(await shownRows(), rebuilt);
+  assert.equal(await page.locator("#events .event:not([hidden]) .rebuild-mark").first().textContent(), "Cache rebuilt");
+  const rebuildRow = page.locator(`#events .row-button[data-index="${rebuilt[0]}"]`).locator("..");
+  await rebuildRow.locator(".row-button").click();
+  const sentence = await rebuildRow.locator(".rebuild-sentence").textContent();
+  assert.ok(sentence.startsWith("Cache rebuilt after 6 min 54 s, longer than its 5 min lifetime, waiting on a command (npm run test:e2e, 6 min 48 s). " +
+    "13,315 tokens were sent again at the write price: about $0.046 more than a cache read."), sentence);
+  await rebuildRow.locator(".row-button").click();
+  await rebuildsOnly.click();
   assert.deepEqual(await shownRows(), timeOrder);
 
   // A command opens with its command and output at once; ids wait under Source record.

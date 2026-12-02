@@ -138,16 +138,16 @@ func TestClaudeTrace(t *testing.T) {
 
 func TestTraceDemo(t *testing.T) {
 	trace := readTraceFixture(t, "demo", false)
-	checkTraceOrder(t, trace, 584000)
+	checkTraceOrder(t, trace, 1040000)
 	h := trace.Header
-	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 6 || h.FilesWritten != 3 || h.PossibleFiles != 0 || h.ScratchFiles != 1 {
+	if h.Tool != "claude" || h.MalformedLines != 0 || h.Turns != 7 || h.FilesWritten != 3 || h.PossibleFiles != 0 || h.ScratchFiles != 1 {
 		t.Fatalf("unexpected demo header: %+v", h)
 	}
-	wantCalls := map[string]int{"Bash": 19, "Edit": 3, "Glob": 1, "Grep": 4, "Read": 7}
+	wantCalls := map[string]int{"Bash": 20, "Edit": 3, "Glob": 1, "Grep": 4, "Read": 7}
 	if !reflect.DeepEqual(h.ToolCalls, wantCalls) {
 		t.Fatalf("tool calls = %v, want %v", h.ToolCalls, wantCalls)
 	}
-	for kind, want := range map[string]int{"input": 6, "output": 8, "thinking": 8, "usage": 47, "write": 4, "commit": 1} {
+	for kind, want := range map[string]int{"input": 7, "output": 9, "thinking": 8, "usage": 49, "write": 4, "commit": 1} {
 		if got := len(traceEventsOf(trace, kind)); got != want {
 			t.Errorf("%s events = %d, want %d", kind, got, want)
 		}
@@ -161,6 +161,10 @@ func TestTraceDemo(t *testing.T) {
 		if e.Write.Certainty == "recorded" && (!strings.HasPrefix(e.Write.Diff, "@@ -") || e.Write.CallEvent == "") {
 			t.Errorf("demo write lacks a numbered diff or tool link: %+v", e.Write)
 		}
+	}
+	// The last response rebuilt its cache after a command ran past the 5-minute lifetime.
+	if r := h.CacheRebuilds; r == nil || r.AfterPause.Count != 1 || r.Other.Count != 0 || r.AfterCompaction.Count != 0 {
+		t.Errorf("demo cache rebuilds: %+v", h.CacheRebuilds)
 	}
 	// The closing steps: one response with several parts, a commit, a background server and a screenshot.
 	var server, screenshot TraceEvent
@@ -186,7 +190,7 @@ func TestTraceDemo(t *testing.T) {
 			t.Errorf("picture note shown as input: %q", e.Summary)
 		}
 	}
-	if r := h.ReportedCost; r == nil || r.TotalUSD != 0.3112 || r.Source != "Claude Code" {
+	if r := h.ReportedCost; r == nil || r.TotalUSD != 0.3678 || r.Source != "Claude Code" {
 		t.Errorf("reported cost: %+v", h.ReportedCost)
 	}
 	if got := h.Records["cost-state"]; got.Folded != 1 || got.Shown != 0 {

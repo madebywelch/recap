@@ -26,6 +26,7 @@ Display clock and time zone settings affect HTML and text only. JSON and [CSV](t
 | `tokens` | Sums of the reported usage for distinct model responses, with absent fields omitted. |
 | `cost` | List-price estimates and responses that could not be priced. See Cost. |
 | `reported_cost` | The session cost the source CLI saved for itself, when it saved one. See Reported cost. |
+| `cache_rebuilds` | Responses whose prompt cache was lost, totaled by reason. See Cache rebuilds. |
 | `records` | Object keyed by transcript record type. Every record contributes once to `shown`, `folded`, or `not_shown`. A `reason` explains omitted records when `not_shown` is nonzero. |
 | `record_subtypes` | Breakdown of record families such as `event_msg`, `response_item`, `attachment`, and `queue-operation`. Subtype counts are included in the main counts. Records without a subtype appear only in `records`. |
 | `run_settings` | First recorded value for each available main-agent setting. See Settings and timing. |
@@ -60,6 +61,8 @@ Each event also has a `source` object. Its `line` is the one-based physical JSON
 | `session_start`, `turn_start`, `turn_context`, `turn_end`, `compaction`, `other` | Structural records. `other` has the summary `Record this version of recap does not read` and its source type in `record_type`. `text` may include details from the source. A session start inferred from the earliest timestamp has `record_type: "inferred"`. |
 
 `images` lists pictures a tool returned to the model, such as a file read by Claude Code's `Read` or an image item in a Codex tool result, and pictures pasted into a prompt. Each has `media_type`, `bytes` (the size of the recorded picture), and `width` and `height` when recap can read them. When the CLI scaled a picture down before the model saw it, `original_width`, `original_height` and `original_bytes` give the original. `data` holds the picture as a data URI only with `--image-data`. A picture's bytes never appear in `call.output`. Claude Code's note to the model about a scaled picture ("[Image: original 2880x1800, displayed at ...]") folds into the call that returned the picture, and its source is kept in `folded_sources`.
+
+`cache_rebuild` appears on a response's primary event when its prompt cache was rebuilt. See Cache rebuilds.
 
 `model` appears on events for which the model is available. `record_type` can include a source subtype, such as `response_item.reasoning`. `response_event` links thinking, model messages, tools, commands, usage and related file events to the primary response event. The primary event links to itself, including a standalone usage event when no response body was saved. A prompt can link to the first following response. `folded_sources` keeps source and kind references for notes on reclassified setup, queue operations, or saved tool input.
 
@@ -103,6 +106,50 @@ Claude Code rewrites a `cost-state` record as a session runs. It holds the CLI's
 
 A file selection sums each response linked to its writes once. Where command or patch runtime records have no link to a response, Recap can show the writes without a response cost.
 
+#### Cache rebuilds
+
+A provider keeps a prompt's prefix in cache for a set time after the last request that wrote or read it. The first request after the cache is gone sends the whole prefix again at the write price, or at the full input price where the provider bills no writes. Recap finds these responses from the recorded token counts, then infers why from timing. The file records what the provider billed, not why, so the reason is recap's inference. Recap makes no network calls and calls no model to do this.
+
+**Detection.** Each agent keeps its own cache, so the main agent and every child agent are compared only with their own previous response. For a response with a previous response from the same agent, the cache held at most the smaller of the two prompts. The prompt is input plus cache reads and writes for Claude Code, and `input` for Codex. A response is a rebuild when either:
+
+- its cache read is under 10% of that held prompt (a full rebuild), or
+- its cache read is under half of the previous response's cache read (a partial rebuild, `partial: true`).
+
+The lost tokens (`tokens`) are the held prompt minus this response's read. Losses under 1,024 tokens are left out. The first response of an agent is never a rebuild, and a missing input count skips the comparison. A long gap alone never counts: if the read held, nothing was lost.
+
+Why these cuts: in recorded Claude Code sessions a response often reads only the prefix written two requests back, so its read falls to 25 to 60% of the previous prompt with no loss at all. Comparing with the previous prompt alone would flag that as a partial loss on almost every step. A read that falls below the previous read cannot come from that pattern, so partial rebuilds compare with the previous read. Full rebuilds use the 10% cut from the previous prompt, which also catches a second response that misses the first one's write.
+
+**Reason.** `reason` is the first that applies:
+
+| `reason` | Meaning |
+| --- | --- |
+| `compaction` | A compaction record came between the two responses, or the prompt shrank. This miss is expected: `expected: true`, and it is kept out of the waste totals. |
+| `model_changed` | The model differs from the previous response's model. Each model keeps its own cache. |
+| `pause` | The pause was longer than the cache lifetime. |
+| `prefix_changed` | The pause was within the lifetime, so the start of the prompt must have changed. The file does not say why. |
+| `unknown` | The file does not record when this request began. |
+
+**Pause.** `pause_ms` runs from when the previous request began to when this one began, and `pause_start` and `pause_end` give those times in UTC. Anthropic measures the lifetime from the start of the request that last wrote or read the entry, and OpenAI refreshes coverage on each read, so the start of the previous request is the best evidence of when the cache was last used. Claude Code and Codex save no request start. Recap uses the most recent timestamped prompt, setup, model activity or tool result for that agent before the response, the same moment that starts `wait_ms`. When the previous response has none, recap uses its first saved part, which can shorten the pause.
+
+**Lifetime.** `lifetime_ms` comes from the [lifetime table](../engine/trace_cache_lifetimes.json), which names each provider's documentation page and the date it was read. When the previous write recorded its lifetime, `lifetime_basis` is `recorded`: Claude Code saves 5-minute and 1-hour writes separately, and Codex on GPT-5.6 and later saves 30-minute and 12-hour writes. A write of only the long kind gives the long lifetime. Otherwise the provider's documented default applies and `lifetime_basis` is `provider_default`. OpenAI models before GPT-5.6 have no fixed lifetime, so `lifetime_ms` is null and recap calls a pause of 5 minutes or more the likely cause, the low end of the typical in-memory retention their documentation gives.
+
+| Provider | Lifetime | Source, read 2026-12-01 |
+| --- | --- | --- |
+| Anthropic | 5 minutes by default, 1 hour as an option | [Prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) |
+| OpenAI, GPT-5.6 and later | 30 minutes by default, 12 hours as an option, both minimums | [Prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) |
+| OpenAI, before GPT-5.6 | No fixed lifetime: typically 5 to 10 minutes of inactivity in memory, up to 1 hour | Same page |
+| Google Gemini | Best effort, no guaranteed retention | [Context caching](https://aistudio.google.com/docs/caching) |
+
+**What it waited on.** `waited_on.kind` names the longest thing inside the pause, with `name`, `duration_ms` and the `event` ID when known: `command` (a shell command, named by its first line), `agent` (a Claude Code `Task` or `Agent` call, named by its description), `tool` (any other tool call), `person` (the next thing was a typed prompt in the main agent), `response` (the previous response itself ran for most of the pause), or `not_recorded`. It is filled for `pause` and `prefix_changed`.
+
+**Cost.** The lost tokens are spread over what the response was charged for them, in prompt order: 1-hour writes first, then 5-minute writes, then fresh input. Each part costs its effective rate on the response's cost lines minus the cache read rate on the same lines, so date, tier, region and long-context changes carry through. `charged_as` is `cache_write`, `input` or `cache_write_and_input`. `avoidable_cost` is that difference, an estimate at list prices in USD. An unpriced response keeps `tokens` and gives `cost_unavailable` instead of an amount.
+
+Codex logs usage twice, once per response and once as a running total. The trace counts it once. Codex on GPT-5.6 and later records cache writes. Earlier models record none, so a miss shows as fresh input and costs the input rate minus the cached rate. Gemini CLI is not covered: implicit caching has no documented lifetime and bills no writes, so no event or header field appears for it.
+
+Each rebuild also has `previous_response` (the event ID compared with), `previous_prompt_tokens`, `previous_read_tokens`, `prompt_tokens`, `read_tokens`, and `sentence`, the plain description the page and terminal show.
+
+`header.cache_rebuilds` appears for Claude Code and Codex sessions with two or more responses. `after_pause`, `after_compaction` and `other` (model changes, unexplained misses and unknown timing) each have `count`, `tokens`, `avoidable_cost` when any were priced, and `unpriced`. `share_of_estimate` is the after-pause avoidable cost as a fraction of `header.cost.total`. `basis` labels the amounts and `lifetimes_date` dates the lifetime table.
+
 #### Price lists
 
 The [embedded list](../engine/trace_prices.json) gives the source URLs and date for the rates. Recap checks the exact model ID first, then a documented alias or the same model family with a dated snapshot suffix or Claude Code's `[1m]` selector. Broad aliases use the first-party defaults as of the list date. Gemini IDs require a listed rate or an explicit alias in the supplied table.
@@ -131,6 +178,7 @@ Gemini CLI can report the model and `workspace_directories`. The trace shows exp
 
 ## What the trace cannot show
 
+- Why a cache was lost. Cache rebuilds report what the provider billed and infer the reason from timing. Requests the transcript does not show, such as Claude Code's own checks, can also use or refresh a cache.
 - Encrypted thinking text, a split of a reasoning token total among several blocks, or time spent thinking without suitable timestamps.
 - A command or poll that left no runtime record or identifiable launch or session details. Computed JavaScript arguments and missing timestamps can prevent a reliable match.
 - The end of a background process whose completion was never saved, or the original size of truncated output when the source omitted it.

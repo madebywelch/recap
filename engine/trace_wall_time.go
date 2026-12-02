@@ -119,6 +119,8 @@ func (b *traceBuilder) measureTraceTime() {
 			last = first
 		}
 		e.response.WaitMS = traceElapsed(&ready, last)
+		start := ready
+		e.response.requestStart = &start
 		interval(&model, ready, *last)
 	}
 	modelMS := traceIntervalLength(traceUnion(model))

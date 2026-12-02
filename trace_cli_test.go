@@ -536,7 +536,7 @@ func TestTraceCLIReportedCost(t *testing.T) {
 	if err := runTrace([]string{"testdata/trace-demo.jsonl", "--format", "text"}, &out, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Claude Code reported $0.31\n") || strings.Contains(out.String(), "cost-state") {
+	if !strings.Contains(out.String(), "Claude Code reported $0.37\n") || strings.Contains(out.String(), "cost-state") {
 		t.Fatalf("text header: %.600s", out.String())
 	}
 }

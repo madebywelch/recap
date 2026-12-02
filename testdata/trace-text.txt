@@ -8,6 +8,7 @@ Records in this file · 28 shown · 5 folded into events · 1 not shown (event_m
 Tools  apply_patch ×1 · exec ×1 · exec_command ×2
 Tokens 320 input, 54 output, 128 cached, 0 cache write, 21 reasoning, 374 total
 Estimated cost $0.00099 · list prices in USD · 2000-01-01
+Cache rebuilds · none found
 
     +0.000s  RECORD   Record this version of recap does not read
     +0.000s  START    Session started

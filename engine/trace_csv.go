@@ -16,6 +16,7 @@ func WriteTraceCSV(w io.Writer, trace Trace) error {
 		"id", "parent", "response", "elapsed_ms", "time", "kind", "tool", "summary",
 		"status", "exit_code", "duration_ms", "tokens_read", "tokens_written", "cost",
 		"files", "lines_added", "lines_removed", "pictures",
+		"cache_rebuild", "cache_pause_ms", "cache_lifetime_ms", "cache_waited_on", "cache_tokens_resent", "cache_avoidable_cost",
 	}); err != nil {
 		return err
 	}
@@ -34,6 +35,7 @@ func WriteTraceCSV(w io.Writer, trace Trace) error {
 		row := []string{
 			event.ID, "", event.ResponseEvent, traceCSVNumber(event.OffsetMS), "", event.Kind, "", event.Summary,
 			"", "", "", "", "", "", "", "", "", "",
+			"", "", "", "", "", "",
 		}
 		if event.Timestamp != nil {
 			row[4] = event.Timestamp.UTC().Format(time.RFC3339Nano)
@@ -72,6 +74,17 @@ func WriteTraceCSV(w io.Writer, trace Trace) error {
 			row[10] = traceCSVNumber(event.ThinkingDurationMS)
 		}
 		row[17] = traceCSVPictures(event.Images)
+		if r := event.CacheRebuild; r != nil {
+			row[18], row[19], row[20] = r.Reason, traceCSVNumber(r.PauseMS), traceCSVNumber(r.LifetimeMS)
+			row[21] = r.WaitedOn.Kind
+			if r.WaitedOn.Name != "" {
+				row[21] += ": " + r.WaitedOn.Name
+			}
+			row[22] = strconv.FormatInt(r.Tokens, 10)
+			if r.AvoidableCost != nil {
+				row[23] = strings.TrimRight(strings.TrimRight(r.AvoidableCost.FloatString(12), "0"), ".")
+			}
+		}
 		if err := out.Write(row); err != nil {
 			return err
 		}
