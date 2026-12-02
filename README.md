@@ -39,6 +39,7 @@ recap trace testdata/trace-demo.jsonl
 - Pictures the agent looked at, such as screenshots it read, shown with the call that returned them.
 - What Claude Code gave the model to read, including reminders, file attachments, and tool list changes.
 - Tokens read, reused from cache, and written by each response, plus a Context size lane showing how much the model was given to read.
+- Responses that rebuilt the prompt cache, with the pause behind each one and what it cost.
 - Recorded stop reasons, turn timings, and settings changes. The Tool and token breakdown lists what happened to each record type.
 
 ### Output formats
@@ -68,7 +69,7 @@ Scroll the page to explore the events. The timeline and column heads stay at the
 - The events table has one line per event, with columns for elapsed time, clock time, duration, kind, tool, summary, result, tokens read and written, cost, and lines changed. Summary fills the space left by the other columns. Hover over a shortened tool name or open its row to see the full name. Click a column head to sort by duration, tokens, cost, or files, and click **Elapsed**, **Time**, or **Time order** to go back. **Columns** hides or shows columns and switches between compact and comfortable rows. The page remembers both. On narrow screens the table keeps Elapsed, Kind, Summary, and Result, and an open row shows the rest.
 - Rows are grouped by model response. A response row sums its parts: how long the step took, its result, its cost, and the lines it changed. Thinking, messages, and tool calls sit under it, with each call's commands and file changes under the call. Click the arrow beside a row to fold it, or **Fold to responses** to see the session as a list of steps. Up and Down Arrow move between rows, Right and Left Arrow unfold and fold, and Enter opens a row.
 - Opening a command shows the command and its output at once, with long output cut to its first lines and a **Show all** button. A call that returned a picture shows the picture. Record types and IDs wait under **Source record**.
-- The kind chips filter the table to one or more kinds of event, with a count for each. **Token rows** shows individual usage records. **Failed only** and **Slower than** narrow the list further. They work together with search, the time range, the chosen file, and sorting. **What am I looking at** explains the columns, row types, token terms, and timeline marks.
+- The kind chips filter the table to one or more kinds of event, with a count for each. **Token rows** shows individual usage records. **Failed only**, **Cache rebuilds only** and **Slower than** narrow the list further. They work together with search, the time range, the chosen file, and sorting. **What am I looking at** explains the columns, row types, token terms, and timeline marks.
 - With the chart focused, use Left or Right Arrow to step between events, Shift+Left or Shift+Right to extend a range from the cursor, and Enter to zoom to that range.
 - On the timeline, tool calls that overlap stack in up to three rows, a command that kept running in the background continues as a thin line, failed calls are red, and commits show as flags in the Disk write lane.
 - The **Files** panel lists each written file once with its folder, its number of writes, and the lines added and removed, or why the lines are unknown, such as "changed by git merge". Project files come first. Scratch files and files outside the project each sit under one closed line, and commits are listed below. A strip under each file marks every write across the whole session, so you can see when it changed. Hollow marks are **possible** writes. Hover a mark for its time, or click it to jump to that write.
@@ -98,6 +99,16 @@ A page written to a file can show and add notes too, but new notes stay in that 
 ### Cost
 
 Trace shows estimated USD cost at list prices on each response, in the Cost lane, and for selected periods or files. Response costs use exact arithmetic on recorded token counts and separate fresh input, cache reads, cache writes, and output. In the events table, all costs on a page use the same number of decimal places, between two and four, based on the smallest charge. Charges below $0.0001 show as “under $0.0001”. An open response shows its parts as a table of tokens, rate, and amount. There and elsewhere, amounts show whole cents from $1, two significant digits below that, and “under $0.0001” for smaller ones. The “Where the cost went” section estimates what later responses spent re-reading tool results, messages, and context additions. When Claude Code saved its own running cost in the session file, the header shows it beside the estimate, as in “Claude Code reported $0.31, recap estimates $0.28”. The two can differ because Claude Code uses its own prices and can count requests the transcript does not show.
+
+### Cache rebuilds
+
+A provider keeps the start of a prompt in cache for a few minutes after each request, 5 minutes by default for Claude and 30 minutes for recent OpenAI models. When an agent pauses longer, the next request sends the whole conversation again at the cache write price, many times the price of a cache read. In autonomous sessions the pause is rarely a person. It is usually a long test run, a build, a wait on CI, or a child agent.
+
+Trace finds every response whose cache read collapsed while its prompt did not shrink, for the main agent and each child agent separately. The response row carries a **Cache rebuilt** mark, and opening it says why and what it cost, for example “Cache rebuilt after 6 min 54 s, longer than its 5 min lifetime, waiting on a command (npm run test:e2e, 6 min 48 s). 13,315 tokens were sent again at the write price: about $0.046 more than a cache read.” The header totals the rebuilds after pauses and their share of the estimate, and lists those after compaction, which are expected, apart. On the timeline, an orange band covers each pause before a rebuild.
+
+![The demo session's last response opened, saying its cache was rebuilt after a 6 min 54 s test run and what that cost, with an orange band over the pause on the timeline](docs/images/trace-rebuild.png)
+
+What it cannot show: the file records what the provider billed, not why, so the reason is inferred from timing. Requests the transcript leaves out can also use the cache. Codex models before GPT-5.6 have no fixed cache lifetime, and Gemini CLI sessions are not covered. [Detection rule, lifetimes and sources](docs/trace-json.md#cache-rebuilds)
 
 List-price estimates apply even to sessions covered by a subscription. Use `--prices prices.json` or `RECAP_PRICES` to supply your own rates. [Price table](engine/trace_prices.json) · [Overrides, attribution, and billing gaps](docs/trace-json.md#cost)
 

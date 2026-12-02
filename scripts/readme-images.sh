@@ -45,6 +45,21 @@ browser eval --stdin <<'JS'
 JS
 browser screenshot "$work/trace-detail-dark.png"
 
+# The cache rebuild after the end-to-end run, with its row open under the timeline.
+browser set media light
+browser open "file://$work/trace.html"
+browser eval --stdin <<'JS'
+{
+  const data = JSON.parse(document.querySelector("#trace-data").textContent).events;
+  const index = data.findIndex(e => e.cache_rebuild);
+  const row = document.querySelector(`#events .row-button[data-index="${index}"]`);
+  row.click();
+  const rowTop = row.getBoundingClientRect().top + window.scrollY;
+  window.scrollTo(0, rowTop - document.querySelector("#pinned").offsetHeight - 160);
+}
+JS
+browser screenshot "$work/trace-rebuild.png"
+
 # The long session: sort Files by most changed, choose the top file, and open its changes.
 browser set media light
 browser open "file://$work/trace-long.html"
@@ -128,6 +143,6 @@ browser set viewport 1080 680 2
 browser open "file://$work/terminal.html"
 browser screenshot "$work/trace-terminal.png"
 
-for picture in trace trace-detail-dark trace-files trace-notes trace-terminal; do
+for picture in trace trace-detail-dark trace-rebuild trace-files trace-notes trace-terminal; do
   cp "$work/$picture.png" "$images/$picture.png"
 done

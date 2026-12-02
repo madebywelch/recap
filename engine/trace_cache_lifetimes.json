@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-01",
+  "providers": [
+    {
+      "name": "Anthropic",
+      "models": ["claude-"],
+      "short_ms": 300000,
+      "long_ms": 3600000,
+      "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+      "read": "2026-12-01",
+      "note": "By default the cache has a 5-minute lifetime, with a 1-hour option. Each use refreshes it. The lifetime is measured from the start of the request that writes or reads the entry."
+    },
+    {
+      "name": "OpenAI, GPT-5.6 and later",
+      "models": ["gpt-5.6", "gpt-6"],
+      "short_ms": 1800000,
+      "long_ms": 43200000,
+      "source": "https://developers.openai.com/api/docs/guides/prompt-caching",
+      "read": "2026-12-01",
+      "note": "The 30-minute lifetime is the default and the 12-hour one an option. Both are minimums, and a read refreshes coverage."
+    },
+    {
+      "name": "OpenAI, before GPT-5.6",
+      "models": ["gpt-"],
+      "typical_min_ms": 300000,
+      "source": "https://developers.openai.com/api/docs/guides/prompt-caching",
+      "read": "2026-12-01",
+      "note": "No fixed lifetime. In-memory entries typically stay 5 to 10 minutes of inactivity, up to one hour. Extended retention typically keeps them about 30 minutes, up to 24 hours. Recap treats a pause of 5 minutes or more as the likely cause."
+    },
+    {
+      "name": "Google Gemini",
+      "models": ["gemini-"],
+      "uncovered": true,
+      "source": "https://aistudio.google.com/docs/caching",
+      "read": "2026-12-01",
+      "note": "Implicit caching is best effort with no guaranteed retention and no cache writes, so recap does not look for rebuilds."
+    }
+  ]
+}

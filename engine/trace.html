@@ -15,6 +15,7 @@
   --input: #3c65ab; --output: #2c765d; --thinking: #7453be; --tool: #317882; --write: #a35e17;
   --cost-read: #d9cf7c; --cost-input: #b5a63a; --cost-write: #8a7c1c; --cost-output: #574d0c; --cost-total: #7d8197;
   --add-ink: #195838; --add-bg: #e6f4eb; --remove-ink: #8b2c35; --remove-bg: #fae9ea;
+  --rebuild: #a8430c; --rebuild-soft: #fcebdf;
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -24,6 +25,7 @@
     --ink: #f0f0f7; --muted: #b7bbce; --rule: #353847; --strong-rule: #4c5064;
     --accent: #b3a7ff; --accent-soft: #383154;
     --add-ink: #ace4bc; --add-bg: #263d34; --remove-ink: #ffb7bd; --remove-bg: #452e38;
+    --rebuild: #ffb48a; --rebuild-soft: #4a3229;
     --input: #97b8f7; --output: #86ceb1; --thinking: #c2a8f4; --tool: #88cbd6; --write: #e9b577;
     --cost-read: #6b6428; --cost-input: #9d9238; --cost-write: #cfc35a; --cost-output: #f3eaa2; --cost-total: #9da1b8;
   }
@@ -538,6 +540,11 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
 .twisty:hover { background: var(--strong-rule); color: var(--ink); }
 .twisty.none { visibility: hidden; }
 .fold-count { flex: none; color: var(--muted); font-size: 11px; font-weight: 400; }
+.rebuild-mark { flex: none; padding: 0 6px; border-radius: 9px; background: var(--rebuild-soft); color: var(--rebuild); font-size: 11px; font-weight: 600; line-height: 17px; white-space: nowrap; }
+.rebuild-mark.expected { background: var(--soft); color: var(--muted); }
+.rebuild-sentence { margin: 2px 0 10px; padding: 7px 10px; border-left: 3px solid var(--rebuild); background: var(--rebuild-soft); border-radius: 0 6px 6px 0; line-height: 1.45; max-width: 76ch; }
+.rebuild-sentence.expected { border-left-color: var(--strong-rule); background: var(--soft); }
+.rebuild-sentence small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
 .c-result { font-size: 11.5px; }
 .c-result.ok { color: var(--muted); }
 .c-result.bad, .stop-mark { color: var(--remove-ink); font-weight: 600; }
@@ -686,6 +693,7 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
         <div><dt>Commit flags</dt><dd>A Git commit made in the session, in the Disk write lane.</dd></div>
         <div><dt>Hollow ticks</dt><dd>Possible file writes inferred from shell commands.</dd></div>
         <div><dt>Diamond marks</dt><dd>A response or turn that stopped in an unusual way.</dd></div>
+        <div><dt>Orange bands</dt><dd>A pause before a cache rebuild, from the last request that used the cache to the one that found it gone, ending in a line at the rebuild. Grey bands are rebuilds after compaction, which are expected.</dd></div>
         <div><dt>Context size</dt><dd>How many tokens the model was given to read for each response, with the peak named.</dd></div>
         <div><dt>Note dots</dt><dd>In the Notes lane, a note on an event or a moment. Hover to read it, click to go to it.</dd></div>
         <div><dt>Note bars</dt><dd>In the Notes lane, a note on a period, from its start to its end.</dd></div>
@@ -748,6 +756,7 @@ details.breakdown summary { cursor: pointer; width: fit-content; color: var(--ac
               <span id="count" class="muted" aria-live="polite"></span>
               <input id="search" type="search" placeholder="Search events…" aria-label="Search events">
               <button id="failed-only" type="button" aria-pressed="false">Failed only</button>
+              <button id="rebuilds-only" type="button" aria-pressed="false" hidden>Cache rebuilds only</button>
               <select id="slower-than" aria-label="Duration">
                 <option value="">Any duration</option><option value="1000">Slower than 1 s</option><option value="5000">Slower than 5 s</option>
                 <option value="30000">Slower than 30 s</option><option value="60000">Slower than 1 min</option><option value="300000">Slower than 5 min</option>
@@ -924,6 +933,39 @@ function renderCostHeader() {
   renderCostKey();
   renderCarriedCosts();
 }
+
+// Cache rebuilds: responses whose prompt cache was lost, so the context was sent again at the write
+// or full input price. Recap marks the row, says why in one sentence, and totals them in the header.
+const rebuildWords = r => (r.partial ? "Partly rebuilt" : "Cache rebuilt") + (r.expected ? ", expected" : "");
+function rebuildMarkHTML(r) {
+  return r ? '<span class="rebuild-mark' + (r.expected ? " expected" : "") + '" title="' + esc(r.sentence) + '">' + esc(rebuildWords(r)) + "</span>" : "";
+}
+function rebuildSentence(r) {
+  const box = element("p", "rebuild-sentence" + (r.expected ? " expected" : ""), r.sentence);
+  const basis = r.reason === "pause" || r.reason === "prefix_changed" ? "Recap infers the reason from timing; the file records what was billed, not why." :
+    "The file records what was billed, not why.";
+  box.append(element("small", "", (r.avoidable_cost != null ? "Estimate at list prices. " : "") + basis));
+  return box;
+}
+function renderRebuildHeader() {
+  const summary = header.cache_rebuilds;
+  if (!summary) return;
+  const {after_pause: pause, after_compaction: compaction, other} = summary;
+  rebuildsOnly.hidden = pause.count + compaction.count + other.count === 0;
+  if (rebuildsOnly.hidden) {
+    fact("Cache rebuilds", "None found", "Each response read the cache the one before it left");
+    return;
+  }
+  const value = number(pause.count) + " after " + noun(pause.count, "pause");
+  const parts = [];
+  if (pause.avoidable_cost != null) parts.push(aboutMoney(pause.avoidable_cost) + " more than cache reads" +
+    (summary.share_of_estimate != null ? ", " + percentOf(summary.share_of_estimate) + " of the estimate" : ""));
+  if (other.count) parts.push(number(other.count) + " with no pause or a model change" + (other.avoidable_cost != null ? ", " + aboutMoney(other.avoidable_cost) : ""));
+  if (compaction.count) parts.push(number(compaction.count) + " after compaction, expected");
+  fact("Cache rebuilds", value, parts.join(" · "));
+  byID("facts").lastChild.title = "Responses whose prompt cache was lost, so the context was sent again at the write or full input price. Estimate at list prices; the reason is inferred from timing.";
+}
+const percentOf = share => share > 0 && share < 0.01 ? "under 1%" : Math.round(share * 100) + "%";
 
 // Standalone notes (moments and periods) sit at their time, or last when the table is sorted.
 // Notes on an event follow that event's row either way, and carry no cost.
@@ -1411,6 +1453,7 @@ const columnHead = byID("column-head");
 const eventControls = byID("event-controls");
 const search = byID("search");
 const failedOnly = byID("failed-only");
+const rebuildsOnly = byID("rebuilds-only");
 const slowerThan = byID("slower-than");
 const foldAll = byID("fold-all");
 const kindChips = byID("kind-chips");
@@ -1712,8 +1755,8 @@ function filesHTML(files, e) {
 const resultHTML = result => result ? cellHTML("result", result.cls, result.text, result.text) : "";
 const fmtDuration = ms => ms == null ? "" : duration(ms);
 const timeHTML = value => value ? '<span class="cell c-time num" data-clock-time="' + esc(value) + '">' + esc(clockTime(value)) + "</span>" : "";
-function summaryHTML(text, mono, title, extra = "") {
-  return '<span class="cell c-summary"><span class="twisty none" aria-hidden="true"></span><span class="summary' + (mono ? " mono" : "") + '"' +
+function summaryHTML(text, mono, title, extra = "", lead = "") {
+  return '<span class="cell c-summary"><span class="twisty none" aria-hidden="true"></span>' + lead + '<span class="summary' + (mono ? " mono" : "") + '"' +
     (title ? ' title="' + esc(title) + '"' : "") + ">" + esc(text) + "</span>" + extra + "</span>";
 }
 const tokensText = n => n == null ? "" : compactTokens(n);
@@ -1740,7 +1783,7 @@ function rowHTML(e, i) {
   return '<article class="event"><button type="button" class="row-button" data-index="' + i + '" aria-expanded="false">' +
     cellHTML("elapsed", "num", elapsed(e.offset_ms)) + timeHTML(e.timestamp) + cellHTML("duration", "num" + long, fmtDuration(f.duration)) +
     cellHTML("kind", "kind " + (lanes.includes(e.kind) || e.kind === "commit" ? e.kind : "muted"), kind) +
-    cellHTML("tool", "", tool, tool) + summaryHTML(summary, e.call || e.write, label?.paths.join("\n")) + resultHTML(f.result) +
+    cellHTML("tool", "", tool, tool) + summaryHTML(summary, e.call || e.write, label?.paths.join("\n"), "", onGroup ? "" : rebuildMarkHTML(e.cache_rebuild)) + resultHTML(f.result) +
     cellHTML("read", "num" + onGroup, tokensText(f.read)) + cellHTML("wrote", "num" + onGroup, tokensText(f.wrote)) +
     cellHTML("cost", "num row-cost" + onGroup, rowCost(f.cost)) + filesHTML(f.files, e) + "</button></article>";
 }
@@ -1752,7 +1795,7 @@ function groupRowHTML(group) {
     esc("Response at " + elapsed(group.offset) + ": " + group.summary) + '">' +
     cellHTML("elapsed", "num", elapsed(group.offset)) + timeHTML(group.timestamp) + cellHTML("duration", "num" + long, fmtDuration(group.duration)) +
     cellHTML("kind", "kind response", "Response") + cellHTML("tool", "", group.tools, group.tools) +
-    summaryHTML(group.summary, false, "", '<span class="fold-count">' + parts + " parts</span>") + resultHTML(group.result) +
+    summaryHTML(group.summary, false, "", '<span class="fold-count">' + parts + " parts</span>", rebuildMarkHTML(events[group.primary]?.cache_rebuild)) + resultHTML(group.result) +
     cellHTML("read", "num", tokensText(group.read)) + cellHTML("wrote", "num", tokensText(group.wrote)) +
     cellHTML("cost", "num row-cost", rowCost(group.cost)) + filesHTML(group.files) + "</button></div>";
 }
@@ -1923,6 +1966,7 @@ layoutColumns();
 applyDensity();
 renderColumnHead();
 renderCostHeader();
+renderRebuildHeader();
 
 // Kinds as chips with counts. None chosen shows every kind except token rows.
 const chipColors = {input: "input", output: "output", thinking: "thinking", tool: "tool", write: "write", commit: "accent", note: "note"};
@@ -1976,11 +2020,12 @@ function contextGroupSummary(indices) {
   return indices.length + " context additions: " + parts.join(", ");
 }
 
-// Does an event pass the kinds, Failed only, Slower than and search? Range and file are separate.
+// Does an event pass the kinds, Failed only, Cache rebuilds only, Slower than and search? Range and file are separate.
 function passes(e, i, query) {
   let show = kindsShown.size ? kindsShown.has(e.kind) || (kindsShown.has("note") && noteEvents.has(i)) :
     e.kind !== "usage" || Boolean(e.cost) || noteEvents.has(i);
   if (show && failedOnly.getAttribute("aria-pressed") === "true") show = Boolean(facts[i].result?.failed);
+  if (show && rebuildsOnly.getAttribute("aria-pressed") === "true") show = Boolean(e.cache_rebuild);
   if (show && slowerThan.value) show = facts[i].duration != null && facts[i].duration >= Number(slowerThan.value);
   if (show && query) {
     if (!searchText.has(i)) {
@@ -1998,7 +2043,7 @@ function passes(e, i, query) {
   }
   return show;
 }
-const filtersActive = () => kindsShown.size > 0 || failedOnly.getAttribute("aria-pressed") === "true" || Boolean(slowerThan.value) || Boolean(search.value.trim());
+const filtersActive = () => kindsShown.size > 0 || failedOnly.getAttribute("aria-pressed") === "true" || rebuildsOnly.getAttribute("aria-pressed") === "true" || Boolean(slowerThan.value) || Boolean(search.value.trim());
 
 function applyFilters(preferred = cursor, resetScroll = true) {
   const query = search.value.trim().toLowerCase();
@@ -2101,8 +2146,8 @@ search.addEventListener("input", () => {
   clearTimeout(searchDelay);
   searchDelay = setTimeout(resetFilters, 120);
 });
-failedOnly.addEventListener("click", () => {
-  failedOnly.setAttribute("aria-pressed", String(failedOnly.getAttribute("aria-pressed") !== "true"));
+for (const toggle of [failedOnly, rebuildsOnly]) toggle.addEventListener("click", () => {
+  toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"));
   resetFilters();
 });
 slowerThan.addEventListener("change", resetFilters);
@@ -2111,12 +2156,13 @@ function resetFilters() {
   keyboardAnchor = undefined;
   applyFilters(-1);
 }
-// Clear what hides an event: search, kinds, Failed only and Slower than.
+// Clear what hides an event: search, kinds, Failed only, Cache rebuilds only and Slower than.
 function clearEventFilters() {
   clearTimeout(searchDelay);
   search.value = "";
   setKinds([]);
   failedOnly.setAttribute("aria-pressed", "false");
+  rebuildsOnly.setAttribute("aria-pressed", "false");
   slowerThan.value = "";
 }
 
@@ -2376,6 +2422,7 @@ function eventBody(e, allDiffs) {
   function field(label, text) {
     body.append(element("p", "detail-label", label), element("pre", "", text));
   }
+  if (e.cache_rebuild) body.append(rebuildSentence(e.cache_rebuild));
   body.append(rowFacts(e, i));
   if (e.call) {
     const c = e.call;
@@ -3245,6 +3292,7 @@ function drawChart() {
     pen.fillText(labels[kind], 3, y);
   });
   if (noteLaneShown) drawNoteLane(color);
+  drawRebuilds(color, bottom);
   const bounds = drag?.preview ?? range;
   const pixel = x => Math.round(x * scale) / scale;
   if (bounds && bounds[1] >= left && bounds[0] <= left + span) {
@@ -3342,6 +3390,35 @@ function drawChart() {
     }
   }
   drawCursor();
+}
+
+// Each cache rebuild: a band over its pause and a line where the rebuilt request began.
+const rebuildSpans = events.flatMap((e, i) => {
+  const r = e.cache_rebuild;
+  if (!r?.pause_start || !r.pause_end || !header.start) return [];
+  const at = value => Date.parse(value) - Date.parse(header.start);
+  return [{i, from: at(r.pause_start), to: at(r.pause_end), expected: r.expected}];
+});
+function drawRebuilds(color, bottom) {
+  for (const {i, from, to, expected} of rebuildSpans) {
+    if (to < left || from > left + span) continue;
+    const a = Math.max(margin, xFor(from)), b = Math.min(width - right, xFor(to));
+    const ink = color(expected ? "muted" : "rebuild");
+    pen.globalAlpha = (!selectedFile || selectedFile.events.has(i)) && matching.includes(i) ? 1 : 0.35;
+    pen.fillStyle = ink;
+    pen.globalAlpha *= 0.13;
+    pen.fillRect(a, 2, Math.max(1, b - a), bottom - 2);
+    pen.globalAlpha /= 0.13;
+    if (to <= left + span) {
+      pen.fillRect(Math.round(b) - 1, 2, 2, bottom - 2);
+      pen.beginPath();
+      pen.moveTo(b - 5, 1);
+      pen.lineTo(b + 5, 1);
+      pen.lineTo(b, 7);
+      pen.fill();
+    }
+  }
+  pen.globalAlpha = 1;
 }
 
 function drawContextSize(color, bounds) {
@@ -4195,7 +4272,8 @@ function placeNoteBlocks() {
 // Called by applyFilters: a note hides with its event, or by its own time, kind and text.
 // Standalone notes show unless kinds other than Notes are chosen, or Failed only or Slower than is on.
 function looseNotesShown() {
-  return (!kindsShown.size || kindsShown.has("note")) && failedOnly.getAttribute("aria-pressed") !== "true" && !slowerThan.value;
+  return (!kindsShown.size || kindsShown.has("note")) && failedOnly.getAttribute("aria-pressed") !== "true" &&
+    rebuildsOnly.getAttribute("aria-pressed") !== "true" && !slowerThan.value;
 }
 
 function updateNoteRows(query) {

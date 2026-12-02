@@ -225,7 +225,7 @@ func TestTraceCSV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	columns := "id,parent,response,elapsed_ms,time,kind,tool,summary,status,exit_code,duration_ms,tokens_read,tokens_written,cost,files,lines_added,lines_removed,pictures"
+	columns := "id,parent,response,elapsed_ms,time,kind,tool,summary,status,exit_code,duration_ms,tokens_read,tokens_written,cost,files,lines_added,lines_removed,pictures,cache_rebuild,cache_pause_ms,cache_lifetime_ms,cache_waited_on,cache_tokens_resent,cache_avoidable_cost"
 	if len(rows) != len(trace.Events)+1 || strings.Join(rows[0], ",") != columns {
 		t.Fatalf("CSV dimensions or columns: %v", rows[0])
 	}

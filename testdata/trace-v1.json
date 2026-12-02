@@ -58,6 +58,22 @@
       ],
       "responses_priced": 2
     },
+    "cache_rebuilds": {
+      "basis": "Estimate at list prices in USD",
+      "after_pause": {
+        "count": 0,
+        "tokens": 0
+      },
+      "after_compaction": {
+        "count": 0,
+        "tokens": 0
+      },
+      "other": {
+        "count": 0,
+        "tokens": 0
+      },
+      "lifetimes_date": "2026-12-01"
+    },
     "tokens": {
       "fresh_input": 192,
       "cached_input": 128,

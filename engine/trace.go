@@ -45,6 +45,7 @@ type TraceHeader struct {
 	PossibleFiles  int                                    `json:"possible_files"`
 	Cost           *TraceCostSummary                      `json:"cost,omitempty"`
 	ReportedCost   *TraceReportedCost                     `json:"reported_cost,omitempty"`
+	CacheRebuilds  *TraceCacheRebuilds                    `json:"cache_rebuilds,omitempty"`
 	Tokens         TraceTokens                            `json:"tokens"`
 	MalformedLines int                                    `json:"malformed_lines"`
 	Redacted       bool                                   `json:"redacted"`
@@ -112,6 +113,7 @@ type TraceEvent struct {
 	Call               *TraceCall               `json:"call,omitempty"`
 	Images             []TraceImage             `json:"images,omitempty"`
 	Write              *TraceWrite              `json:"write,omitempty"`
+	CacheRebuild       *TraceCacheRebuild       `json:"cache_rebuild,omitempty"`
 	brief              string
 }
 
@@ -224,6 +226,7 @@ type traceEntry struct {
 	resultOrder      int
 	resultBytes      int
 	billing          traceBilling
+	requestStart     *time.Time
 }
 
 type traceCompletion struct {
@@ -720,6 +723,7 @@ func (b *traceBuilder) finish(prices tracePriceList) Trace {
 		b.Header.Cwd, b.Header.SessionID = redact(b.Header.Cwd), redact(b.Header.SessionID)
 	}
 	b.priceResponses(prices)
+	b.findCacheRebuilds(prices)
 	return b.Trace
 }
 
