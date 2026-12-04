@@ -1363,7 +1363,9 @@ async function main() {
   const [url, longURL, fidelityURL, unknownURL] = process.argv.slice(2, 6).map(file => pathToFileURL(resolve(file)).href);
   const recap = process.argv[6] && resolve(process.argv[6]);
   const geminiURL = process.argv[7] && pathToFileURL(resolve(process.argv[7])).href;
-  const browser = await chromium.launch({executablePath: process.env.CHROME_BIN || "/usr/bin/google-chrome"});
+  // CHROME_BIN wins, then a system Chrome, then Playwright's own Chromium.
+  const chrome = process.env.CHROME_BIN || (fs.existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined);
+  const browser = await chromium.launch(chrome ? {executablePath: chrome} : {});
   try {
     await test(browser, url);
     if (longURL) await testFiles(browser, longURL);

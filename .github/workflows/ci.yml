@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ring0, small]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -19,7 +19,7 @@ jobs:
       - run: go build -o /dev/null ./...
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ring0, small]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -29,8 +29,10 @@ jobs:
         with:
           node-version: 22
       - name: Install Playwright
-        run: npm install --prefix "$RUNNER_TEMP/trace-browser" --no-save --no-package-lock playwright@1.65.0
-      - name: Test the trace page in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/trace-browser" --no-save --no-package-lock playwright@1.65.0
+          "$RUNNER_TEMP/trace-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test the trace page in Chromium
         run: |
           go build -o "$RUNNER_TEMP/recap" .
           "$RUNNER_TEMP/recap" trace testdata/trace-demo.jsonl --tz America/New_York --clock 12 --out "$RUNNER_TEMP/trace.html"
